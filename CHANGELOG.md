@@ -22,6 +22,68 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.1.0] — 2026-11-29
+
+El resumen anual de activos pasa a tener página propia, con los días y velas
+extremos de la cartera; Métricas dibuja la evolución en velas; Ajustes › HTTPS
+enseña los certificados y los aparatos conectados y permite echarlos; y la
+mayoría de las vistas cargan bastante más rápido.
+
+**Esquema de base de datos:** no lo toca (sigue en el **43**).
+
+**Al actualizar:** nada que hacer.
+
+### Añadido
+
+- **Planificación › Resumen anual.** El resumen de compras por año de
+  adquisición deja de ser una sección de Métricas y tiene página propia: KPIs
+  de todos los años y del año elegido, reparto por tipo de activo, mejores y
+  peores activos del año y tabla por activo con fila de total.
+- **Días y velas extremos.** En el resumen anual, los cinco días que más se
+  ganó y más se perdió y las cinco velas diarias con más subida y más bajada,
+  del año elegido o de todo el histórico, por € o por %. Se descuenta el dinero
+  que entró o salió, y al pulsar una fila se abre el gráfico de velas del
+  entorno (`GET /api/portfolio/dias-extremos`).
+- **Métricas: evolución en velas.** Los gráficos de evolución se pueden ver en
+  línea o en velas, con temporalidad según el rango elegido.
+- **Gastos: reparto por concepto.** La tabla de una categoría muestra el
+  reparto por concepto; el anillo de Gastos puede repartir un tipo por
+  concepto; nuevo anillo doble **Conceptos recurrentes por tipo**; las barras
+  mensuales de Gastos e Ingresos van apiladas por tipo; y el campo Concepto
+  sugiere los conceptos ya usados en el tipo.
+- **Ajustes › HTTPS: certificados y aparatos.** Lista de los certificados que
+  hay ahora mismo (CA interna y el que entrega el proxy para cada nombre, con
+  su huella SHA-256) y de los aparatos que se han conectado por HTTPS.
+- **Ajustes › HTTPS: cerrar sesión y bloquear IP de un aparato.** Pide la
+  contraseña y, con la verificación en dos pasos activa, el código de Telegram
+  o la frase de recuperación. No deja bloquear la IP propia ni las de loopback,
+  y avisa por Telegram de cada acción. Las IPs bloqueadas van en
+  `data/tls/bloqueados.json`: borrarlo desbloquea sin reiniciar.
+
+### Cambiado
+
+- **Rendimiento.** Varias rutas cachean su resultado hasta que cambia la base
+  de datos, el día o un tipo de cambio usado, y se quitaron consultas N+1 y
+  cálculos repetidos. Tiempos medios de respuesta en una cartera de prueba:
+  `/api/cuentas` 49 → 5 ms, `/api/patrimonio` 107 → 17 ms,
+  `/api/cuenta-ahorro` 109 → 5 ms, `/api/portfolio/dias-extremos` 82 → 2 ms,
+  `/api/metricas/compras-anuales` 32 → 2 ms, `/api/ingresos/todos` 20 → 2 ms,
+  `/api/hipotecas` 17 → 3 ms, `gastos-categorias` 40 → 2 ms y
+  `/api/activos-serie-dia` del año 169 → 92 ms. Las respuestas no cambian.
+- **Métricas: evolución con rangos largos.** La línea se dibuja con los puntos
+  reducidos (sin perder picos, el primero ni el último) y el historial se
+  reutiliza un rato al cambiar de línea a velas o de temporalidad, en vez de
+  pedirse otra vez.
+- **Formato de importes y fechas en el navegador.** Los formateadores se crean
+  una vez en lugar de en cada llamada.
+
+### Corregido
+
+- **Flujo incoherente al guardar un snapshot.** Si el flujo guardado deja sin
+  explicar más de un 5 % del valor anterior y el cambio del invertido lo
+  explica mejor, se guarda vacío («no fiable») y TWR y XIRR usan el cambio del
+  invertido para ese tramo. Pasaba, por ejemplo, tras una restauración.
+
 ## [6.0.1] — 2026-11-27
 
 Retoques en la ventana Dividendos: el resumen lateral ya no alarga la página y

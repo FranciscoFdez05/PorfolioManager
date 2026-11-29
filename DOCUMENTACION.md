@@ -614,12 +614,23 @@ Hacen falta varios días de histórico para que salgan; hasta entonces la tarjet
 
 **Comparación con un índice** — el gráfico de evolución superpone una serie de referencia a elegir: S&P 500, MSCI World, Nasdaq 100, Euro Stoxx 50, IBEX 35 o Bitcoin. Se compara contra el índice TWR de la cartera, no contra su valor en euros: la línea del portfolio no debe subir solo porque se haya aportado. Los cierres se piden a **Yahoo Finance** (el único proveedor conectado que sirve series largas sin clave) y se guardan en la tabla `benchmark_prices`, porque el pasado no cambia y sin caché cada visita a Métricas volvería a bajar años de cotizaciones.
 
-**Resumen anual de activos** — agrupa las compras por su año de adquisición y enseña, para cada año y cada activo, lo invertido, el % vendido, el coste de lo que sigue en cartera, su valor actual y el rendimiento latente. Lo calcula el servidor (`stores/compras_anuales.py`, endpoint `GET /api/metricas/compras-anuales`) con el mismo FIFO de posición que la ficha del activo (`rendimiento_activo.comprasPorAnio`), así que la suma de todos los años cuadra con el invertido bruto de la cartera. Notas:
+**Resumen anual de activos** — página propia en **Planificación › Resumen anual** (va con el módulo Planes; antes era una sección de Métricas). Agrupa las compras por su año de adquisición y enseña:
 
-- El coste es el bruto del lote (comisiones incluidas): el rendimiento de cada año ya va neto de ellas.
-- Lo vendido solo aparece como % vendido; su ganancia o pérdida está en Ventas.
+- **Todos los años**: invertido, lo que sigue en cartera (con el % vendido), coste vendido, número de compras, valor actual y rendimiento latente, y dos gráficos con el coste y el valor de lo que queda de cada año y su rendimiento.
+- **Año elegido**: los mismos KPIs del año más el peso de lo que queda de ese año en el coste de toda la cartera, el reparto por tipo de activo (valor actual), los tres mejores y peores activos del año por rendimiento y la tabla por activo con compras (lotes abiertos), invertido, precio medio de compra, precio actual, % y coste vendido, coste en cartera, valor actual, peso en el año, rendimiento en € y % y una fila de total.
+- **Días y velas extremos**: los cinco días que más se ganó y más se perdió (cierre contra el cierre anterior) y las cinco velas diarias con más subida y más bajada (del primer al último snapshot del día, con máximo y mínimo), del año elegido o de todo el histórico, ordenados por € o por %.
+
+Lo calcula el servidor. Las compras salen de `stores/compras_anuales.py` (`GET /api/metricas/compras-anuales`) con el mismo FIFO de posición que la ficha del activo (`rendimiento_activo.comprasPorAnio`), así que la suma de todos los años cuadra con el invertido bruto de la cartera. Los días y velas salen de `core/dias_extremos.py` (`GET /api/portfolio/dias-extremos`) sobre el histórico de snapshots. Notas:
+
+- El coste es el bruto del lote (comisiones incluidas): el rendimiento de cada año ya va neto de ellas. El precio medio es el coste de todo lo comprado ese año entre las participaciones compradas.
+- Lo vendido solo aparece como % y coste vendido; su ganancia o pérdida está en Ventas.
+- Lo que el FIFO descuenta por comisiones (la comisión en cripto de una venta y la de red de una transferencia enviada o entre wallets) va en la columna **Comisiones** y no cuenta como vendido. `rendimiento_activo._eventosConComision` emite esas comisiones como eventos aparte, lo que no cambia los lotes vivos.
 - Los títulos recibidos en un canje neutral cuentan en el año de los entregados.
-- Los importes en otra divisa se pasan a euros con el cambio de hoy; si falta, se suman sin convertir y la sección lo avisa.
+- Los importes en otra divisa se pasan a euros con el cambio de hoy; si falta, se suman sin convertir y la página lo avisa.
+- En días y velas se quita el dinero que entró o salió: una compra no cuenta como ganancia. El porcentaje es sobre el valor al empezar. En cada tramo entre snapshots se usa, entre el flujo guardado y el cambio del invertido, el que mejor explica el cambio de valor; si hubo que estimarlo y aun así queda más de un 5 % sin explicar, el tramo se toma como un salto de datos y no cuenta (`core/dias_extremos.py`, `UMBRAL_SALTO_ESTIMADO`). Las filas con algún tramo estimado salen con `*`; un tramo que cubre varios días por falta de snapshots indica cuántos.
+- Al pulsar una fila se abre el gráfico de velas diarias, con un mes a cada lado. La vela elegida tiene sus valores reales y las demás se desplazan lo que entró o salió entre ellas y ese día (`flujoPrevio` de cada vela), para que las compras y ventas no dibujen escalones.
+
+**Flujo incoherente al guardar un snapshot** — `stores/flujos_snapshot.flujoCoherente` guarda el flujo vacío (NULL, «no fiable») cuando deja sin explicar más de un 5 % del valor anterior y el cambio del invertido lo explica mejor. Pasa con un total de caja que no corresponde al tramo, por ejemplo tras una restauración: había un flujo de 0 € en un tramo con 1.604 € comprados. Una venta con mucha plusvalía no cae ahí, porque lo cobrado explica el cambio de valor. Con el flujo vacío, TWR y XIRR usan para ese tramo el cambio del invertido, como en los snapshots anteriores a que existiera el flujo.
 
 ---
 
@@ -1085,6 +1096,35 @@ No hay un puerto aparte para comprobar el certificado: se usa el del HTTPS (5443
 - **Con el HTTPS activado**, ese mismo puerto sirve la aplicación, y un aparato nuevo se comprueba contra ella. Como el puerto principal sigue en claro, comprobar no arriesga la entrada.
 
 El panel lo pide con `fetch` en modo `no-cors`: la respuesta llega opaca, pero solo llega si el navegador ha aceptado el certificado, que es lo único que se quiere saber. Está publicado porque esa pregunta —*¿se fía este móvil de la CA que acabo de instalar?*— solo la puede contestar el aparato que la hace.
+
+#### Certificados existentes y aparatos conectados
+
+Al final del panel de HTTPS hay dos listas:
+
+- **Certificados que hay ahora mismo** (`GET /api/tls/certificados`). Muestra la raíz y la intermedia de la CA interna, que se piden por la API de admin de Caddy, y el certificado que el proxy entrega para cada nombre de la lista. Este último se obtiene con un handshake por nombre, validado contra esa misma CA, y los nombres que reciben el mismo certificado salen agrupados. De cada certificado se ve quién lo emite, qué nombres cubre, la fecha de emisión, la de caducidad y la huella SHA-256, que es la misma que enseñan iOS, macOS y Windows al instalar el perfil. Antes de activar el HTTPS se mira el puerto de comprobación, igual que en «Probar desde el servidor». Esta lista no se carga al abrir la página; se pide con el botón.
+- **Aparatos que entran por HTTPS** (`GET /api/tls/aparatos`; `DELETE` la vacía). Cada aparato (pareja de IP y navegador) que ha abierto una conexión cifrada con el servidor, con la versión de TLS, el ALPN, el cifrado y el nombre (SNI) por el que llegó, y la primera y la última vez que se vio. Un punto verde indica que ese aparato ha iniciado sesión. Vaciar la lista no cierra ninguna sesión.
+
+Los datos del handshake los añade Caddy solo en el sitio cifrado, con las cabeceras `X-Tls-Version`, `X-Tls-Cipher`, `X-Tls-Server-Name` y `X-Tls-Proto`. `header_up` sustituye las que mande el cliente con el mismo nombre. La aplicación solo apunta peticiones que llegan cifradas y con un proxy declarado (`PROXY_FIX_HOPS` / `[server] proxy_saltos` > 0). Sin proxy delante esas cabeceras las podría inventar cualquiera, así que no se registra nada. Con el HTTPS impuesto por `.env` el proxy no es este Caddy: los aparatos se apuntan igual, pero sin datos del handshake.
+
+La lista se guarda en `data/tls/aparatos.json`, con un máximo de 200 aparatos; al pasarlo se olvidan los que llevan más tiempo sin aparecer. Cada aparato se vuelve a escribir como mucho cada 5 minutos, salvo cuando inicia sesión. Si `aparatos.json` se corrompe, se empieza una lista nueva y la aplicación sigue funcionando.
+
+#### Cerrar la sesión de un aparato y bloquear su IP
+
+Cada fila de la lista de aparatos tiene dos acciones (`POST /api/tls/gestion`):
+
+- **Cerrar sesión** revoca en el servidor las últimas sesiones de ese aparato (se guardan las 5 últimas por aparato). Tendrá que volver a iniciar sesión y los demás aparatos siguen dentro. La sesión desde la que lo pides no se puede cerrar así: para eso está «Cerrar sesión».
+- **Bloquear IP** hace que la aplicación responda `403` a todo lo que llegue de esa dirección: el login, la API y las páginas, tanto por el puerto HTTPS como por el de `http://`. También cierra las sesiones apuntadas de esa IP, para que no vuelvan a valer al desbloquearla. Las IPs bloqueadas salen debajo de la lista, cada una con su botón **Desbloquear**.
+
+Antes de cada acción se comprueba lo siguiente:
+
+1. **Que no te deje fuera.** No se puede bloquear la IP desde la que estás entrando ni las de loopback (`127.0.0.1`, `::1`), que son las del healthcheck del contenedor y las del acceso de emergencia desde el propio servidor. `/api/health` no se bloquea nunca. Esto se comprueba antes de pedir la contraseña, para no gastar un intento en algo que se iba a rechazar igualmente.
+2. **La contraseña actual.** Un fallo cuenta en el mismo contador por IP que el login: al agotar los intentos, la IP queda bloqueada para el login y para esto.
+3. **Con la verificación en dos pasos activa, además el código** que se envía por Telegram (`POST /api/tls/gestion/codigo`) **o la frase de recuperación.** Los fallos cuentan también para el tope global de la 2FA.
+4. **Aviso.** Cada acción hecha se apunta en el log y se avisa por Telegram (categoría «Seguridad y acceso») con la IP desde la que se pidió.
+
+Las IPs bloqueadas se guardan en `data/tls/bloqueados.json`, con un máximo de 100. Se bloquea la IP tal y como la ve la aplicación detrás de Caddy (la de `X-Forwarded-For`, según `PROXY_FIX_HOPS`). Si varios aparatos salen por la misma IP (una VPN, el router de otra red), bloquearla los deja fuera a todos.
+
+**Si te quedas fuera**, borra `data/tls/bloqueados.json` en el servidor, o quita tu IP de ese fichero. Surte efecto en la siguiente petición, sin reiniciar nada. Si el fichero se corrompe, no se bloquea a nadie hasta arreglarlo y se avisa en el log.
 
 #### Dos puertos: HTTP siempre, HTTPS aparte
 

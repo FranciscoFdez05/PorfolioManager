@@ -43,6 +43,7 @@ import json
 import re
 from decimal import Decimal
 
+from core.cache_foto import CachePorFoto
 from core.centimos import escribirImporte, importeSql, leerImporte, leerImporteCanonico
 from core.db import getDb, transactional
 from core.dinero import ImporteInvalido, aDecimal, aDecimalONulo, aTexto, aTextoEs
@@ -796,7 +797,11 @@ def _diaDeFecha(texto):
         return None
 
 
+@functools.lru_cache(maxsize=32768)
 def _diaEfectivo(year, month, fecha="", diaCobro=""):
+    # Cacheado: es una función pura de textos y devuelve `date` (inmutable). Un
+    # portfolio con años de gastos la llama cientos de miles de veces por petición
+    # con muy pocas combinaciones distintas.
     """Día en que un movimiento de año y mes mueve el saldo.
 
     Manda la fecha propia si cae en ese mes; si no, el día de cobro (recortado
@@ -845,7 +850,10 @@ def _diaCobroDelMes(fila, mes):
     return fila["dia_cobro"] if "dia_cobro" in claves else ""
 
 
+@functools.lru_cache(maxsize=16384)
 def _anioMes(texto):
+    # Cacheado por lo mismo que `_diaEfectivo`: función pura de un texto que
+    # devuelve una tupla de textos.
     """`(año, clave del mes)` de una fecha dd-mm-aaaa, aaaa-mm-dd, mm-aaaa o
     aaaa-mm (las que aceptan intereses y dividendos); `("", "")` si no se entiende."""
     partes = re.split(r"[-/.]", str(texto or "").strip())
@@ -959,12 +967,34 @@ def _rendimientosEn(conn, fechas, aEuros=None, haciaAtras=False):
     return resultados
 
 
+_cacheSaldos = CachePorFoto(maxEntradas=4)
+
+
 def saldos(conn=None, hoy=None, aEuros=None):
     """Saldo de cada cuenta a día de hoy:
-    `{id: {inicial, entradas, salidas, comisiones, intereses, dividendos, saldo}}`."""
+    `{id: {inicial, entradas, salidas, comisiones, intereses, dividendos, saldo}}`.
+
+    Sin `aEuros` el resultado se memoriza por foto de la base y por día. Los
+    dividendos en otra divisa se convierten con el cambio de hoy, que no está en
+    la base: se anota cada divisa consultada y la entrada solo vale si el cambio
+    sigue siendo el mismo (core/cache_foto.py). Quien lo reciba no debe modificarlo.
+    """
     conn = conn or getDb()
     hoy = hoy or datetime.date.today()
-    return _saldosEn(conn, [hoy], aEuros)[0]
+    if aEuros is not None:
+        return _saldosEn(conn, [hoy], aEuros)[0]
+    convertir = _cambioAEuros()
+    cambiosUsados: dict = {}
+
+    def aEurosRegistrado(importe, moneda):
+        divisa = str(moneda or "EUR").strip().upper() or "EUR"
+        cambiosUsados[divisa] = convertir(Decimal(1), divisa)
+        return convertir(importe, moneda)
+
+    return _cacheSaldos.obtener(
+        conn, ("saldos", hoy), lambda: (_saldosEn(conn, [hoy], aEurosRegistrado)[0], cambiosUsados),
+        lambda usados: all(convertir(Decimal(1), divisa) == cambio for divisa, cambio in usados.items()),
+    )
 
 
 def _columnasRecurrentes(tabla):

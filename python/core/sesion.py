@@ -276,6 +276,28 @@ def cerrar(sesion) -> None:
     sesion.clear()
 
 
+def revocar(sids) -> bool:
+    """Revoca sesiones concretas por su identificador, estén donde estén.
+
+    Es lo que usa Ajustes › HTTPS para cerrar la sesión de otro aparato: aquí
+    no se tiene su cookie, solo el identificador que se apuntó al verla pasar.
+    Se guardan con la misma retención que un logout normal.
+
+    Args:
+        sids: Identificadores de sesión (`SID` de la cookie).
+
+    Returns:
+        True si se ha guardado (o no había nada que revocar); False si el
+        fichero no se ha podido escribir, para que quien llama no diga que ha
+        echado a nadie.
+    """
+    validos = {s for s in sids if isinstance(s, str) and s}
+    if not validos:
+        return True
+    hasta = time.time() + _retencion()
+    return _modificar(lambda estado: estado["revocados"].update(dict.fromkeys(validos, hasta)))
+
+
 def invalidarTodas() -> None:
     """Cierra todas las sesiones abiertas, incluidas las de otros dispositivos.
 
@@ -345,5 +367,5 @@ def refrescar(sesion) -> None:
 __all__ = [
     "COOKIE_DIAS", "CREADA", "EPOCA", "INACTIVIDAD_OPCIONES", "SID", "VISTA",
     "abrir", "cerrar", "inactividadSegundos", "invalidarTodas", "leerEstado",
-    "motivoInvalidez", "refrescar",
+    "motivoInvalidez", "refrescar", "revocar",
 ]

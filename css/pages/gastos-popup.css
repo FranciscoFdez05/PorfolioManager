@@ -80,6 +80,105 @@
     width: 100%;
 }
 
+/* Desglose por concepto encima de la tabla: con variables de tema, vale para todos.
+   Los colores de punto y barra son los del anillo «por concepto» de Métricas. */
+.gtConceptos {
+    margin: 14px 20px;
+    padding: 12px 16px;
+    border: 1px solid var(--border-mid);
+    border-radius: 12px;
+    background: var(--bg-panel);
+}
+
+.gtConceptoPunto {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+.gtConceptosTitulo {
+    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.gtConceptosLista {
+    display: grid;
+    grid-template-columns: 10px minmax(140px, 260px) minmax(120px, 1fr) auto auto auto;
+    column-gap: 14px;
+    row-gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Cada fila reparte sus celdas en las columnas de la lista: así se alinean entre filas. */
+.gtConcepto {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    padding: 5px 8px;
+    margin: 0 -8px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+.gtConcepto[data-concepto] {
+    cursor: pointer;
+}
+
+.gtConcepto[data-concepto]:hover,
+.gtConcepto[data-concepto]:focus-visible {
+    background: var(--bg-elevated);
+    outline: none;
+}
+
+.gtConcepto.active {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.gtConceptoResto {
+    color: var(--text-dim);
+}
+
+.gtConceptoNombre {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gtConceptoBarra {
+    height: 6px;
+    border-radius: 4px;
+    background: var(--border-soft);
+    overflow: hidden;
+}
+
+.gtConceptoBarra > span {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+}
+
+.gtConceptoImporte,
+.gtConceptoPct,
+.gtConceptoVeces {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.gtConceptoPct,
+.gtConceptoVeces {
+    color: var(--text-dim);
+}
+
 .gtTotalRow td {
     background: #162235 !important;
     border-top: 2px solid #3b82f6;

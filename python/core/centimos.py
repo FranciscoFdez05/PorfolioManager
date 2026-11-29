@@ -19,6 +19,7 @@ stores, y el frontend no cambia.
 Nunca se usa `float`. Las sumas por SQL (`importeSql`) trabajan con enteros.
 """
 
+import functools
 import logging
 import sqlite3
 from decimal import Decimal
@@ -164,16 +165,21 @@ def _aDecimal(centimos: int) -> Decimal:
     return Decimal(centimos).scaleb(-2)
 
 
+# Los tres formateadores de céntimos son funciones puras de un entero y devuelven
+# texto: las listas largas repiten muy pocos importes distintos.
+@functools.lru_cache(maxsize=16384)
 def deCentimos(centimos: int) -> str:
     """Formato de presentación que escribe la web en las celdas: `"1.234,56 €"`."""
     return dinero.aTextoEs(_aDecimal(centimos), decimales=2) + " €"
 
 
+@functools.lru_cache(maxsize=16384)
 def deCentimosCompacto(centimos: int) -> str:
     """Canónico sin ceros sobrantes (`"150000"`, `"1234.5"`): como guardan las deudas."""
     return dinero.aTexto(_aDecimal(centimos))
 
 
+@functools.lru_cache(maxsize=16384)
 def deCentimosCanonico(centimos: int) -> str:
     """Formato canónico de almacenamiento (`"1234.56"`), el que usa `cuentas.saldo_inicial`."""
     return dinero.aTexto(_aDecimal(centimos), decimales=2)

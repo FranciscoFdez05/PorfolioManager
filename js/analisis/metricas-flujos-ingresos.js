@@ -74,9 +74,15 @@ function mComputeIngresosTipo(ingresosYearData, monthKey) {
  *
  * @param {object|null} ingresosYearData Ingresos del año.
  * @param {string} tipoLabel Categoría pulsada.
+ * @param {string[]} [monthScope] Meses a listar; por defecto, los de la vista del donut.
+ * @param {string} [sufijoTitulo] Texto que se añade al título (el mes pulsado en las barras).
  */
-function mAbrirIngresosTipoPopup(ingresosYearData, tipoLabel) {
-    const monthScope = _metricasIngresosMonth === "all" ? M_ING_KEYS : [_metricasIngresosMonth]
+function mAbrirIngresosTipoPopup(
+    ingresosYearData,
+    tipoLabel,
+    monthScope = _metricasIngresosMonth === "all" ? M_ING_KEYS : [_metricasIngresosMonth],
+    sufijoTitulo = ""
+) {
     const rows = []
     const etiquetaMes = (mk) => M_ING_LABELS[M_ING_KEYS.indexOf(mk)] || mk
 
@@ -108,42 +114,67 @@ function mAbrirIngresosTipoPopup(ingresosYearData, tipoLabel) {
         })
     })
 
-    mAbrirPopupTipo(`Ingresos · ${tipoLabel}`, rows)
+    mAbrirPopupTipo(`Ingresos · ${tipoLabel}${sufijoTitulo}`, rows)
+}
+
+/**
+ * Ingreso de cada categoría en cada mes, para las barras apiladas. Las
+ * categorías son las del donut (mComputeIngresosTipo): el nombre de cada
+ * recurrente y el tipo de cada movimiento suelto; solo cuentan importes positivos.
+ *
+ * @param {object|null} ingresosYearData Ingresos del año.
+ * @returns {{label: string, data: number[], orden: number[]}[]} De mayor a
+ *     menor ingreso anual, en el mismo orden que el donut con «Todos».
+ *     orden: clave de cada mes para apilar por fecha (el primer movimiento de la
+ *     categoría en el mes; los recurrentes, por su día de cobro).
+ */
+function mIngresosMesPorTipo(ingresosYearData) {
+    const porTipo = {}
+    const sumar = (tipo, indice, valor, clave) => {
+        if (!(valor > 0)) return
+        if (!porTipo[tipo]) {
+            porTipo[tipo] = { data: Array(M_ING_KEYS.length).fill(0), orden: Array(M_ING_KEYS.length).fill(Infinity) }
+        }
+        porTipo[tipo].data[indice] += valor
+        porTipo[tipo].orden[indice] = Math.min(porTipo[tipo].orden[indice], clave)
+    }
+    M_ING_KEYS.forEach((mk, i) => {
+        const filas = ingresosYearData?.months?.[mk]?.rows || []
+        ;(ingresosYearData?.recurrentes || []).forEach((row, posicion) => {
+            const clave = mClaveOrden(parseInt(row.diaCobro, 10) || null, filas.length + posicion)
+            sumar((row.nombre || "Recurrentes").trim(), i, parseEuroNumber(row.meses?.[mk] || ""), clave)
+        })
+        filas.forEach((row, posicion) => {
+            const clave = mClaveOrden(mDiaDeFecha(row.fecha), posicion)
+            sumar((row.tipo || "Sin tipo").trim(), i, parseEuroNumber(row.cantidad || ""), clave)
+        })
+    })
+    const totalDe = (data) => data.reduce((s, v) => s + v, 0)
+    return Object.entries(porTipo)
+        .sort((a, b) => totalDe(b[1].data) - totalDe(a[1].data))
+        .map(([label, serie]) => ({
+            label,
+            data: serie.data.map((v) => Math.round(v * 100) / 100),
+            orden: serie.orden
+        }))
 }
 
 function mRenderIngresosCharts(ingresosYearData) {
-    const totalMes = mComputeIngresosMonthly(ingresosYearData)
     const totalTipo = mComputeIngresosTipo(ingresosYearData, _metricasIngresosMonth)
 
     const mesWrap = document.getElementById("mChartIngresosMesWrap")
-    if (mesWrap) mesWrap.style.height = "280px"
+    // La leyenda de categorías va arriba: algo más de alto para que las barras no encojan.
+    if (mesWrap) mesWrap.style.height = "330px"
 
-    const mesValues = M_ING_KEYS.map((k) => totalMes[k] || 0)
-    const mesColors = M_ING_LABELS.map((_, i) => M_PALETTE[i % M_PALETTE.length])
-    mCreateChart("mChartIngresosMes", {
-        type: "bar",
-        data: {
-            labels: M_ING_LABELS,
-            datasets: [
-                {
-                    label: "Ingresos (€)",
-                    data: mesValues,
-                    backgroundColor: mesColors.map((c) => c + "bb"),
-                    borderColor: mesColors,
-                    borderWidth: 1,
-                    borderRadius: 4
-                }
-            ]
-        },
-        options: {
-            ...M_CHART_DEFAULTS,
-            plugins: {
-                ...M_CHART_DEFAULTS.plugins,
-                legend: { display: false },
-                tooltip: { callbacks: { label: (c) => ` ${formatEuro(c.raw)}` } }
-            },
-            scales: { x: mAxisY(11), y: mAxisX() }
-        }
+    // Cada mes, apilado por categoría como el gráfico mensual de dividendos. El
+    // color de cada categoría es el que tiene en el donut con «Todos» (mismo orden).
+    const series = mIngresosMesPorTipo(ingresosYearData).map((serie, i) => ({
+        ...serie,
+        color: M_PALETTE[i % M_PALETTE.length]
+    }))
+    mDibujarBarrasApiladas("mChartIngresosMes", M_ING_LABELS, series, {
+        alPulsar: (categoria, mes) =>
+            mAbrirIngresosTipoPopup(ingresosYearData, categoria, [M_ING_KEYS[mes]], ` — ${M_ING_LABELS[mes]}`)
     })
 
     const tipoEntries = Object.entries(totalTipo).sort((a, b) => b[1] - a[1])

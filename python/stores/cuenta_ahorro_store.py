@@ -21,6 +21,8 @@ import calendar
 import datetime
 import re
 
+from core.cache_foto import CachePorFoto
+from core.db import getDb
 from core.dinero import ImporteInvalido, aDecimal, aTexto
 from stores.cuentas_historico import movimientosDetallados
 from stores.cuentas_store import (
@@ -70,6 +72,11 @@ def _sinConversion(importe, _moneda):
     return importe
 
 
+# Los movimientos solo dependen de la base y del día (sin conversión de divisa),
+# así que valen mientras la foto de la base no cambie (core/cache_foto.py).
+_cacheMovimientos = CachePorFoto(maxEntradas=2)
+
+
 def listarMovimientos(conn=None):
     """Los movimientos de todas las cuentas de ahorro, cada uno con su cuenta.
 
@@ -78,8 +85,19 @@ def listarMovimientos(conn=None):
     cobrados en la cuenta, que también mueven su saldo. Cada uno lleva
     `pendiente` (su día todavía no ha llegado) y `anterior` (es de antes de la
     fecha de inicio de la cuenta): ninguno de los dos cuenta en el saldo de hoy
-    (misma regla que `cuentas_store.saldos`).
+    (misma regla que `cuentas_store.saldos`). El resultado de la conexión activa se
+    memoriza por foto de la base y por día: quien lo reciba no debe modificarlo.
     """
+    if conn is not None:
+        return _calcularMovimientos(conn)
+    conn = getDb()
+    return _cacheMovimientos.obtener(
+        conn, ("movimientos", datetime.date.today()), lambda: (_calcularMovimientos(conn), None)
+    )
+
+
+def _calcularMovimientos(conn):
+    """`listarMovimientos` sin caché."""
     movimientos = []
     for cuenta in cuentasDeAhorro(conn):
         detallados = movimientosDetallados(cuenta["id"], conn, aEuros=_sinConversion)

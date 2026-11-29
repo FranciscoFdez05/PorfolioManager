@@ -1014,6 +1014,13 @@ function _initAjustesAtajoHttps() {
     const tlsPuertoMsg = document.getElementById("ajustesTlsPuertoMsg")
     const tlsPuertoProbarBtn = document.getElementById("ajustesTlsPuertoProbarBtn")
     const tlsPuertoAbrirEl = document.getElementById("ajustesTlsPuertoAbrir")
+    const tlsCertificadosBtn = document.getElementById("ajustesTlsCertificadosBtn")
+    const tlsCertificadosMsg = document.getElementById("ajustesTlsCertificadosMsg")
+    const tlsCertificadosRes = document.getElementById("ajustesTlsCertificadosRes")
+    const tlsAparatosBtn = document.getElementById("ajustesTlsAparatosBtn")
+    const tlsAparatosOlvidarBtn = document.getElementById("ajustesTlsAparatosOlvidarBtn")
+    const tlsAparatosMsg = document.getElementById("ajustesTlsAparatosMsg")
+    const tlsAparatosRes = document.getElementById("ajustesTlsAparatosRes")
     // Lo último que ha contado el servidor: hace falta para saber adónde saltar
     // al activar (el puerto del HTTPS) y adónde volver al desactivar.
     let _tlsUltimo = null
@@ -1717,6 +1724,380 @@ function _initAjustesAtajoHttps() {
         }
     }
 
+    // --- Inventario: certificados y aparatos ---
+
+    // Fila con el punto de color, un título y varias líneas de detalle. Todo
+    // por textContent: los nombres, el User-Agent y el SNI llegan de fuera.
+    function _filaInventario(estado, titulo, lineas) {
+        const fila = document.createElement("div")
+        fila.className = "ajustesTlsPruebaFila ajustesTlsInventarioFila " + estado
+
+        const nombre = document.createElement("span")
+        nombre.className = "ajustesTlsPruebaNombre"
+        nombre.textContent = titulo
+        fila.appendChild(nombre)
+
+        const detalle = document.createElement("span")
+        detalle.className = "ajustesTlsPruebaDetalle"
+        lineas.filter(Boolean).forEach((linea, i) => {
+            if (i) detalle.appendChild(document.createElement("br"))
+            detalle.appendChild(document.createTextNode(linea))
+        })
+        fila.appendChild(detalle)
+        return fila
+    }
+
+    function _cabeceraInventario(contenedor, texto) {
+        const cabecera = document.createElement("div")
+        cabecera.className = "ajustesTlsPruebaCabecera"
+        cabecera.textContent = texto
+        contenedor.appendChild(cabecera)
+    }
+
+    function _plazo(c) {
+        if (c.dias < 0) return `caducó el ${c.caduca}`
+        // Los de cada nombre duran horas y Caddy los renueva solo: «0 días»
+        // asustaba sin motivo en la comprobación de arriba, y aquí igual.
+        if (c.dias < 2) return `caduca el ${c.caduca}; Caddy lo renueva solo`
+        return `caduca el ${c.caduca} (quedan ${c.dias} días)`
+    }
+
+    function _lineasCertificado(c) {
+        return [
+            `Emitido por ${c.emisor} el ${c.emitido}, ${_plazo(c)}`,
+            c.cubre && c.cubre.length ? `Cubre: ${c.cubre.join(", ")}` : "",
+            `SHA-256: ${c.huella}`
+        ]
+    }
+
+    function _pintarCertificados(data) {
+        if (!tlsCertificadosRes) return
+        tlsCertificadosRes.hidden = false
+        tlsCertificadosRes.textContent = ""
+
+        const sinNada = !(data.ca || []).length && !(data.servidos || []).length && !(data.fallos || []).length
+        if (data.error && sinNada) {
+            tlsCertificadosRes.className = "ajustesTlsPruebaRes roto"
+            tlsCertificadosRes.textContent = data.error
+            return
+        }
+        tlsCertificadosRes.className = "ajustesTlsPruebaRes"
+
+        if ((data.ca || []).length) {
+            _cabeceraInventario(tlsCertificadosRes, "Autoridad de certificación (la que se instala en los aparatos)")
+            data.ca.forEach((c) => {
+                const tipo = c.tipo === "raiz" ? "Raíz" : "Intermedia"
+                tlsCertificadosRes.appendChild(
+                    _filaInventario(c.dias >= 0 ? "ok" : "mal", `${tipo} · ${c.sujeto}`, _lineasCertificado(c))
+                )
+            })
+        }
+
+        if ((data.servidos || []).length || (data.fallos || []).length) {
+            _cabeceraInventario(tlsCertificadosRes, `Certificados que entrega el proxy en el puerto ${data.puerto}`)
+            ;(data.servidos || []).forEach((c) => {
+                tlsCertificadosRes.appendChild(
+                    _filaInventario(c.dias >= 0 ? "ok" : "mal", c.nombres.join(", "), _lineasCertificado(c))
+                )
+            })
+            ;(data.fallos || []).forEach((f) => {
+                tlsCertificadosRes.appendChild(_filaInventario("mal", f.nombre, [f.error]))
+            })
+        } else if (!data.error) {
+            _cabeceraInventario(
+                tlsCertificadosRes,
+                "Todavía no hay certificados para tus nombres: se emiten con «Emitir el certificado»."
+            )
+        }
+
+        if (data.error) _cabeceraInventario(tlsCertificadosRes, data.error)
+    }
+
+    async function _verCertificados() {
+        if (!tlsCertificadosBtn) return
+        tlsCertificadosBtn.disabled = true
+        showMsg(tlsCertificadosMsg, "Consultando…", "")
+        try {
+            const res = await fetch("/api/tls/certificados")
+            const data = await res.json()
+            if (!data.ok) {
+                showMsg(tlsCertificadosMsg, data.error || "No se ha podido consultar", "error")
+                return
+            }
+            _pintarCertificados(data)
+            showMsg(tlsCertificadosMsg, data.error ? "Incompleto" : "", data.error ? "error" : "")
+        } catch {
+            showMsg(tlsCertificadosMsg, "Error de red", "error")
+        } finally {
+            tlsCertificadosBtn.disabled = false
+        }
+    }
+
+    function _fechaAparato(iso) {
+        const fecha = new Date(iso)
+        return Number.isNaN(fecha.getTime()) ? iso : fecha.toLocaleString()
+    }
+
+    function _filaAparato(a) {
+        const quien = [a.navegador, a.sistema].filter(Boolean).join(" en ") || "Cliente desconocido"
+        const handshake = [a.versionTls && a.versionTls.replace(/^tls/i, "TLS "), a.alpn, a.cifrado]
+            .filter(Boolean)
+            .join(" · ")
+        return _filaInventario(a.conSesion ? "ok" : "neutro", `${a.ip} · ${quien}`, [
+            a.sni ? `Entró por ${a.sni}` : "",
+            handshake,
+            `Última vez: ${_fechaAparato(a.ultimaVez)} · primera: ${_fechaAparato(a.primeraVez)}`,
+            a.userAgent
+        ])
+    }
+
+    // --- Gestión: cerrar sesión, bloquear y desbloquear ---
+    // Lo último que ha contado el servidor sobre los aparatos: hace falta para
+    // saber si hay que pedir el código de Telegram y qué IP es la propia.
+    let _tlsAparatosUltimo = null
+    // La acción que espera confirmación: { accion, objetivo }.
+    let _tlsGestionPendiente = null
+
+    // Loopback no se ofrece: el servidor lo rechaza (healthcheck y acceso de
+    // emergencia), y un botón que siempre falla solo confunde.
+    function _esLoopback(ip) {
+        return /^127\./.test(ip) || ip === "::1"
+    }
+
+    function _accionesFila(fila, botones) {
+        if (!botones.length) return
+        const zona = document.createElement("div")
+        zona.className = "ajustesTlsFilaAcciones"
+        botones.forEach((b) => zona.appendChild(b))
+        fila.appendChild(zona)
+    }
+
+    function _botonFila(texto, alPulsar) {
+        const btn = document.createElement("button")
+        btn.type = "button"
+        btn.className = "ajustesTlsAvisoBtn"
+        btn.textContent = texto
+        btn.addEventListener("click", alPulsar)
+        return btn
+    }
+
+    function _etiquetaFila(texto, estado = "") {
+        const etiqueta = document.createElement("span")
+        etiqueta.className = "ajustesTlsFilaEtiqueta" + (estado ? " " + estado : "")
+        etiqueta.textContent = texto
+        return etiqueta
+    }
+
+    function _pintarAparatos(data) {
+        if (!tlsAparatosRes) return
+        _tlsAparatosUltimo = data
+        tlsAparatosRes.hidden = false
+        tlsAparatosRes.textContent = ""
+        const aparatos = data.aparatos || []
+        const bloqueadas = new Set((data.bloqueadas || []).map((b) => b.ip))
+
+        _pintarBloqueadas(data.bloqueadas || [])
+
+        if (!aparatos.length) {
+            tlsAparatosRes.className = "ajustesTlsPruebaRes roto"
+            tlsAparatosRes.textContent = data.registrando
+                ? "Todavía no ha entrado ningún aparato por HTTPS."
+                : "No se registra nada mientras el HTTPS no esté activado desde este panel."
+            return
+        }
+
+        tlsAparatosRes.className = "ajustesTlsPruebaRes"
+        if (!data.registrando) {
+            _cabeceraInventario(tlsAparatosRes, "El HTTPS está apagado: esta lista es de cuando estuvo activo.")
+        }
+        aparatos.forEach((a) => {
+            const fila = _filaAparato(a)
+            const botones = []
+            if (a.sesiones > 0) {
+                botones.push(
+                    _botonFila("Cerrar sesión", () =>
+                        _abrirGestion(
+                            "cerrarSesion",
+                            a.id,
+                            `Cerrar la sesión de ${a.ip}`,
+                            "Ese aparato tendrá que volver a iniciar sesión. Los demás siguen dentro."
+                        )
+                    )
+                )
+            }
+            if (bloqueadas.has(a.ip)) {
+                botones.push(_etiquetaFila("IP bloqueada", "mal"))
+            } else if (a.ip === data.ipActual) {
+                botones.push(_etiquetaFila("Es tu IP"))
+            } else if (!_esLoopback(a.ip)) {
+                botones.push(
+                    _botonFila("Bloquear IP", () =>
+                        _abrirGestion(
+                            "bloquear",
+                            a.ip,
+                            `Bloquear ${a.ip}`,
+                            "Todo lo que llegue desde esa dirección recibirá un error, también por http://, y se cerrarán sus sesiones. Si comparte IP con otros aparatos (una VPN, el router), también se quedan fuera."
+                        )
+                    )
+                )
+            }
+            _accionesFila(fila, botones)
+            tlsAparatosRes.appendChild(fila)
+        })
+    }
+
+    function _pintarBloqueadas(lista) {
+        const contenedor = document.getElementById("ajustesTlsBloqueadasRes")
+        if (!contenedor) return
+        contenedor.textContent = ""
+        contenedor.hidden = !lista.length
+        if (!lista.length) return
+
+        _cabeceraInventario(contenedor, "IPs bloqueadas")
+        lista.forEach((b) => {
+            const fila = _filaInventario("mal", b.ip, [b.desde ? `Bloqueada desde ${_fechaAparato(b.desde)}` : ""])
+            _accionesFila(fila, [
+                _botonFila("Desbloquear", () =>
+                    _abrirGestion(
+                        "desbloquear",
+                        b.ip,
+                        `Desbloquear ${b.ip}`,
+                        "Podrá volver a llegar a la pantalla de entrada. Sus sesiones se cerraron al bloquearla, así que tendrá que iniciar sesión."
+                    )
+                )
+            ])
+            contenedor.appendChild(fila)
+        })
+    }
+
+    function _abrirGestion(accion, objetivo, titulo, texto) {
+        const panel = document.getElementById("ajustesTlsGestion")
+        if (!panel) return
+        _tlsGestionPendiente = { accion, objetivo }
+        document.getElementById("ajustesTlsGestionTitulo").textContent = titulo
+        document.getElementById("ajustesTlsGestionTexto").textContent = texto
+        _limpiarGestion()
+        document.getElementById("ajustesTlsGestion2fa").hidden = !_tlsAparatosUltimo?.dosFactores
+        showMsg(document.getElementById("ajustesTlsGestionMsg"), "", "")
+        panel.hidden = false
+        panel.scrollIntoView({ behavior: "smooth", block: "center" })
+        document.getElementById("ajustesTlsGestionPwd").focus({ preventScroll: true })
+    }
+
+    // Los campos se vacían siempre al cerrar o terminar: una contraseña escrita
+    // no se queda en el DOM esperando a la siguiente acción.
+    function _limpiarGestion() {
+        for (const id of ["ajustesTlsGestionPwd", "ajustesTlsGestionCodigo", "ajustesTlsGestionFrase"]) {
+            const campo = document.getElementById(id)
+            if (campo) campo.value = ""
+        }
+    }
+
+    function _cerrarGestion() {
+        _tlsGestionPendiente = null
+        _limpiarGestion()
+        const panel = document.getElementById("ajustesTlsGestion")
+        if (panel) panel.hidden = true
+    }
+
+    async function _confirmarGestion() {
+        if (!_tlsGestionPendiente) return
+        const btn = document.getElementById("ajustesTlsGestionConfirmarBtn")
+        const msg = document.getElementById("ajustesTlsGestionMsg")
+        btn.disabled = true
+        showMsg(msg, "Comprobando…", "")
+        try {
+            const res = await fetch("/api/tls/gestion", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ..._tlsGestionPendiente,
+                    currentPassword: document.getElementById("ajustesTlsGestionPwd").value,
+                    codigo: document.getElementById("ajustesTlsGestionCodigo").value.trim(),
+                    frase: document.getElementById("ajustesTlsGestionFrase").value
+                })
+            })
+            const data = await res.json()
+            if (data.ok) {
+                _cerrarGestion()
+                _pintarAparatos(data)
+                showMsg(tlsAparatosMsg, data.mensaje || "Hecho", "ok")
+                return
+            }
+            // La 2FA se ha podido activar desde otra pestaña desde que se
+            // pintó la lista: el servidor lo dice y aquí se enseñan los campos.
+            if (data.requiereVerificacion && data.dosFactores) {
+                document.getElementById("ajustesTlsGestion2fa").hidden = false
+            }
+            showMsg(msg, data.error || "No se ha podido hacer", "error")
+        } catch {
+            showMsg(msg, "Error de red", "error")
+        } finally {
+            btn.disabled = false
+        }
+    }
+
+    async function _enviarCodigoGestion() {
+        const btn = document.getElementById("ajustesTlsGestionCodigoBtn")
+        const msg = document.getElementById("ajustesTlsGestionMsg")
+        btn.disabled = true
+        try {
+            const res = await fetch("/api/tls/gestion/codigo", { method: "POST" })
+            const data = await res.json()
+            showMsg(msg, data.ok ? "Código enviado por Telegram" : data.error || "No se pudo enviar", data.ok ? "ok" : "error")
+        } catch {
+            showMsg(msg, "Error de red", "error")
+        } finally {
+            btn.disabled = false
+        }
+    }
+
+    document.getElementById("ajustesTlsGestionConfirmarBtn")?.addEventListener("click", _confirmarGestion)
+    document.getElementById("ajustesTlsGestionCancelarBtn")?.addEventListener("click", _cerrarGestion)
+    document.getElementById("ajustesTlsGestionCodigoBtn")?.addEventListener("click", _enviarCodigoGestion)
+    document.getElementById("ajustesTlsGestionPwd")?.addEventListener("keydown", (evento) => {
+        if (evento.key === "Enter") _confirmarGestion()
+    })
+
+    async function _cargarAparatos() {
+        if (!tlsAparatosRes) return
+        try {
+            const res = await fetch("/api/tls/aparatos")
+            const data = await res.json()
+            if (!data.ok) {
+                showMsg(tlsAparatosMsg, data.error || "No se ha podido consultar", "error")
+                return
+            }
+            _pintarAparatos(data)
+            showMsg(tlsAparatosMsg, "", "")
+        } catch {
+            showMsg(tlsAparatosMsg, "Error de red", "error")
+        }
+    }
+
+    async function _olvidarAparatos() {
+        if (!tlsAparatosOlvidarBtn) return
+        tlsAparatosOlvidarBtn.disabled = true
+        try {
+            const res = await fetch("/api/tls/aparatos", { method: "DELETE" })
+            const data = await res.json()
+            if (!data.ok) {
+                showMsg(tlsAparatosMsg, data.error || "No se ha podido vaciar", "error")
+                return
+            }
+            _pintarAparatos(data)
+            showMsg(tlsAparatosMsg, "Lista vaciada", "ok")
+        } catch {
+            showMsg(tlsAparatosMsg, "Error de red", "error")
+        } finally {
+            tlsAparatosOlvidarBtn.disabled = false
+        }
+    }
+
+    if (tlsCertificadosBtn) tlsCertificadosBtn.addEventListener("click", _verCertificados)
+    if (tlsAparatosBtn) tlsAparatosBtn.addEventListener("click", _cargarAparatos)
+    if (tlsAparatosOlvidarBtn) tlsAparatosOlvidarBtn.addEventListener("click", _olvidarAparatos)
+
     if (tlsNombresEl) tlsNombresEl.addEventListener("input", _avisarSiTeDejasFuera)
     if (tlsNombresEl) tlsNombresEl.addEventListener("input", _avisarSiVariasIps)
     if (tlsPruebaBtn) tlsPruebaBtn.addEventListener("click", _probarTls)
@@ -1746,6 +2127,9 @@ function _initAjustesAtajoHttps() {
         tlsConfirmaEl.addEventListener("change", _permitirActivar)
     }
     loadTls()
+    // Los certificados no se piden al abrir: cuestan un handshake por nombre.
+    // Los aparatos son una lectura de fichero y se ven de entrada.
+    _cargarAparatos()
 }
 
 // Cambio de usuario y contraseña.

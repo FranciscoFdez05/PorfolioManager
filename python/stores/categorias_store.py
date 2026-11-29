@@ -114,8 +114,15 @@ def leerResumen():
             if r["etiqueta"] not in conocidas
         ]
 
+        # Un GROUP BY por tabla en vez de dos COUNT por categoría (contarUsos).
+        tablaRec, columnaRec = tablas["recurrentes"]
+        usos: dict = {}
+        for tabla, columna in ((tablaFilas, columnaFilas), (tablaRec, columnaRec)):
+            for fila in conn.execute(f"SELECT {columna} AS etiqueta, COUNT(*) AS total FROM {tabla} GROUP BY {columna}"):
+                usos[fila["etiqueta"]] = usos.get(fila["etiqueta"], 0) + int(fila["total"])
+
         resumen[tipo] = [
-            {"label": etiqueta, "usos": contarUsos(tipo, etiqueta, conn)}
+            {"label": etiqueta, "usos": usos.get(etiqueta, 0)}
             for etiqueta in etiquetas + sueltas
         ]
 

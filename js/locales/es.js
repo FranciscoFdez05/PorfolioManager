@@ -62,6 +62,7 @@ window.i18nDiccionarios.es = {
         planes: "Planes",
         alertas: "Alertas",
         ultimosAvisos: "Últimos avisos",
+        resumenAnual: "Resumen anual",
         herramientas: "Herramientas",
         metricas: "Métricas",
         ocultarValores: "Ocultar valores",

@@ -330,19 +330,115 @@
     padding: 0 4px;
 }
 
+/* Controles de las velas (temporalidad y, en tipos, qué activos) en la cabecera de
+   Evolución, tras Línea/Velas. El margen izquierdo los separa de los selectores de
+   siempre, que van más juntos. */
+.mVelasBarra {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-left: 8px;
+}
+
+/* Si la cabecera no cabe en una fila, los rangos bajan a la siguiente pegados a la
+   derecha, donde estaban, en vez de quedarse a la izquierda bajo el título. */
+#mEvolucionRangeGroup,
+#mEvolucionTiposRangeGroup {
+    margin-left: auto;
+}
+
+/* Botón de ampliar: el de la ficha del activo (.assetGraficoAmpliarBtn, en
+   grafico-activo.css), en la esquina de arriba a la derecha de la tarjeta, a la
+   altura de la leyenda. En la cabecera no cabía con los controles de las velas. */
+#mSectionEvolucion .metricasChartCard,
+#mSectionEvolucionTipos .metricasChartCard {
+    position: relative;
+}
+
+.mEvolucionAmpliarBtn {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    z-index: 2;
+    height: 30px;
+}
+
+/* Vista ampliada de Evolución: la misma sección pasa a casi toda la ventana, como el
+   gráfico ampliado de la ficha. Por debajo de los desplegables (10000). */
+.metricasSection.mEvolucionAmpliada {
+    position: fixed;
+    inset: calc(var(--vh, 1vh) * 3) calc(var(--vw, 1vw) * 3);
+    z-index: 5000;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 16px 20px;
+    overflow: auto;
+    background: var(--bg-panel);
+    border: 1px solid var(--btn-border);
+    border-radius: 12px;
+    box-sizing: border-box;
+}
+
+/* El gráfico se come todo el alto que deja la cabecera. El alto fijo del contenedor
+   va en el HTML (style), de ahí el !important. */
+.mEvolucionAmpliada > .metricasChartsGrid1,
+.mEvolucionAmpliada .metricasChartCard {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.mEvolucionAmpliada .metricasChartWrap {
+    flex: 1 1 auto;
+    height: auto !important;
+    min-height: 340px;
+}
+
+.mEvolucionFondo {
+    position: fixed;
+    inset: 0;
+    z-index: 4999;
+    background: rgba(4, 12, 24, 0.68);
+}
+
+.mEvolucionFondo.hidden {
+    display: none;
+}
+
+/* Con velas, estas dos cabeceras llevan hasta 25 botones: con el relleno de siempre
+   (16 px a cada lado) la de tipos no cabía en una fila ni a 1600 px. */
+#mSectionEvolucion .metricasSectionHeader .mToggleBtn,
+#mSectionEvolucionTipos .metricasSectionHeader .mToggleBtn {
+    padding: 6px 10px;
+}
+
+.mVelasBarra.hidden {
+    display: none;
+}
+
+.mVelasBarraGrupo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mVelasBarraEtiqueta {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
 /* La fila de KPIs de riesgo va dentro de su sección, no encabezando una
    categoría: sin borde inferior ni el hueco que separa categorías. */
 .mRiesgoKpiRow {
     border-bottom: none;
     padding-bottom: 0;
     margin-bottom: 14px;
-}
-
-/* Resumen anual de activos: aquí los KPIs van entre los gráficos y la tabla. */
-.mComprasKpiRow {
-    border-bottom: none;
-    padding-bottom: 0;
-    margin: 14px 0;
 }
 
 /* TWR, XIRR y drawdown no se explican solos: cada tarjeta lleva su
@@ -1088,9 +1184,119 @@
     color: var(--text-muted);
 }
 
+/* Conceptos recurrentes: una tarjeta a todo el ancho bajo la pareja de gastos.
+   El anillo conserva el tamaño de los de al lado y la leyenda usa el resto en columnas. */
+.metricasChartsGrid2.mGastosRecurrentesGrid {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 16px;
+}
+
+.mGastosRecurrentesCard .mDonutLienzo {
+    flex: 0 0 min(340px, 45%);
+}
+
+.mGastosRecurrentesCard .mDonutLeyenda {
+    flex: 1 1 0;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+
+/* Leyenda agrupada: un bloque por tipo y, debajo, sus conceptos sangrados. */
+.mGastosRecurrentesCard .mDonutLeyenda {
+    align-content: start;
+    gap: 10px 18px;
+}
+
+.mRecTipo {
+    min-width: 0;
+}
+
+.mRecFila {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr) auto 30px;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-subtle);
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.mRecFila:hover,
+.mRecFila:focus-visible {
+    background: var(--bg-surface);
+    outline: none;
+}
+
+.mRecTipoFila {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.mRecConceptos {
+    margin: 2px 0 0 11px;
+    padding: 0 0 0 8px;
+    border-left: 1px solid var(--border-mid);
+    list-style: none;
+}
+
+.mRecConcepto {
+    font-size: 0.76rem;
+}
+
+.mRecConcepto .mDonutLeyendaPunto {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+}
+
+/* La rejilla y el flex del gráfico pisarían el atributo hidden. */
+.mGastosRecurrentesCard [hidden] {
+    display: none;
+}
+
+.mGastosRecurrentesVacio {
+    margin: 24px 0;
+    text-align: center;
+    font-size: 0.88rem;
+    color: var(--text-dim);
+}
+
+/* Anillo de gastos: cada fila suma las veces que se apuntó, en una columna más. */
+.mDonutLeyendaConVeces {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+.mDonutLeyendaConVeces .mDonutLeyendaItem {
+    grid-template-columns: 12px minmax(0, 1fr) auto 30px;
+}
+
+.mDonutLeyendaVeces {
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--bg-elevated);
+    color: var(--text-dim);
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+/* Desplegable «Desglose» del anillo de gastos: ancho de su texto, no de la tarjeta. */
+.mActivosHeader .csWrapper:has(> .mGastosDesgloseSelect) {
+    width: auto;
+    min-width: 170px;
+    max-width: 240px;
+}
+
 /* Igual que la leyenda de Chart.js: la porción oculta se tacha. */
 .mDonutLeyendaOculto .mDonutLeyendaNombre,
-.mDonutLeyendaOculto .mDonutLeyendaPct {
+.mDonutLeyendaOculto .mDonutLeyendaPct,
+.mDonutLeyendaOculto .mDonutLeyendaVeces {
     text-decoration: line-through;
     opacity: 0.5;
 }

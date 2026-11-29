@@ -247,9 +247,10 @@ function mDonutBorderWidth(values, total) {
  * El tamaño de letra sale del radio interior para que quepa en cualquier
  * tamaño de tarjeta; el color se hereda del canvas para respetar el tema.
  *
+ * @param {(total: number) => string} [formatear] Texto del total; por defecto, en euros.
  * @returns {object} Plugin inline para la opción `plugins` del gráfico.
  */
-function mDonutTotalPlugin() {
+function mDonutTotalPlugin(formatear = formatEuro) {
     return {
         id: "mDonutTotal",
         afterDraw(chart) {
@@ -257,7 +258,7 @@ function mDonutTotalPlugin() {
             const valores = chart.data.datasets[0]?.data || []
             if (!arco) return
             const total = valores.reduce((s, v, i) => (chart.getDataVisibility(i) ? s + Number(v) : s), 0)
-            const texto = formatEuro(total)
+            const texto = formatear(total)
             const { ctx } = chart
             const radio = arco.innerRadius
             let tamano = Math.max(12, Math.min(26, radio * 0.34))
@@ -290,20 +291,28 @@ function mDonutTotalPlugin() {
  * @param {string[]} colors Color de cada porción.
  * @param {number[]} values Valor de cada porción.
  * @param {number} total Suma de los valores, para el porcentaje.
+ * @param {number[]|null} [veces] Veces apuntada cada porción; si se da, se muestra tras el porcentaje.
  */
-function mRenderDonutLeyenda(chartId, labels, colors, values, total) {
+function mRenderDonutLeyenda(chartId, labels, colors, values, total, veces = null) {
     const lista = document.getElementById(`${chartId}Leyenda`)
     if (!lista) return
     lista.hidden = labels.length === 0
+    // Con veces (anillo de gastos) cada fila lleva una columna más: el número de apuntes.
+    lista.classList.toggle("mDonutLeyendaConVeces", Array.isArray(veces))
     lista.innerHTML = labels
         .map((label, i) => {
             const pct = total > 0 ? `${((values[i] / total) * 100).toFixed(1).replace(".", ",")}%` : "—"
+            const n = Array.isArray(veces) ? veces[i] || 0 : null
+            const vecesHtml =
+                n === null
+                    ? ""
+                    : `<span class="mDonutLeyendaVeces" title="${n} ${n === 1 ? "vez" : "veces"}">${n}×</span>`
             return `
                 <li>
                     <button type="button" class="mDonutLeyendaItem" data-index="${i}" title="${escapeHtml(label)}">
                         <span class="mDonutLeyendaPunto" style="background:${escapeHtml(colors[i])}"></span>
                         <span class="mDonutLeyendaNombre">${escapeHtml(label)}</span>
-                        <span class="mDonutLeyendaPct">${pct}</span>
+                        <span class="mDonutLeyendaPct">${pct}</span>${vecesHtml}
                     </button>
                 </li>`
         })
@@ -779,57 +788,41 @@ function mDrawDivMensualTabla(rows, year, dYear, dMonth) {
     foot.innerHTML = `<tr><td class="mDivTabMes mDivTabFootCell">Total</td>${footCells}<td class="mDivTabTotal mDivTabFootCell">${formatEuro(grandTotal)}</td></tr>`
 }
 
-function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
-    const yearRows = rows.filter((r) => dYear(r.fecha) === year)
-    const stocks = [...new Set(yearRows.map((r) => r.instrumento || "Desconocido"))].sort()
+/** Hueco entre segmentos de una barra apilada (px). */
+const M_SEG_GAP = 2
 
-    const monthData = {}
-    const monthDetails = {}
-    stocks.forEach((s) => {
-        monthData[s] = Array(12).fill(0)
-        monthDetails[s] = Array.from({ length: 12 }, () => ({ acciones: 0, impuestos: 0, xAccionStr: "" }))
-    })
-    yearRows.forEach((r) => {
-        const m = dMonth(r.fecha)
-        if (m < 0 || m > 11) return
-        const name = r.instrumento || "Desconocido"
-        monthData[name][m] += parseEuroNumber(r.total || "")
-        monthDetails[name][m].acciones += parseFloat(String(r.acciones || "").replace(",", ".")) || 0
-        monthDetails[name][m].impuestos += parseEuroNumber(r.impuestos || "")
-        if (r.dividendoAccion) monthDetails[name][m].xAccionStr = String(r.dividendoAccion).trim()
-    })
+/** Traza (sin rellenar) un rectángulo de esquinas redondeadas en el canvas. */
+function mDibujarRectRedondeado(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2)
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + w - r, y)
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+    ctx.lineTo(x + w, y + h - r)
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+    ctx.lineTo(x + r, y + h)
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+    ctx.lineTo(x, y + r)
+    ctx.quadraticCurveTo(x, y, x + r, y)
+    ctx.closePath()
+}
 
-    const labels = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
-    const stockColors = stocks.map((s) => colorMap[s] || mPaletteForName(s))
-    const datasets = stocks.map((s, i) => ({
-        label: s,
-        data: monthData[s],
-        backgroundColor: "transparent",
-        borderWidth: 0,
-        stack: "div",
-        _color: stockColors[i],
-        _details: monthDetails[s]
-    }))
-
-    function drawRoundRect(ctx, x, y, w, h, r) {
-        r = Math.min(r, w / 2, h / 2)
-        ctx.beginPath()
-        ctx.moveTo(x + r, y)
-        ctx.lineTo(x + w - r, y)
-        ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-        ctx.lineTo(x + w, y + h - r)
-        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-        ctx.lineTo(x + r, y + h)
-        ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-        ctx.lineTo(x, y + r)
-        ctx.quadraticCurveTo(x, y, x + r, y)
-        ctx.closePath()
-    }
-
-    const SEG_GAP = 2
-
-    const divLabelPlugin = {
-        id: "divMensualLabels",
+/**
+ * Plugin de Chart.js que pinta cada segmento de unas barras apiladas como un
+ * bloque redondeado del color de su serie (`dataset._color`), separado del de
+ * abajo, con el nombre de la serie dentro si cabe. Las series deben llevar
+ * backgroundColor "transparent": el color lo pone el plugin. Sacado del gráfico
+ * mensual de dividendos para compartirlo con los de gastos e ingresos.
+ *
+ * @param {string} [id] Id del plugin.
+ * @param {{minCaracteres?: number}} [opciones] minCaracteres: si el nombre
+ *     recortado se queda en menos letras, el segmento va sin nombre (en barras
+ *     estrechas «Co…» no dice nada y tapa el color).
+ * @returns {object} Plugin inline para la opción `plugins` del gráfico.
+ */
+function mPluginSegmentosApilados(id = "divMensualLabels", { minCaracteres = 0 } = {}) {
+    return {
+        id,
         afterDatasetsDraw(chart) {
             const ctx = chart.ctx
             ctx.save()
@@ -843,22 +836,24 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
             chart.data.datasets.forEach((dataset, di) => {
                 const meta = chart.getDatasetMeta(di)
                 if (meta.hidden) return
-                const color = dataset._color || "#888"
 
                 meta.data.forEach((bar, j) => {
                     const val = dataset.data[j]
                     if (!val || val <= 0) return
+                    // Con el apilado por orden (mDatasetsPorOrden) cada mes trae su nombre y su color.
+                    const color = dataset._colors?.[j] || dataset._color || "#888"
+                    const nombre = dataset._labels?.[j] ?? dataset.label
 
                     const rawH = Math.abs(bar.height)
                     const barW = bar.width || 40
                     const segTop = Math.min(bar.y, bar.base)
                     const w = barW - 2
                     const x = bar.x - barW / 2 + 1
-                    const dY = segTop + SEG_GAP
-                    const dH = Math.max(rawH - SEG_GAP - 1, 2)
+                    const dY = segTop + M_SEG_GAP
+                    const dH = Math.max(rawH - M_SEG_GAP - 1, 2)
 
                     ctx.fillStyle = color + "ee"
-                    drawRoundRect(ctx, x, dY, w, dH, 5)
+                    mDibujarRectRedondeado(ctx, x, dY, w, dH, 5)
                     ctx.fill()
 
                     if (dH < 14) return
@@ -868,11 +863,12 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
                     ctx.textBaseline = "middle"
 
                     const maxW = w - 8
-                    let txt = dataset.label
+                    let txt = nombre
                     if (ctx.measureText(txt).width > maxW) {
-                        txt = dataset.label.split(/[\s&]+/)[0]
+                        txt = nombre.split(/[\s&]+/)[0]
                         if (ctx.measureText(txt).width > maxW) {
                             while (txt.length > 2 && ctx.measureText(txt + "…").width > maxW) txt = txt.slice(0, -1)
+                            if (txt.length < minCaracteres) return
                             txt += "…"
                         }
                     }
@@ -888,6 +884,348 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
             ctx.restore()
         }
     }
+}
+
+/**
+ * Día del mes de una fecha «dd-mm-aaaa», «dd-mmm-aa» o «aaaa-mm-dd».
+ *
+ * @param {string} fecha Fecha tal como se guarda.
+ * @returns {number|null} Día (1-31) o null si no se reconoce.
+ */
+function mDiaDeFecha(fecha) {
+    const partes = String(fecha || "")
+        .trim()
+        .split(/[-/]/)
+    if (partes.length !== 3) return null
+    const dia = parseInt(partes[0].length === 4 ? partes[2] : partes[0], 10)
+    return dia >= 1 && dia <= 31 ? dia : null
+}
+
+/**
+ * Clave para apilar por fecha: el día manda y, a igual día, lo apuntado antes.
+ * Sin día reconocible va después de todo lo fechado del mes.
+ *
+ * @param {number|null} dia Día del mes.
+ * @param {number} posicion Orden en que se apuntó dentro del mes.
+ * @returns {number}
+ */
+function mClaveOrden(dia, posicion) {
+    return (dia || 32) * 10000 + posicion
+}
+
+/**
+ * Reparte categorías mensuales en datasets «por posición» para que cada mes se
+ * apile en su propio orden: el dataset k es el k-ésimo bloque desde abajo de
+ * cada mes. Chart.js apila los datasets en el mismo orden en todos los meses,
+ * así que con un dataset por categoría no se podía poner abajo lo primero de
+ * cada mes. Cada dataset lleva el nombre, el color y el detalle de cada mes en
+ * `_labels`, `_colors` y `_detalles`.
+ *
+ * @param {{label: string, color: string, data: number[], orden: number[], detalles?: any[]}[]} categorias
+ *     orden: clave de cada mes; la menor va abajo.
+ * @param {Set<string>} [ocultas] Categorías quitadas desde la leyenda.
+ * @param {string} [stack] Grupo de apilado de Chart.js.
+ * @returns {object[]} Datasets de Chart.js.
+ */
+function mDatasetsPorOrden(categorias, ocultas = new Set(), stack = "total") {
+    const meses = Math.max(0, ...categorias.map((c) => c.data.length))
+    const porMes = Array.from({ length: meses }, (_, j) =>
+        categorias
+            .filter((c) => !ocultas.has(c.label) && c.data[j] > 0)
+            .sort((a, b) => (a.orden?.[j] ?? Infinity) - (b.orden?.[j] ?? Infinity))
+    )
+    const posiciones = Math.max(0, ...porMes.map((lista) => lista.length))
+    return Array.from({ length: posiciones }, (_, k) => ({
+        label: `Bloque ${k + 1}`,
+        data: porMes.map((lista, j) => lista[k]?.data[j] || 0),
+        backgroundColor: "transparent",
+        borderWidth: 0,
+        stack,
+        _labels: porMes.map((lista) => lista[k]?.label ?? ""),
+        _colors: porMes.map((lista) => lista[k]?.color ?? ""),
+        _detalles: porMes.map((lista, j) => lista[k]?.detalles?.[j])
+    }))
+}
+
+/**
+ * Bloques de un mes de arriba abajo, como se ven en la columna.
+ *
+ * @param {object} chart Gráfico de barras apiladas.
+ * @param {number} mes Índice del mes.
+ * @returns {{label: string, color: string, valor: number}[]}
+ */
+function mFilasDelMes(chart, mes) {
+    return chart.data.datasets
+        .map((ds, di) => ({
+            label: ds._labels?.[mes] ?? ds.label,
+            color: ds._colors?.[mes] || ds._color,
+            valor: chart.getDatasetMeta(di).hidden ? 0 : ds.data[mes] || 0
+        }))
+        .filter((f) => f.valor > 0)
+        .reverse()
+}
+
+/**
+ * Leyenda de Chart.js con una entrada por categoría (no por dataset, que con el
+ * apilado por orden son posiciones). Pulsarla quita o devuelve la categoría y
+ * rehace los datasets.
+ *
+ * @param {object[]} categorias Las mismas que se pasan a mDatasetsPorOrden.
+ * @param {Set<string>} ocultas Categorías quitadas; se modifica al pulsar.
+ * @param {{color?: string, padding?: number, boxWidth?: number, stack?: string}} [estilo]
+ * @returns {object} Opción `plugins.legend`.
+ */
+function mLeyendaPorCategorias(categorias, ocultas, { color = "#ccd6f6", padding = 10, boxWidth = 11, stack } = {}) {
+    return {
+        position: "top",
+        labels: {
+            color,
+            font: { size: 11 },
+            padding,
+            boxWidth,
+            generateLabels: () =>
+                categorias.map((c, i) => ({
+                    text: c.label,
+                    fillStyle: `${c.color}ee`,
+                    strokeStyle: c.color,
+                    fontColor: color,
+                    lineWidth: 1,
+                    hidden: ocultas.has(c.label),
+                    index: i
+                }))
+        },
+        onClick: (_e, item, legend) => {
+            const { label } = categorias[item.index]
+            if (ocultas.has(label)) ocultas.delete(label)
+            else ocultas.add(label)
+            legend.chart.data.datasets = mDatasetsPorOrden(categorias, ocultas, stack)
+            legend.chart.update()
+        }
+    }
+}
+
+/**
+ * Barras mensuales apiladas por categoría, con el aspecto del gráfico mensual
+ * de dividendos: cada categoría es un bloque de su color con su nombre dentro,
+ * apilado por fecha (lo primero del mes abajo, lo último arriba), la leyenda
+ * arriba (pulsarla quita la categoría) y, al pasar por el mes, el panel con sus
+ * bloques en el mismo orden que la columna.
+ *
+ * @param {string} chartId Id del canvas.
+ * @param {string[]} labels Etiquetas de los meses.
+ * @param {{label: string, data: number[], orden: number[], color: string}[]} categorias
+ *     `color` en #rrggbb; `orden`, la clave de cada mes (mClaveOrden).
+ * @param {{alPulsar?: (categoria: string, mes: number) => void}} [opciones]
+ *     alPulsar: qué hacer al pulsar un bloque.
+ */
+function mDibujarBarrasApiladas(chartId, labels, categorias, { alPulsar } = {}) {
+    const ocultas = new Set()
+    mCreateChart(chartId, {
+        type: "bar",
+        data: { labels, datasets: mDatasetsPorOrden(categorias, ocultas) },
+        plugins: [mPluginSegmentosApilados(`${chartId}Segmentos`, { minCaracteres: 4 })],
+        options: {
+            ...M_CHART_DEFAULTS,
+            onClick: (event, _elements, chart) => {
+                if (!alPulsar) return
+                const [bloque] = chart.getElementsAtEventForMode(event, "nearest", { intersect: true }, false)
+                if (!bloque) return
+                const categoria = chart.data.datasets[bloque.datasetIndex]._labels[bloque.index]
+                if (categoria) alPulsar(categoria, bloque.index)
+            },
+            scales: {
+                // Mismos ejes que tenían las barras simples de gastos e ingresos.
+                x: { ...mAxisY(11), stacked: true },
+                // Margen sobre la barra más alta: sin él, el mes mayor toca el techo del gráfico.
+                y: { ...mAxisX(), stacked: true, grace: "8%" }
+            },
+            plugins: {
+                ...M_CHART_DEFAULTS.plugins,
+                legend: mLeyendaPorCategorias(categorias, ocultas),
+                // El desglose lo enseña el panel del mes (mActivarPanelPorMes).
+                tooltip: { enabled: false }
+            },
+            barPercentage: 0.75,
+            categoryPercentage: 0.8
+        }
+    })
+    mActivarPanelPorMes(chartId, { panelId: `${chartId}Tip` })
+    const canvas = document.getElementById(chartId)
+    if (canvas) canvas.style.cursor = alPulsar ? "pointer" : ""
+}
+
+/**
+ * Enseña el panel del mes al pasar el cursor por su columna (o solo por su
+ * etiqueta, con soloEje). Se enlaza una vez por canvas y lee el gráfico vivo en
+ * cada movimiento, porque al cambiar de año se crea otro sobre el mismo canvas.
+ *
+ * @param {string} chartId Id del canvas.
+ * @param {{panelId: string, soloEje?: boolean}} opciones panelId: id del panel;
+ *     soloEje: solo en la franja de las etiquetas de los meses.
+ */
+function mActivarPanelPorMes(chartId, { panelId, soloEje = false }) {
+    const canvas = document.getElementById(chartId)
+    if (!canvas || canvas.dataset.panelMes) return
+    canvas.dataset.panelMes = "true"
+    const ocultar = () => {
+        const panel = document.getElementById(panelId)
+        if (panel) panel.style.display = "none"
+    }
+
+    canvas.addEventListener("mousemove", (e) => {
+        const chart = _metricasCharts[chartId]
+        if (!chart) return
+        const area = chart.chartArea
+        const rect = canvas.getBoundingClientRect()
+        const mx = e.clientX - rect.left
+        const my = e.clientY - rect.top
+        const arriba = soloEje ? area.bottom : area.top
+        if (my < arriba || my > rect.height || mx < area.left || mx > area.right) {
+            ocultar()
+            return
+        }
+        const mes = mMesMasCercano(chart, mx)
+        const html = mes < 0 ? "" : mHtmlPanelMes(chart.data.labels[mes], mFilasDelMes(chart, mes))
+        if (!html) {
+            ocultar()
+            return
+        }
+        const panel = mPanelMes(panelId)
+        panel.innerHTML = html
+        mMostrarPanelMes(panel, e.clientX, e.clientY)
+    })
+    canvas.addEventListener("mouseleave", ocultar)
+}
+
+/**
+ * Mes cuya columna queda más cerca de la x dada.
+ *
+ * @param {object} chart Gráfico de barras.
+ * @param {number} x Posición en el canvas.
+ * @returns {number} Índice del mes, o -1 si cae entre columnas lejos de todas.
+ */
+function mMesMasCercano(chart, x) {
+    const escala = chart.scales.x
+    const meses = chart.data.labels.length
+    let mejor = -1
+    let distancia = Infinity
+    for (let i = 0; i < meses; i++) {
+        const d = Math.abs(x - escala.getPixelForValue(i))
+        if (d < distancia) {
+            distancia = d
+            mejor = i
+        }
+    }
+    const area = chart.chartArea
+    return distancia > (area.right - area.left) / (meses + 2) ? -1 : mejor
+}
+
+/**
+ * Panel flotante (uno por id, reutilizado) para el desglose de un mes.
+ *
+ * @param {string} id Id del elemento.
+ * @returns {HTMLElement}
+ */
+function mPanelMes(id) {
+    let panel = document.getElementById(id)
+    if (!panel) {
+        panel = document.createElement("div")
+        panel.id = id
+        panel.style.cssText =
+            "position:fixed;z-index:9999;pointer-events:none;background:#0f1724;border:1px solid #273246;border-radius:8px;padding:10px 14px;font-size:12px;color:#e5edf9;min-width:180px;box-shadow:0 4px 20px rgba(0,0,0,0.6);display:none;"
+        document.body.appendChild(panel)
+    }
+    return panel
+}
+
+/**
+ * HTML del desglose de un mes: título con el total y una fila por categoría
+ * (color, nombre, importe y porcentaje), en el orden dado: el de la columna,
+ * de arriba abajo.
+ *
+ * @param {string} etiqueta Mes («Ene»...).
+ * @param {{label: string, color: string, valor: number}[]} filas Categorías del mes.
+ * @returns {string} Vacío si el mes no suma nada.
+ */
+function mHtmlPanelMes(etiqueta, filas) {
+    const conValor = filas.filter((f) => f.valor > 0)
+    const total = conValor.reduce((s, f) => s + f.valor, 0)
+    if (total <= 0) return ""
+    const lineas = conValor
+        .map((f) => {
+            const pct = ((f.valor / total) * 100).toFixed(1)
+            const color = `${f.color || "#888"}ee`
+            return (
+                `<div style="display:flex;align-items:center;gap:7px;margin-top:5px">` +
+                `<span style="width:10px;height:10px;border-radius:3px;background:${escapeHtml(color)};flex-shrink:0"></span>` +
+                `<span style="flex:1">${escapeHtml(f.label)}</span>` +
+                `<span style="font-weight:600;margin-left:8px">${formatEuro(f.valor)}</span>` +
+                `<span style="color:#94a3b8;min-width:44px;text-align:right">${pct}%</span>` +
+                `</div>`
+            )
+        })
+        .join("")
+    return (
+        `<div style="font-weight:700;font-size:13px;margin-bottom:4px;border-bottom:1px solid #273246;padding-bottom:6px">` +
+        `${escapeHtml(etiqueta)} · <span style="color:#3b82f6">${formatEuro(total)}</span></div>${lineas}`
+    )
+}
+
+/**
+ * Muestra el panel junto al punto dado sin salirse de la ventana: a la derecha
+ * si cabe, si no a la izquierda, y centrado en vertical.
+ *
+ * @param {HTMLElement} panel Panel ya relleno.
+ * @param {number} x Coordenada X en la ventana.
+ * @param {number} y Coordenada Y en la ventana.
+ */
+function mMostrarPanelMes(panel, x, y) {
+    panel.style.display = "block"
+    const ancho = panel.offsetWidth || 200
+    const alto = panel.offsetHeight || 100
+    let left = x + 14
+    let top = y - alto / 2
+    if (left + ancho > window.innerWidth - 8) left = x - ancho - 14
+    if (top < 8) top = 8
+    if (top + alto > window.innerHeight - 8) top = window.innerHeight - alto - 8
+    panel.style.left = `${left}px`
+    panel.style.top = `${top}px`
+}
+
+function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
+    const yearRows = rows.filter((r) => dYear(r.fecha) === year)
+    const stocks = [...new Set(yearRows.map((r) => r.instrumento || "Desconocido"))].sort()
+
+    const monthData = {}
+    const monthDetails = {}
+    const monthOrden = {}
+    stocks.forEach((s) => {
+        monthData[s] = Array(12).fill(0)
+        monthDetails[s] = Array.from({ length: 12 }, () => ({ acciones: 0, impuestos: 0, xAccionStr: "" }))
+        monthOrden[s] = Array(12).fill(Infinity)
+    })
+    yearRows.forEach((r, posicion) => {
+        const m = dMonth(r.fecha)
+        if (m < 0 || m > 11) return
+        const name = r.instrumento || "Desconocido"
+        monthData[name][m] += parseEuroNumber(r.total || "")
+        monthDetails[name][m].acciones += parseFloat(String(r.acciones || "").replace(",", ".")) || 0
+        monthDetails[name][m].impuestos += parseEuroNumber(r.impuestos || "")
+        if (r.dividendoAccion) monthDetails[name][m].xAccionStr = String(r.dividendoAccion).trim()
+        // El primer cobro del mes queda abajo y el último arriba.
+        monthOrden[name][m] = Math.min(monthOrden[name][m], mClaveOrden(mDiaDeFecha(r.fecha), posicion))
+    })
+
+    const labels = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+    const categorias = stocks.map((s) => ({
+        label: s,
+        color: colorMap[s] || mPaletteForName(s),
+        data: monthData[s],
+        orden: monthOrden[s],
+        detalles: monthDetails[s]
+    }))
+    const ocultas = new Set()
+    const datasets = mDatasetsPorOrden(categorias, ocultas, "div")
 
     // Register custom tooltip positioner centered on each bar segment
     if (window.Chart && !Chart.Tooltip.positioners.segCenter) {
@@ -905,7 +1243,7 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
     mCreateChart("mChartDivMensual", {
         type: "bar",
         data: { labels, datasets },
-        plugins: [divLabelPlugin],
+        plugins: [mPluginSegmentosApilados()],
         options: {
             ...M_CHART_DEFAULTS,
             scales: {
@@ -918,26 +1256,12 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
             },
             plugins: {
                 ...M_CHART_DEFAULTS.plugins,
-                legend: {
-                    position: "top",
-                    labels: {
-                        color: "#ffffff",
-                        font: { size: 11 },
-                        padding: 12,
-                        boxWidth: 12,
-                        generateLabels(chart) {
-                            return chart.data.datasets.map((ds, i) => ({
-                                text: ds.label,
-                                fillStyle: (ds._color || "#888") + "ee",
-                                strokeStyle: ds._color || "#888",
-                                fontColor: "#ffffff",
-                                lineWidth: 1,
-                                hidden: chart.getDatasetMeta(i).hidden,
-                                datasetIndex: i
-                            }))
-                        }
-                    }
-                },
+                legend: mLeyendaPorCategorias(categorias, ocultas, {
+                    color: "#ffffff",
+                    padding: 12,
+                    boxWidth: 12,
+                    stack: "div"
+                }),
                 tooltip: {
                     position: "segCenter",
                     xAlign: "left",
@@ -951,18 +1275,18 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
                         },
                         label: (c) => {
                             if (c.raw <= 0) return null
-                            const det = c.dataset._details?.[c.dataIndex] || {}
+                            const det = c.dataset._detalles?.[c.dataIndex] || {}
                             const acc = det.acciones || 0
                             const imp = det.impuestos || 0
-                            const lines = [` ${c.dataset.label}: ${formatEuro(c.raw)}`]
+                            const lines = [` ${c.dataset._labels[c.dataIndex]}: ${formatEuro(c.raw)}`]
                             if (acc > 0) lines.push(`   Acciones: ${acc % 1 === 0 ? acc : acc.toFixed(4)}`)
                             if (imp > 0) lines.push(`   Impuestos: ${formatEuro(imp)}`)
                             if (det.xAccionStr) lines.push(`   Total/acción: ${det.xAccionStr}`)
                             return lines
                         },
                         labelColor: (c) => ({
-                            borderColor: c.dataset._color || "#888",
-                            backgroundColor: (c.dataset._color || "#888") + "ee"
+                            borderColor: c.dataset._colors[c.dataIndex] || "#888",
+                            backgroundColor: (c.dataset._colors[c.dataIndex] || "#888") + "ee"
                         })
                     }
                 }
@@ -972,106 +1296,8 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
         }
     })
 
-    // Tooltip on x-axis month labels
-    const chartInst = _metricasCharts["mChartDivMensual"]
-    const canvas = chartInst?.canvas
-    if (canvas) {
-        let _divTip = null
-        const getTip = () => {
-            if (!_divTip) {
-                _divTip = document.createElement("div")
-                _divTip.id = "mDivMensualAxisTip"
-                _divTip.style.cssText =
-                    "position:fixed;z-index:9999;pointer-events:none;background:#0f1724;border:1px solid #273246;border-radius:8px;padding:10px 14px;font-size:12px;color:#e5edf9;min-width:180px;box-shadow:0 4px 20px rgba(0,0,0,0.6);display:none;"
-                document.body.appendChild(_divTip)
-            }
-            return _divTip
-        }
-
-        canvas.addEventListener("mousemove", (e) => {
-            const chart = _metricasCharts["mChartDivMensual"]
-            if (!chart) return
-            const ca = chart.chartArea
-            const rect = canvas.getBoundingClientRect()
-            const mx = e.clientX - rect.left
-            const my = e.clientY - rect.top
-            const tip = getTip()
-
-            // Only trigger in the x-axis label zone (below chart area)
-            if (my < ca.bottom || my > rect.height || mx < ca.left || mx > ca.right) {
-                tip.style.display = "none"
-                return
-            }
-
-            // Find closest month index by x position
-            const scale = chart.scales.x
-            let bestIdx = -1,
-                bestDist = Infinity
-            for (let i = 0; i < 12; i++) {
-                const px = scale.getPixelForValue(i)
-                const d = Math.abs(mx - px)
-                if (d < bestDist) {
-                    bestDist = d
-                    bestIdx = i
-                }
-            }
-            if (bestIdx < 0 || bestDist > (ca.right - ca.left) / 14) {
-                tip.style.display = "none"
-                return
-            }
-
-            const monthTotal = chart.data.datasets.reduce((s, ds) => {
-                const meta = chart.getDatasetMeta(chart.data.datasets.indexOf(ds))
-                if (meta.hidden) return s
-                return s + (ds.data[bestIdx] || 0)
-            }, 0)
-            if (monthTotal <= 0) {
-                tip.style.display = "none"
-                return
-            }
-
-            const lines = chart.data.datasets
-                .map((ds, di) => {
-                    const meta = chart.getDatasetMeta(di)
-                    if (meta.hidden) return null
-                    const v = ds.data[bestIdx] || 0
-                    if (v <= 0) return null
-                    const pct = ((v / monthTotal) * 100).toFixed(1)
-                    const col = (ds._color || "#888") + "ee"
-                    return (
-                        `<div style="display:flex;align-items:center;gap:7px;margin-top:5px">` +
-                        `<span style="width:10px;height:10px;border-radius:3px;background:${col};flex-shrink:0"></span>` +
-                        `<span style="flex:1">${escapeHtml(ds.label)}</span>` +
-                        `<span style="font-weight:600;margin-left:8px">${formatEuro(v)}</span>` +
-                        `<span style="color:#94a3b8;min-width:44px;text-align:right">${pct}%</span>` +
-                        `</div>`
-                    )
-                })
-                .filter(Boolean)
-                .join("")
-
-            tip.innerHTML =
-                `<div style="font-weight:700;font-size:13px;margin-bottom:4px;border-bottom:1px solid #273246;padding-bottom:6px">` +
-                `${labels[bestIdx]} · <span style="color:#3b82f6">${formatEuro(monthTotal)}</span></div>${lines}`
-            tip.style.display = "block"
-            const tw = tip.offsetWidth || 200
-            const th = tip.offsetHeight || 100
-            const vw = window.innerWidth,
-                vh = window.innerHeight
-            let tx = e.clientX + 14,
-                ty = e.clientY - th / 2
-            if (tx + tw > vw - 8) tx = e.clientX - tw - 14
-            if (ty < 8) ty = 8
-            if (ty + th > vh - 8) ty = vh - th - 8
-            tip.style.left = tx + "px"
-            tip.style.top = ty + "px"
-        })
-
-        canvas.addEventListener("mouseleave", () => {
-            const tip = document.getElementById("mDivMensualAxisTip")
-            if (tip) tip.style.display = "none"
-        })
-    }
+    // Al pasar por la etiqueta del mes, el panel con sus cobros en el orden de la columna.
+    mActivarPanelPorMes("mChartDivMensual", { panelId: "mDivMensualAxisTip", soloEje: true })
 }
 
 // ── bonos charts ───────────────────────────────────────────────────────────

@@ -14,6 +14,8 @@ from datetime import date
 from decimal import Decimal
 
 from core import dinero
+from core.cache_foto import CachePorFoto
+from core.db import getDb
 from core.financiaciones import calcularFinanciacion
 from core.hipotecas import calcularHipoteca
 from core.ingresos_pasivos import leerFecha
@@ -27,6 +29,15 @@ from stores.microcreditos_store import listarMicrocreditos
 from stores.valoracion import _Cambios, valorarPortfolio
 
 _CERO = Decimal(0)
+
+# Cuadro de cada deuda: función pura de la fila (que está en la base) y del día, así que
+# vale mientras la foto de la base no cambie y no se vuelve a amortizar en cada petición.
+_cacheDeudas = CachePorFoto(maxEntradas=256)
+
+
+def _calculoDeDeuda(conn, grupo: str, fila: dict, calcular, hoy: date) -> dict:
+    """`calcular(fila, hoy)` memorizado por foto de la base. El resultado no debe modificarse."""
+    return _cacheDeudas.obtener(conn, (grupo, fila["id"], hoy), lambda: (calcular(fila, hoy), None))
 
 
 def _inversiones() -> list[Partida]:
@@ -81,12 +92,16 @@ def _pasivos(hoy: date, avisos: list[str]) -> list[Partida]:
     lo que queda por pagar, comisión incluida, porque es lo que hay que devolver.
     """
     partidas: list[Partida] = []
+    conn = getDb()
     for h in listarHipotecas():
-        partidas += _deuda("hipotecas", h["alias"], calcularHipoteca(h, hoy), "capitalPendiente", avisos)
+        calculo = _calculoDeDeuda(conn, "hipotecas", h, calcularHipoteca, hoy)
+        partidas += _deuda("hipotecas", h["alias"], calculo, "capitalPendiente", avisos)
     for f in listarFinanciaciones():
-        partidas += _deuda("financiaciones", f["articulo"], calcularFinanciacion(f, hoy), "capitalPendiente", avisos)
+        calculo = _calculoDeDeuda(conn, "financiaciones", f, calcularFinanciacion, hoy)
+        partidas += _deuda("financiaciones", f["articulo"], calculo, "capitalPendiente", avisos)
     for m in listarMicrocreditos():
-        partidas += _deuda("microcreditos", m["nombre"], calcularMicrocredito(m, hoy), "pendiente", avisos)
+        calculo = _calculoDeDeuda(conn, "microcreditos", m, calcularMicrocredito, hoy)
+        partidas += _deuda("microcreditos", m["nombre"], calculo, "pendiente", avisos)
     return partidas
 
 

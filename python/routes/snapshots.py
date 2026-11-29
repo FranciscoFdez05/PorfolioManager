@@ -5,15 +5,18 @@ import time
 
 from flask import Blueprint, current_app, jsonify, request
 
-from core import dinero, rentabilidad, settings
+from core import dias_extremos, dinero, rentabilidad, settings
+from core.cache_foto import CachePorFoto
 from core.db import getDb, transaction
 from stores import historico_snapshots, historico_tipos
 from stores.ajustes_store import DEFAULT_SNAPSHOT_MINUTES, _readAjustes
-from stores.flujos_snapshot import tomarFlujo
+from stores.flujos_snapshot import flujoCoherente, tomarFlujo
 
 log = logging.getLogger(__name__)
 
 snapshotsBp = Blueprint("snapshots", __name__)
+
+_cacheDiasExtremos = CachePorFoto(maxEntradas=1)
 
 
 def _intervalSeconds() -> int:
@@ -171,7 +174,7 @@ def guardarSnapshot(totalValue, totalInvested, assets=(), nowTs=None, precios=()
     conn.execute("BEGIN IMMEDIATE")
     try:
         last = conn.execute(
-            "SELECT ts FROM portfolio_snapshots ORDER BY ts DESC LIMIT 1"
+            "SELECT ts, total_value, total_invested FROM portfolio_snapshots ORDER BY ts DESC LIMIT 1"
         ).fetchone()
         if last and _sameBucket(nowTs, last["ts"], interval):
             conn.rollback()
@@ -179,9 +182,13 @@ def guardarSnapshot(totalValue, totalInvested, assets=(), nowTs=None, precios=()
 
         # Mismo instante y misma transacción que el valor: el flujo es lo que ha
         # entrado o salido entre este punto y el anterior (stores/flujos_snapshot.py).
+        # Si no cuadra con el cambio de valor se guarda vacío en vez de un número malo.
+        valor = _aReal(totalValue) or 0.0
+        invertido = _aReal(totalInvested) or 0.0
+        flujo = flujoCoherente(tomarFlujo(conn), last, valor, invertido)
         conn.execute(
             "INSERT INTO portfolio_snapshots (ts, total_value, total_invested, flujo) VALUES (?, ?, ?, ?)",
-            (nowTs, _aReal(totalValue) or 0.0, _aReal(totalInvested) or 0.0, tomarFlujo(conn))
+            (nowTs, valor, invertido, flujo)
         )
 
         # Guardar valor en EUR por activo para histórico del heatmap
@@ -412,6 +419,26 @@ def getRentabilidad():
 
     datos = rentabilidad.resumen(snaps)
     return jsonify({"ok": True, **datos})
+
+
+@snapshotsBp.route("/api/portfolio/dias-extremos", methods=["GET"])
+def getDiasExtremos():
+    """Días y velas diarias con más ganancia y más pérdida, por año y en total.
+
+    Returns:
+        JSON `{"ok": True, "anios": {...}, "todo": {...}}` (ver
+        `core.dias_extremos.extremos`).
+    """
+    conn = getDb()
+
+    def construir():
+        cuerpo = jsonify({"ok": True, **dias_extremos.extremos(historico_snapshots.snapshots(conn))}).get_data()
+        return cuerpo, None
+
+    # Recorre todo el histórico de snapshots (decenas de miles de filas): el
+    # cuerpo ya serializado se guarda mientras la base no cambie (core/cache_foto.py).
+    cuerpo = _cacheDiasExtremos.obtener(conn, "dias-extremos", construir)
+    return current_app.response_class(cuerpo, mimetype="application/json")
 
 
 def _safetyCopySnapshots():

@@ -102,7 +102,7 @@ def _fechasDeMovimientos(datos: dict) -> list[date]:
     return sorted({dia for dia in map(_fechaLegible, textos) if dia is not None})
 
 
-def construirTramos(datos: dict, esCripto: bool, moneda: str, tipo) -> list[_Tramo]:
+def construirTramos(datos: dict, esCripto: bool, moneda: str, tipo, conn=None, assetId=None) -> list[_Tramo]:
     """Línea temporal de la posición: un tramo por cada día con movimientos.
 
     Args:
@@ -110,6 +110,9 @@ def construirTramos(datos: dict, esCripto: bool, moneda: str, tipo) -> list[_Tra
         esCripto: Si el activo es de tipo cripto.
         moneda: Divisa del activo.
         tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy.
+        conn: Conexión de la que salieron los datos; con `assetId`, los eventos de la
+            posición salen de la caché por activo.
+        assetId: Id del activo, solo si `datos` es su posición completa.
 
     Returns:
         Tramos ordenados por día; el coste va en euros para poder compararlo con
@@ -124,13 +127,43 @@ def construirTramos(datos: dict, esCripto: bool, moneda: str, tipo) -> list[_Tra
     # movimientos costaba O(días x eventos) y dominaba /api/activos-serie-dia.
     posiciones = rendimiento_activo.posicionPorDias(
         datos["filas"], datos["operaciones"], esCripto, datos["ventas"], dias,
-        datos["transacciones"], datos["conversiones"], moneda, tipo,
+        datos["transacciones"], datos["conversiones"], moneda, tipo, conn, assetId,
     )
     return [_Tramo(dia or date.max, posiciones[dia][0], posiciones[dia][1] * aEuros) for dia in dias]
 
 
+def _indiceDeCostes(tramos: list[_Tramo]) -> tuple[list, list[int], list[_Tramo]]:
+    """Tramos con posición ordenados por coste, para buscar el más cercano por bisección.
+
+    Se ordena por `(coste, posición original)`: entre dos tramos a la misma
+    distancia gana el primero de `tramos`, como con `min` sobre la lista entera.
+
+    Returns:
+        `(costes, posiciones originales, tramos)`, tres listas paralelas.
+    """
+    orden = sorted((tramo.costeEur, posicion) for posicion, tramo in enumerate(tramos) if tramo.cantidad > 0)
+    return [coste for coste, _ in orden], [posicion for _, posicion in orden], [tramos[p] for _, p in orden]
+
+
+def _tramoMasCercano(indiceCostes: tuple[list, list[int], list[_Tramo]], coste: Decimal) -> _Tramo | None:
+    """El tramo con posición cuyo coste está más cerca de `coste`, o None si no hay ninguno."""
+    costes, posiciones, tramos = indiceCostes
+    if not costes:
+        return None
+    sitio = bisect.bisect_left(costes, coste)
+    candidatos = []
+    if sitio < len(costes):
+        candidatos.append(sitio)
+    if sitio > 0:
+        # El primero de la tanda de costes iguales por debajo: es el de menor posición original.
+        candidatos.append(bisect.bisect_left(costes, costes[sitio - 1]))
+    mejor = min(candidatos, key=lambda c: (abs(costes[c] - coste), posiciones[c]))
+    return tramos[mejor]
+
+
 def cantidadDelSnapshot(
-    ts: int, costeEur, tramos: list[_Tramo], dias: list[date], tolerancia: Decimal = _TOLERANCIA_COSTE_EUROS
+    ts: int, costeEur, tramos: list[_Tramo], dias: list[date], tolerancia: Decimal = _TOLERANCIA_COSTE_EUROS,
+    indiceCostes: tuple[list, list[int], list[_Tramo]] | None = None,
 ) -> Decimal | None:
     """Participaciones que había cuando se guardó un snapshot.
 
@@ -147,6 +180,8 @@ def cantidadDelSnapshot(
         tramos: Resultado de `construirTramos`.
         dias: El día de cada tramo, para buscar con bisección.
         tolerancia: Diferencia relativa de coste admitida.
+        indiceCostes: Resultado de `_indiceDeCostes(tramos)`; quien llama por muchos
+            snapshots lo calcula una vez. Sin él se calcula aquí.
 
     Returns:
         La cantidad, o None si no se puede saber.
@@ -161,10 +196,9 @@ def cantidadDelSnapshot(
     if porFecha and abs(porFecha.costeEur - coste) <= margen:
         return porFecha.cantidad
 
-    conPosicion = [tramo for tramo in tramos if tramo.cantidad > 0]
-    if not conPosicion:
+    mejor = _tramoMasCercano(indiceCostes if indiceCostes is not None else _indiceDeCostes(tramos), coste)
+    if mejor is None:
         return None
-    mejor = min(conPosicion, key=lambda tramo: abs(tramo.costeEur - coste))
     return mejor.cantidad if abs(mejor.costeEur - coste) <= margen else None
 
 
@@ -183,8 +217,9 @@ def construirPuntos(filas, tramos: list[_Tramo], moneda: str = "EUR") -> list[di
     dias = [tramo.dia for tramo in tramos]
     tolerancia = _TOLERANCIA_COSTE_EUROS if moneda == "EUR" else _TOLERANCIA_COSTE_OTRA_DIVISA
     puntos = []
+    indiceCostes = _indiceDeCostes(tramos)
     for fila in filas:
-        cantidad = cantidadDelSnapshot(fila["ts"], fila["cost_eur"], tramos, dias, tolerancia)
+        cantidad = cantidadDelSnapshot(fila["ts"], fila["cost_eur"], tramos, dias, tolerancia, indiceCostes)
         precio = dinero.aDecimal(fila["price_eur"]) / cantidad if cantidad else None
         puntos.append({
             "ts": fila["ts"],
@@ -909,7 +944,7 @@ def _seriesEntre(conn, inicio: int, fin: int, cubeta: int) -> dict[str, list]:
             esCripto = str(activo["type"] or "").strip().lower() == "cripto"
             moneda = str(activo["currency"] or "EUR").strip().upper() or "EUR"
             try:
-                tramos = construirTramos(posiciones.get(assetId) or vacio, esCripto, moneda, tipo)
+                tramos = construirTramos(posiciones.get(assetId) or vacio, esCripto, moneda, tipo, conn, assetId)
                 linea = lineaDelDia(construirPuntos(filas, tramos, moneda))
             except Exception as error:
                 # Un activo con datos raros no puede quitar el minigráfico a los demás.

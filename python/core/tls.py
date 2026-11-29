@@ -59,6 +59,10 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.x509.oid import NameOID
+
 from core import paths, settings
 from core.escritura import escribirJsonAtomico
 
@@ -478,6 +482,33 @@ def _opcionesTlsGlobales(nombres: list[str]) -> str:
     return lineas
 
 
+# Cabeceras con las que Caddy pasa a la aplicación los datos del handshake, y el
+# placeholder de Caddy del que sale cada una. Se definen aquí, junto al
+# Caddyfile que las monta, y `core/tls_aparatos.py` las lee de aquí: si los dos
+# lados tuvieran su propia lista, renombrar una dejaría la otra leyendo vacío.
+CABECERAS_TLS = {
+    "versionTls": ("X-Tls-Version", "http.request.tls.version"),
+    "cifrado": ("X-Tls-Cipher", "http.request.tls.cipher_suite"),
+    "sni": ("X-Tls-Server-Name", "http.request.tls.server_name"),
+    "alpn": ("X-Tls-Proto", "http.request.tls.proto"),
+}
+
+
+def _proxyConDatosTls(puerto: int) -> str:
+    """Bloque `reverse_proxy` del sitio cifrado, con los datos del handshake.
+
+    Args:
+        puerto: Puerto de la aplicación dentro de la red de Compose.
+
+    Returns:
+        Líneas tabuladas listas para ir dentro del bloque del sitio.
+    """
+    cabeceras = "".join(
+        f"\t\theader_up {cabecera} {{{marcador}}}\n" for cabecera, marcador in CABECERAS_TLS.values()
+    )
+    return f"\treverse_proxy porfoliomanager:{puerto} {{\n{cabeceras}\t}}\n"
+
+
 def construirCaddyfile(activado: bool, nombres: list[str], preparando: bool = False) -> str:
     """Configuración completa de Caddy para el estado pedido.
 
@@ -506,6 +537,11 @@ def construirCaddyfile(activado: bool, nombres: list[str], preparando: bool = Fa
     proxy = f"\treverse_proxy porfoliomanager:{puerto}\n"
 
     if activado and nombres:
+        # Solo el sitio cifrado le cuenta a la aplicación cómo ha ido el
+        # handshake: es lo que alimenta la lista de aparatos de Ajustes
+        # (`core/tls_aparatos.py`). `header_up` sustituye lo que mande el
+        # cliente con el mismo nombre, así que no se puede falsificar.
+        proxyTls = _proxyConDatosTls(puerto)
         # disable_redirects: el redirector automático de Caddy escucha en el 80,
         # que aquí no se publica. Sin esto, el log se llena de avisos por un
         # puerto que nadie puede alcanzar.
@@ -522,7 +558,7 @@ def construirCaddyfile(activado: bool, nombres: list[str], preparando: bool = Fa
             + "}\n\n"
             + f"{sitios} {{\n"
             + "\ttls internal\n"
-            + proxy
+            + proxyTls
             + "}\n"
             # Sin sitio de prueba aparte: va en el mismo puerto, y un aparato
             # nuevo se comprueba contra la propia aplicación.
@@ -928,6 +964,219 @@ def probar() -> dict:
         salida["caduca"] = pronto["caduca"]
         salida["dias"] = pronto["dias"]
 
+    return salida
+
+
+# ── Inventario de certificados ────────────────────────────────────────────────
+
+# Las dos piezas de la CA interna en la respuesta de `/pki/ca/<id>`, con el
+# nombre con el que las enseña el panel.
+_PIEZAS_CA = (("root_certificate", "raiz"), ("intermediate_certificate", "intermedia"))
+
+
+def _nombreComun(nombre: x509.Name) -> str:
+    """El CN de un sujeto o emisor, o el nombre entero si no lleva CN.
+
+    Args:
+        nombre: Sujeto o emisor del certificado.
+
+    Returns:
+        Texto legible para la interfaz.
+    """
+    comunes = nombre.get_attributes_for_oid(NameOID.COMMON_NAME)
+    if comunes:
+        return str(comunes[0].value)
+    return nombre.rfc4514_string()
+
+
+def _nombresCubiertos(cert: x509.Certificate) -> list[str]:
+    """Nombres DNS e IP del SAN. Vacío si no lleva la extensión, como una raíz.
+
+    Args:
+        cert: Certificado ya cargado.
+
+    Returns:
+        Los nombres, en el orden en que los lleva el certificado.
+    """
+    try:
+        san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except x509.ExtensionNotFound:
+        return []
+    return san.get_values_for_type(x509.DNSName) + [
+        str(ip) for ip in san.get_values_for_type(x509.IPAddress)
+    ]
+
+
+def describirCertificado(cert: x509.Certificate, ahora: float | None = None) -> dict:
+    """Lo que el panel enseña de un certificado.
+
+    La huella va en SHA-256 y con dos puntos porque es como la enseñan iOS,
+    macOS y Windows al instalar el perfil: así se puede comparar a ojo que el
+    certificado instalado en el móvil es este y no otro.
+
+    Args:
+        cert: Certificado ya cargado (PEM o DER, da igual).
+        ahora: Momento de referencia en segundos; por defecto, el actual. Existe
+            para que los tests no dependan del reloj.
+
+    Returns:
+        `sujeto`, `emisor`, `cubre`, `emitido`, `caduca` (fechas ISO), `dias`
+        hasta la caducidad (hacia abajo, como en `_resumenCertificado`), `serie`
+        en hexadecimal y `huella`.
+    """
+    referencia = time.time() if ahora is None else ahora
+    fin = cert.not_valid_after_utc
+    return {
+        "sujeto": _nombreComun(cert.subject),
+        "emisor": _nombreComun(cert.issuer),
+        "cubre": _nombresCubiertos(cert),
+        "emitido": cert.not_valid_before_utc.date().isoformat(),
+        "caduca": fin.date().isoformat(),
+        "dias": int((fin.timestamp() - referencia) // 86400),
+        "serie": format(cert.serial_number, "x"),
+        "huella": cert.fingerprint(hashes.SHA256()).hex(":").upper(),
+    }
+
+
+def _certificadosDeLaCa() -> list[dict]:
+    """Raíz e intermedia de la CA interna, descritas.
+
+    Raises:
+        ErrorCaddy: Si el proxy no responde, aún no hay CA o lo que devuelve no
+            es un certificado legible.
+    """
+    try:
+        datos = json.loads(_admin(f"/pki/ca/{CA_INTERNA}"))
+    except urllib.error.HTTPError as e:
+        raise ErrorCaddy(
+            "Todavía no hay ninguna CA: se crea al emitir el primer certificado."
+        ) from e
+    except (OSError, ValueError) as e:
+        raise ErrorCaddy(f"No se puede hablar con el proxy en {CADDY_ADMIN}: {e}") from e
+
+    piezas = []
+    for clave, tipo in _PIEZAS_CA:
+        pem = (datos or {}).get(clave) or ""
+        if not pem.strip():
+            continue
+        try:
+            cert = x509.load_pem_x509_certificate(pem.encode("ascii"))
+        except ValueError as e:
+            raise ErrorCaddy(f"La CA que devuelve el proxy no es un certificado legible ({tipo}): {e}") from e
+        piezas.append({"tipo": tipo, **describirCertificado(cert)})
+    return piezas
+
+
+def _puertoDelInventario(estado: dict) -> int | None:
+    """Puerto en el que mirar qué certificado sirve Caddy, o None si no hay.
+
+    Mismo criterio que `probar()`: con el HTTPS puesto, su puerto; antes de
+    activarlo, el de comprobación, que sirve el mismo certificado y se vuelve a
+    levantar si un reinicio lo ha tumbado.
+
+    Raises:
+        ErrorCaddy: Si hacía falta levantar el sitio de comprobación y el proxy
+            no lo ha aceptado.
+    """
+    if httpsActivo():
+        return settings.puerto() if settings.httpsActivado() else PUERTO_HTTPS
+    if not estado["nombres"]:
+        return None
+    if not sitioDePruebaLevantado():
+        aplicar(False, estado["nombres"], preparando=True)
+    return PUERTO_HTTPS
+
+
+def _certificadoServido(contexto: ssl.SSLContext, nombre: str, puerto: int) -> tuple[bytes | None, str | None]:
+    """El certificado que Caddy presenta al pedirle `nombre`, en DER.
+
+    Se valida contra la CA interna igual que en `_probarNombre()`: un
+    certificado que no valida se cuenta como error y no se enseña, porque lo
+    que se lista aquí es lo que el aparato va a aceptar.
+
+    Returns:
+        `(der, None)` si ha ido bien, o `(None, motivo)`.
+    """
+    try:
+        with (
+            socket.create_connection((_hostDelProxy(), puerto), timeout=TIMEOUT_PRUEBA) as bruto,
+            contexto.wrap_socket(bruto, server_hostname=nombre) as seguro,
+        ):
+            return seguro.getpeercert(binary_form=True), None
+    except ssl.SSLCertVerificationError as e:
+        return None, f"El certificado no vale para este nombre: {e.verify_message or e.reason}"
+    except ssl.SSLError as e:
+        return None, f"El proxy no ha levantado el TLS: {e}"
+    except OSError as e:
+        return None, f"No se puede conectar con el proxy: {e}"
+
+
+def agruparServidos(resultados: list[tuple[str, bytes | None, str | None]]) -> tuple[list[dict], list[dict]]:
+    """Junta los nombres que reciben el mismo certificado.
+
+    Caddy puede emitir uno por nombre o uno para varios; agrupar por huella
+    enseña lo que hay de verdad en vez de repetir el mismo certificado una vez
+    por cada nombre que lo recibe.
+
+    Args:
+        resultados: `(nombre, der, error)` por cada nombre comprobado.
+
+    Returns:
+        `(servidos, fallos)`: los certificados con la lista `nombres` que los
+        recibe, y `{"nombre", "error"}` por cada nombre que no ha validado.
+    """
+    porHuella: dict[str, dict] = {}
+    fallos = []
+    for nombre, der, error in resultados:
+        if der is None:
+            fallos.append({"nombre": nombre, "error": error})
+            continue
+        descrito = describirCertificado(x509.load_der_x509_certificate(der))
+        porHuella.setdefault(descrito["huella"], {**descrito, "nombres": []})["nombres"].append(nombre)
+    return list(porHuella.values()), fallos
+
+
+def inventarioCertificados() -> dict:
+    """Los certificados TLS que existen ahora mismo: la CA y los que se sirven.
+
+    La CA sale de la API de admin, igual que la descarga. Los certificados de
+    cada nombre no se pueden leer del volumen de Caddy (es de root, ver
+    `raizDeLaCa()`), así que se piden como los pediría un navegador: un
+    handshake por nombre contra el proxy.
+
+    Como `probar()`, nunca lanza: lo que falte va en `error` (sin CA, proxy
+    caído) o en `fallos` (un nombre concreto), y la interfaz lo pinta entero.
+
+    Returns:
+        `proxy`, `ca` (raíz e intermedia), `servidos`, `fallos`, `puerto` en el
+        que se han mirado los servidos (None si no hay ninguno) y `error`.
+    """
+    salida = {"proxy": proxyDisponible(), "ca": [], "servidos": [], "fallos": [], "puerto": None, "error": None}
+
+    if not salida["proxy"]:
+        salida["error"] = (
+            f"El proxy no responde en {CADDY_ADMIN}. Comprueba que el contenedor 'caddy' está en marcha."
+        )
+        return salida
+
+    estado = leerEstado()
+    try:
+        salida["ca"] = _certificadosDeLaCa()
+        puerto = _puertoDelInventario(estado)
+        if puerto is None:
+            return salida
+        contexto = _contextoDeConfianza()
+    except ErrorCaddy as e:
+        salida["error"] = str(e)
+        return salida
+    except ssl.SSLError as e:
+        salida["error"] = f"La CA que devuelve el proxy no es un certificado legible: {e}"
+        return salida
+
+    salida["puerto"] = puerto
+    nombres = estado["nombres"] or ["localhost"]
+    resultados = [(nombre, *_certificadoServido(contexto, nombre, puerto)) for nombre in nombres]
+    salida["servidos"], salida["fallos"] = agruparServidos(resultados)
     return salida
 
 

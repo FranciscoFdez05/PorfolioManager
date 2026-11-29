@@ -1,0 +1,291 @@
+/* Planificación > Resumen anual. Hereda casi todo de Métricas (.metricasPage);
+   aquí solo va lo propio de esta página. */
+
+/* Las filas de KPIs van entre secciones, no al pie de la cabecera como en
+   Métricas: sin la raya de abajo y con aire arriba y abajo. */
+.raKpiRow {
+    border-bottom: none;
+    padding-bottom: 0;
+    margin: 0 0 14px;
+}
+
+/* En Métricas cada sección tiene una sola fila de tarjetas; aquí van varias
+   seguidas (dos rejillas, rejilla y tabla) y sin margen quedaban pegadas. */
+.resumenAnualPage .metricasSection > .metricasChartsGrid2:not(:last-child),
+.resumenAnualPage .metricasSection > .metricasTableCard:not(:last-child) {
+    margin-bottom: 16px;
+}
+
+.raVacio {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 34px 20px;
+    text-align: center;
+    border: 1px dashed var(--border-mid);
+    border-radius: 12px;
+    color: var(--text-dim);
+    font-size: 0.84rem;
+}
+
+.raVacio.hidden {
+    display: none;
+}
+
+.raVacio strong {
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+/* Trece columnas no caben en un portátil: la tabla desplaza en horizontal
+   en vez de partir las cifras en dos líneas. */
+.raTablaScroll {
+    overflow-x: auto;
+}
+
+.raTabla td,
+.raTabla th {
+    white-space: nowrap;
+}
+
+.raTabla td:nth-child(n + 3),
+.raTabla th:nth-child(n + 3),
+.raTablaDias td:nth-child(n + 3),
+.raTablaDias th:nth-child(n + 3) {
+    text-align: right;
+}
+
+/* Cifras alineadas por la coma en columnas de importes. */
+.raTabla td,
+.raTablaDias td {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Listas de días y velas ──
+   Misma tarjeta que la tabla de activos (metricasTableCard: sin relleno y la
+   cabecera de la tabla de borde a borde); el título va en su propia franja. */
+.raListaCard {
+    display: flex;
+    flex-direction: column;
+    overflow-x: auto;
+}
+
+.raListaCabecera {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px 12px;
+}
+
+.raListaCabecera .metricasChartTitle {
+    margin-bottom: 0;
+}
+
+.raListaPista {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
+.raListaCard {
+    align-self: stretch;
+}
+
+.raTablaDias td,
+.raTablaDias th {
+    white-space: nowrap;
+}
+
+/* Ocho columnas en media página: con el relleno de Métricas (14px) la tabla
+   de velas no cabía y salía una barra horizontal. */
+.raTablaVelas {
+    font-size: 0.8rem;
+}
+
+.raTablaVelas td,
+.raTablaVelas th {
+    padding-left: 7px;
+    padding-right: 7px;
+}
+
+/* En la de días el día ocupa lo que sobra y las cifras van juntas a la derecha. */
+.raTablaDias:not(.raTablaVelas) td:nth-child(2) {
+    width: 100%;
+}
+
+.raTablaDias tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.raTablaDias tbody tr[data-radia] {
+    cursor: pointer;
+}
+
+.raTablaDias tbody tr[data-radia]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+/* La fila cuya vela se ve en el gráfico: marca de acento a la izquierda, como
+   el activo elegido de la barra lateral. */
+.raTablaDias tbody tr.raFilaElegida {
+    background: var(--accent-tint);
+    box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.raRango {
+    width: 28px;
+    color: var(--text-dim);
+}
+
+.raCeldaDia {
+    color: var(--text-primary);
+}
+
+.raSinDatos {
+    padding: 18px 20px;
+    color: var(--text-dim);
+    font-size: 0.84rem;
+}
+
+.raDiasResumen {
+    margin: -4px 0 12px;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+}
+
+.raDiasResumen:empty {
+    display: none;
+}
+
+/* ── Gráfico de la vela elegida ── */
+.raVelaTarjeta {
+    margin-bottom: 16px;
+}
+
+.raVelaTarjeta.hidden,
+#raDiasYearToggle.hidden {
+    display: none;
+}
+
+.raVelaCabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.raVelaCabecera .metricasChartTitle {
+    margin-bottom: 0;
+}
+
+.raVelaCerrar {
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border-mid);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.raVelaCerrar:hover {
+    color: var(--text-primary);
+    border-color: var(--border-hard);
+    background: var(--bg-hover);
+}
+
+.raVelaDetalle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 28px;
+    margin-bottom: 14px;
+}
+
+.raVelaDato {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+.raVelaDato .raMoney {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.raVelaDato .raMoney.mCellPos {
+    color: var(--color-pos);
+}
+
+.raVelaDato .raMoney.mCellNeg {
+    color: var(--color-neg);
+}
+
+.raVelaLeyenda {
+    margin-top: 10px;
+    font-size: 0.75rem;
+    color: var(--text-dim);
+}
+
+.raVelaDatoEtiqueta {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.raEstimado {
+    margin-left: 2px;
+    color: var(--text-dim);
+    cursor: help;
+}
+
+.raTramo {
+    color: var(--text-dim);
+    font-size: 0.75rem;
+}
+
+.raExtremosActivos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+}
+
+.raExtremosTitulo {
+    margin-bottom: 8px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.raExtremosFila {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 10px;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-soft);
+    font-size: 0.85rem;
+}
+
+.raExtremosNombre {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+@media (max-width: 720px) {
+    .raExtremosActivos {
+        grid-template-columns: 1fr;
+    }
+}

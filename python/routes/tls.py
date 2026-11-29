@@ -27,9 +27,19 @@ enlace a él desde fuera y consiga que se instale una CA que no es la suya.
 
 import logging
 
-from flask import Blueprint, jsonify, make_response, request
+from flask import Blueprint, jsonify, make_response, request, session
 
-from core import seguridad_app, settings, tls
+from core import (
+    dos_factores,
+    seguridad_app,
+    sesion,
+    settings,
+    telegram_notifier,
+    tls,
+    tls_aparatos,
+    tls_bloqueos,
+    tls_gestion,
+)
 from core.errors import ApiError, ValidationError
 
 log = logging.getLogger(__name__)
@@ -373,6 +383,249 @@ def getPruebaPuertoHttps():
     con el HTTPS apagado, el esperado), no un fallo de la petición.
     """
     return jsonify({"ok": True, **tls.probarPuertoHttps()})
+
+
+def _registrando() -> bool:
+    """¿Se están apuntando los aparatos que entran por HTTPS?
+
+    Hace falta un proxy declarado: sin él, ni `request.is_secure` ni las
+    cabeceras del handshake son de fiar (ver `core/tls_aparatos.py`).
+    """
+    return bool(settings.proxySaltos()) and tls.httpsActivo()
+
+
+@tlsBp.after_app_request
+def anotarAparatoTls(respuesta):
+    """Apunta el aparato de cada petición que llega cifrada.
+
+    En `after_app_request` y no en un `before_request` para saber ya si la
+    petición traía sesión, y porque así ni un fallo al guardar ni el bloqueo
+    del fichero retrasan el trabajo de la propia petición. Corre para todas las
+    rutas de la aplicación, no solo las de este blueprint.
+    """
+    if not (settings.proxySaltos() and request.is_secure):
+        return respuesta
+    try:
+        datos = tls_aparatos.datosDePeticion(
+            request.remote_addr or "",
+            request.headers.get("User-Agent", ""),
+            request.headers,
+            bool(session.get("logged_in")),
+            # Con el HTTPS de .env el proxy no es el nuestro: nadie garantiza
+            # que limpie las X-Tls-* que mande el cliente.
+            fiarseDelProxy=not _gestionadoPorEntorno(),
+            sid=session.get(sesion.SID),
+        )
+        tls_aparatos.anotar(datos)
+    except (OSError, ValueError) as e:
+        # Es una lista informativa: que no se pueda apuntar no puede convertir
+        # la respuesta en un 500.
+        log.warning("[tls] No se ha podido apuntar el aparato: %s", e)
+    return respuesta
+
+
+@tlsBp.route("/api/tls/certificados", methods=["GET"])
+def getCertificados():
+    """CA interna y certificados que sirve el proxy para cada nombre.
+
+    Como `/api/tls/prueba`, siempre 200: que aún no haya CA o que un nombre no
+    valide es un resultado que la interfaz pinta, no un fallo de la petición.
+    """
+    return jsonify({"ok": True, **tls.inventarioCertificados()})
+
+
+# Endpoints a los que no se aplica el bloqueo por IP. Solo el de salud: no
+# devuelve datos, y es lo que mira el healthcheck de Docker. Si una IP de la red
+# de Compose acabase en la lista, sin esto el contenedor se reiniciaría en bucle.
+_LIBRES_DE_BLOQUEO = frozenset({"salud.getHealth"})
+
+
+@tlsBp.before_app_request
+def rechazarIpBloqueada():
+    """403 a todo lo que llegue de una IP bloqueada en Ajustes › HTTPS.
+
+    Se aplica a toda la aplicación, login incluido, y por los dos puertos: el
+    aparato bloqueado no puede volver a entrar por el puerto en claro. La IP es
+    la de ProxyFix, la misma con la que se cuentan los intentos de login.
+    """
+    if request.endpoint in _LIBRES_DE_BLOQUEO:
+        return None
+    if not tls_bloqueos.estaBloqueada(request.remote_addr):
+        return None
+    log.info("[tls] Petición rechazada de la IP bloqueada %s: %s %s",
+             request.remote_addr, request.method, request.path)
+    if request.path.startswith("/api/") or request.is_json:
+        return jsonify({"ok": False, "error": "Acceso bloqueado desde esta dirección."}), 403
+    return make_response("Acceso bloqueado desde esta dirección.", 403, {"Content-Type": "text/plain; charset=utf-8"})
+
+
+def _estadoAparatos() -> dict:
+    """Lo que necesita el panel de aparatos para pintarse y ofrecer las acciones."""
+    return {
+        "registrando": _registrando(),
+        "maximo": tls_aparatos.MAX_APARATOS,
+        "aparatos": tls_aparatos.listar(),
+        "bloqueadas": tls_bloqueos.lista(),
+        # El panel no ofrece bloquear la IP propia; el servidor lo rechaza igual.
+        "ipActual": tls_bloqueos.normalizarIp(request.remote_addr),
+        # Para pedir el código de Telegram de entrada, en vez de descubrirlo con
+        # un 403 después de escribir la contraseña.
+        "dosFactores": dos_factores.activa(),
+    }
+
+
+@tlsBp.route("/api/tls/aparatos", methods=["GET"])
+def getAparatos():
+    """Aparatos que han entrado por el puerto HTTPS, del más reciente al más antiguo."""
+    return jsonify({"ok": True, **_estadoAparatos()})
+
+
+@tlsBp.route("/api/tls/aparatos", methods=["DELETE"])
+def deleteAparatos():
+    """Vacía la lista de aparatos. No echa a nadie: solo olvida quién entró."""
+    if not tls_aparatos.olvidar():
+        raise ApiError("No se ha podido vaciar la lista de aparatos.", statusCode=500)
+    log.info("[tls] Lista de aparatos vaciada desde Ajustes")
+    return jsonify({"ok": True, **_estadoAparatos()})
+
+
+# ── Gestión con verificación ──────────────────────────────────────────────────
+# Cerrar la sesión de otro aparato y bloquear o desbloquear una IP piden lo
+# mismo que desactivar la 2FA: la contraseña actual y, si la 2FA está activa,
+# un código enviado por Telegram o la frase de recuperación. Una cookie robada
+# no basta para echar al dueño ni para desbloquearse a sí misma. Los fallos
+# cuentan en el mismo contador por IP que el login.
+
+_RETO_TLS = "reto2faTls"
+
+
+def _pedirVerificacion(mensaje: str):
+    """403 con `requiereVerificacion`, para que el panel pida lo que falta."""
+    return jsonify({
+        "ok": False,
+        "requiereVerificacion": True,
+        "dosFactores": dos_factores.activa(),
+        "error": mensaje,
+    }), 403
+
+
+def _verificarIdentidad(datos: dict):
+    """Contraseña actual y, con 2FA, código o frase. None si todo es correcto.
+
+    Comprueba primero que vienen todos los datos y solo después los valida:
+    así una petición incompleta no gasta un intento de contraseña.
+
+    Args:
+        datos: Cuerpo de la petición.
+
+    Returns:
+        None, o la respuesta de error con su estado.
+    """
+    # Importado aquí, como en routes/wallets.py: auth importa medio servidor.
+    from routes import auth
+
+    bloqueado = auth._rechazarSiBloqueado()
+    if bloqueado:
+        return bloqueado
+
+    contrasena = auth._texto(datos.get("currentPassword"))
+    codigo = auth._texto(datos.get("codigo")).strip()
+    frase = auth._texto(datos.get("frase")).strip()
+    conDosFactores = dos_factores.activa()
+    if not contrasena:
+        return _pedirVerificacion("Confirma la acción con tu contraseña actual.")
+    if conDosFactores and not (codigo or frase):
+        return _pedirVerificacion(
+            "Con la verificación en dos pasos activa, confirma también con el código que se envía "
+            "por Telegram o con la frase de recuperación."
+        )
+
+    rechazo = auth._comprobarContrasenaActual(contrasena, "gestionar los aparatos del HTTPS")
+    if rechazo:
+        return rechazo
+
+    ip = auth._clientIp()
+    if conDosFactores:
+        if frase:
+            if not dos_factores.fraseGuardadaCoincide(frase):
+                auth._falloSegundoPaso(ip, "Frase de recuperación")
+                return auth._errorJson("La frase de recuperación no es correcta")
+        else:
+            try:
+                dos_factores.comprobarCodigo(session.get(_RETO_TLS, ""), "tls", codigo)
+            except dos_factores.CodigoIncorrecto:
+                auth._falloSegundoPaso(ip, "Código")
+                return auth._errorJson("Código incorrecto")
+            except dos_factores.RetoInvalido as error:
+                session.pop(_RETO_TLS, None)
+                return auth._errorJson(f"{error} Pide otro código.")
+        session.pop(_RETO_TLS, None)
+
+    auth._clearFailures(ip)
+    return None
+
+
+@tlsBp.route("/api/tls/gestion/codigo", methods=["POST"])
+def postCodigoGestion():
+    """Manda por Telegram el código que autoriza gestionar aparatos.
+
+    Si ya hay uno pendiente lo reenvía, respetando la espera entre envíos.
+    """
+    from routes import auth
+
+    if not dos_factores.activa():
+        return auth._errorJson("La verificación en dos pasos no está activada: basta con la contraseña.")
+    retoId = session.get(_RETO_TLS, "")
+    try:
+        enviado = dos_factores.reenviar(retoId, "tls")
+    except dos_factores.EsperaReenvio as espera:
+        respuesta, estado = auth._errorJson(str(espera), 429)
+        respuesta.headers["Retry-After"] = str(espera.segundos)
+        return respuesta, estado
+    except dos_factores.RetoInvalido:
+        retoId, enviado = dos_factores.crearReto("tls")
+        session[_RETO_TLS] = retoId
+    if not enviado:
+        return auth._errorJson("No se pudo enviar el código por Telegram. Usa la frase de recuperación.", 502)
+    return jsonify({"ok": True})
+
+
+@tlsBp.route("/api/tls/gestion", methods=["POST"])
+def postGestion():
+    """Cierra la sesión de un aparato, o bloquea o desbloquea una IP.
+
+    Cuerpo: `accion` (`cerrarSesion`, `bloquear`, `desbloquear`), `objetivo`
+    (el id del aparato o la IP), `currentPassword` y, con 2FA, `codigo` o
+    `frase`. Lo que se puede rechazar sin credenciales (por ejemplo, bloquear
+    la IP propia) se rechaza antes de pedirlas.
+    """
+    from routes import auth
+
+    datos = auth._cuerpoDict()
+    accion = auth._texto(datos.get("accion"))
+    objetivo = auth._texto(datos.get("objetivo")).strip()[:100]
+    contexto = tls_gestion.Contexto(ipActual=request.remote_addr, sidActual=session.get(sesion.SID))
+
+    try:
+        tls_gestion.comprobar(accion, objetivo, contexto)
+    except tls_gestion.GestionRechazada as e:
+        return auth._errorJson(str(e), e.estado)
+
+    rechazo = _verificarIdentidad(datos)
+    if rechazo:
+        return rechazo
+
+    try:
+        resultado = tls_gestion.ejecutar(accion, objetivo, contexto)
+    except tls_gestion.GestionRechazada as e:
+        return auth._errorJson(str(e), e.estado)
+
+    ip = auth._clientIp()
+    log.warning("[tls] %s (pedido desde %s)", resultado.aviso, ip)
+    telegram_notifier.notificar(
+        "seguridad", f"{resultado.aviso} Pedido desde {ip}.", gravedad=telegram_notifier.AVISO,
+    )
+    return jsonify({"ok": True, "mensaje": resultado.mensaje, **_estadoAparatos()})
 
 
 @tlsBp.route("/api/tls/ca.crt", methods=["GET"])

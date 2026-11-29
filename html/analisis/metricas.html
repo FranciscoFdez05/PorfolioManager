@@ -63,6 +63,22 @@
                     <button class="mEvolucionModeBtn mToggleBtn" data-mode="vs">vs índice</button>
                 </div>
                 <select class="mSelect hidden" id="mBenchmarkSelect" aria-label="Índice de comparación"></select>
+                <div class="mToggleGroup" id="mEvolucionGraficoGroup">
+                    <button class="mToggleBtn" data-grafico="linea">Línea</button>
+                    <button class="mToggleBtn" data-grafico="velas">Velas</button>
+                </div>
+                <div class="mVelasBarra hidden" id="mEvolucionVelasBarra">
+                    <div class="mVelasBarraGrupo">
+                        <div class="mToggleGroup" id="mEvolucionVelasValorGroup" aria-label="Qué representan las velas">
+                            <button class="mToggleBtn" data-valor="valor" title="Valor en euros: las aportaciones hacen saltar la vela">Valor</button>
+                            <button class="mToggleBtn" data-valor="rendimiento" title="Lo ganado o perdido en euros (valor menos invertido)">Rendimiento</button>
+                        </div>
+                    </div>
+                    <div class="mVelasBarraGrupo">
+                        <span class="mVelasBarraEtiqueta">Vela</span>
+                        <div class="mToggleGroup" id="mEvolucionTemporalidadGroup" aria-label="Duración de cada vela"></div>
+                    </div>
+                </div>
             </div>
             <div class="mToggleGroup" id="mEvolucionRangeGroup">
                 <button class="mEvolucionRangeBtn mToggleBtn active" data-range="1D">1D</button>
@@ -80,6 +96,9 @@
         </div>
         <div class="metricasChartsGrid1" id="mEvolucionChartWrap">
             <div class="metricasChartCard">
+                <button type="button" class="assetGraficoAmpliarBtn mEvolucionAmpliarBtn" data-ampliar="mSectionEvolucion" aria-pressed="false" aria-label="Ampliar gráfico" title="Ampliar gráfico">
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
                 <div class="metricasChartWrap" style="height:280px">
                     <canvas id="mChartEvolucion"></canvas>
                 </div>
@@ -96,6 +115,28 @@
                 <div class="mToggleGroup" id="mEvolucionTiposModeGroup">
                     <button class="mEvolucionTiposModeBtn mToggleBtn" data-mode="eur">€</button>
                     <button class="mEvolucionTiposModeBtn mToggleBtn" data-mode="pct">%</button>
+                </div>
+                <div class="mToggleGroup" id="mEvolucionTiposGraficoGroup">
+                    <button class="mToggleBtn" data-grafico="linea">Línea</button>
+                    <button class="mToggleBtn" data-grafico="velas">Velas</button>
+                </div>
+                <div class="mVelasBarra">
+                    <div class="mVelasBarraGrupo">
+                        <span class="mVelasBarraEtiqueta">Activos</span>
+                        <div class="mToggleGroup" id="mEvolucionTiposSerieGroup" aria-label="Tipos de activo que se pintan"></div>
+                    </div>
+                </div>
+                <div class="mVelasBarra hidden" id="mEvolucionTiposVelasBarra">
+                    <div class="mVelasBarraGrupo">
+                        <div class="mToggleGroup" id="mEvolucionTiposVelasValorGroup" aria-label="Qué representan las velas">
+                            <button class="mToggleBtn" data-valor="valor" title="Valor en euros: las aportaciones hacen saltar la vela">Valor</button>
+                            <button class="mToggleBtn" data-valor="rendimiento" title="Lo ganado o perdido en euros (valor menos invertido)">Rendimiento</button>
+                        </div>
+                    </div>
+                    <div class="mVelasBarraGrupo">
+                        <span class="mVelasBarraEtiqueta">Vela</span>
+                        <div class="mToggleGroup" id="mEvolucionTiposTemporalidadGroup" aria-label="Duración de cada vela"></div>
+                    </div>
                 </div>
             </div>
             <div class="mToggleGroup" id="mEvolucionTiposRangeGroup">
@@ -114,12 +155,20 @@
         </div>
         <div class="metricasChartsGrid1" id="mEvolucionTiposChartWrap">
             <div class="metricasChartCard">
+                <button type="button" class="assetGraficoAmpliarBtn mEvolucionAmpliarBtn" data-ampliar="mSectionEvolucionTipos" aria-pressed="false" aria-label="Ampliar gráfico" title="Ampliar gráfico">
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
                 <div class="metricasChartWrap" style="height:280px">
                     <canvas id="mChartEvolucionTipos"></canvas>
                 </div>
+                <div class="mChartNota hidden" id="mEvolucionTiposNota"></div>
             </div>
         </div>
     </div>
+
+    <!-- Fondo de los gráficos de evolución ampliados. Dentro de la página: al salir de
+         Métricas se va con ella y no se queda tapando otra pantalla. -->
+    <div class="mEvolucionFondo hidden" id="mEvolucionFondo"></div>
 
     <!-- -- Invertido por periodo --------------------------------- -->
     <div class="metricasSection" id="mSectionInvertidoPeriodo" data-mcat="portfolio">
@@ -143,74 +192,6 @@
                 </div>
             </div>
         </div>
-    </div>
-
-    <!-- -- Resumen anual de activos: compras por año y su rendimiento -- -->
-    <div class="metricasSection" id="mSectionComprasAnuales" data-mcat="portfolio">
-        <div class="metricasSectionHeader">
-            <div class="mGastosHeaderLeft">
-                <span class="metricasSectionTitle">Resumen anual de activos</span>
-                <div class="mToggleGroup" id="mComprasYearToggle"></div>
-            </div>
-        </div>
-        <div class="metricasChartsGrid2">
-            <div class="metricasChartCard">
-                <div class="metricasChartTitle">Lo que queda de cada año: coste y valor actual</div>
-                <div class="metricasChartWrap" style="height:280px">
-                    <canvas id="mChartComprasAnualesValor"></canvas>
-                </div>
-            </div>
-            <div class="metricasChartCard">
-                <div class="metricasChartTitle">Rendimiento por año de compra</div>
-                <div class="metricasChartWrap" style="height:280px">
-                    <canvas id="mChartComprasAnualesRend"></canvas>
-                </div>
-            </div>
-        </div>
-        <div class="metricasKpiRow mComprasKpiRow">
-            <div class="metricasKpiGroup mkpiGroupPortfolio">
-                <span class="metricasKpiGroupLabel" id="mkpiComprasAnioLabel">Compras del año</span>
-                <div class="metricasKpiCards">
-                    <div class="metricasKpiCard" data-mhelp="Coste de todas las compras del año, incluidas las que ya se han vendido.">
-                        <div class="mkpiLabel">Invertido</div>
-                        <div class="mkpiValue" id="mkpiComprasInvertido">---</div>
-                        <div class="mkpiSubValue" id="mkpiComprasActivos">---</div>
-                    </div>
-                    <div class="metricasKpiCard" data-mhelp="Coste de la parte de esas compras que sigue en cartera tras las ventas (FIFO).">
-                        <div class="mkpiLabel">Sigue en cartera</div>
-                        <div class="mkpiValue" id="mkpiComprasCosteVivo">---</div>
-                        <div class="mkpiSubValue" id="mkpiComprasVendido">---</div>
-                    </div>
-                    <div class="metricasKpiCard" data-mhelp="Valor a precio de hoy de lo que sigue en cartera de las compras del año.">
-                        <div class="mkpiLabel">Valor actual</div>
-                        <div class="mkpiValue" id="mkpiComprasValor">---</div>
-                    </div>
-                    <div class="metricasKpiCard" data-mhelp="Valor actual menos coste de lo que sigue en cartera. Lo vendido no entra: su resultado está en Ventas.">
-                        <div class="mkpiLabel">Rendimiento latente</div>
-                        <div class="mkpiValue" id="mkpiComprasRend">---</div>
-                        <div class="mkpiSubValue" id="mkpiComprasRendPct">---</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="metricasChartCard metricasTableCard">
-            <table class="metricasTable" id="mComprasTable">
-                <thead>
-                    <tr>
-                        <th>Activo</th>
-                        <th>Tipo</th>
-                        <th>Invertido</th>
-                        <th>% Vendido</th>
-                        <th>Coste en cartera</th>
-                        <th>Valor actual</th>
-                        <th>Rendimiento €</th>
-                        <th>Rendimiento %</th>
-                    </tr>
-                </thead>
-                <tbody id="mComprasTableBody"></tbody>
-            </table>
-        </div>
-        <div class="mChartNota hidden" id="mComprasNota"></div>
     </div>
 
     <!-- -- Distribución --------------------------------------- -->
@@ -976,6 +957,25 @@
                         <canvas id="mChartGastosTipo"></canvas>
                     </div>
                     <ul class="mDonutLeyenda" id="mChartGastosTipoLeyenda" hidden></ul>
+                </div>
+            </div>
+        </div>
+        <!-- Conceptos que se repiten, de todos los tipos (js/analisis/metricas-flujos.js) -->
+        <div class="metricasChartsGrid2 mGastosRecurrentesGrid">
+            <div class="metricasChartCard mGastosRecurrentesCard">
+                <div class="mActivosHeader">
+                    <div class="metricasChartTitle" id="mGastosRecurrentesTitle">Conceptos recurrentes</div>
+                    <div class="mToggleGroup" id="mGastosRecurrentesMedida">
+                        <button type="button" class="mToggleBtn" data-medida="importe">Importe</button>
+                        <button type="button" class="mToggleBtn" data-medida="veces">Veces</button>
+                    </div>
+                </div>
+                <p class="mGastosRecurrentesVacio" id="mGastosRecurrentesVacio" hidden>Ningún concepto se repite en este periodo.</p>
+                <div class="metricasChartWrap mDonutConLeyenda" id="mGastosRecurrentesWrap" style="height:300px">
+                    <div class="mDonutLienzo">
+                        <canvas id="mChartGastosRecurrentes"></canvas>
+                    </div>
+                    <ul class="mDonutLeyenda" id="mChartGastosRecurrentesLeyenda" hidden></ul>
                 </div>
             </div>
         </div>

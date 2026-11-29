@@ -38,6 +38,11 @@ from core.centimos import importeSql
 log = logging.getLogger(__name__)
 
 CERO = Decimal("0")
+# Parte del valor de la cartera que un flujo puede dejar sin explicar antes de
+# tomarlo por incoherente (ver `flujoCoherente`). Un 5 % entre dos snapshots con
+# el cambio del invertido explicándolo mejor no es mercado: es un flujo mal
+# medido (restauración, otra cartera, una base de caja que no corresponde).
+UMBRAL_FLUJO_INCOHERENTE = 0.05
 
 
 def _factor(moneda, tipo):
@@ -155,6 +160,46 @@ def totalDeCaja(conn):
         total += subtotal
     firma = hashlib.sha256("\n".join(sorted(pendientes)).encode("utf-8")).hexdigest()[:16] if pendientes else ""
     return total, firma
+
+
+def flujoCoherente(flujo: float | None, previo, valorActual: float, invertidoActual: float) -> float | None:
+    """El flujo si cuadra con el snapshot que se guarda; None si no es fiable.
+
+    El total de caja puede no corresponder al tramo: una base guardada en otro
+    momento (restauración, otra cartera cargada) da por ejemplo un flujo de 0 €
+    en un tramo en que se compraron 1.604 €, y ese +1.294 € de valor saldría
+    como ganancia en TWR y en el resumen anual. Se descarta cuando el flujo deja
+    sin explicar más de `UMBRAL_FLUJO_INCOHERENTE` del valor anterior y el
+    cambio del invertido lo explica mejor. Una venta con mucha plusvalía no
+    cae aquí: lo cobrado explica el cambio de valor mejor que el coste.
+
+    Args:
+        flujo: Lo que devolvió `tomarFlujo`, o None.
+        previo: Fila del snapshot anterior (`total_value`, `total_invested`), o None.
+        valorActual: Valor de la cartera del snapshot que se guarda.
+        invertidoActual: Invertido del snapshot que se guarda.
+
+    Returns:
+        `flujo`, o None si no es coherente con el cambio de valor.
+
+    Example:
+        >>> flujoCoherente(0.0, {"total_value": 2152, "total_invested": 2000}, 3446, 3604)
+    """
+    if flujo is None or previo is None:
+        return flujo
+    valorPrevio = float(previo["total_value"] or 0)
+    if valorPrevio <= 0:
+        return flujo
+    cambioValor = valorActual - valorPrevio
+    cambioInvertido = invertidoActual - float(previo["total_invested"] or 0)
+    sinExplicar = abs(cambioValor - flujo)
+    if sinExplicar / valorPrevio > UMBRAL_FLUJO_INCOHERENTE and abs(cambioValor - cambioInvertido) < sinExplicar:
+        log.warning(
+            "[flujos] Flujo %.2f incoherente con el cambio de valor %.2f e invertido %.2f; se guarda vacío",
+            flujo, cambioValor, cambioInvertido,
+        )
+        return None
+    return flujo
 
 
 def tomarFlujo(conn):

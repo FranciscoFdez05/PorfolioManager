@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="css/pages/planes.css">
     <link rel="stylesheet" href="css/pages/grafico-activo.css">
     <link rel="stylesheet" href="css/pages/planes-inversion.css">
+    <link rel="stylesheet" href="css/pages/resumen-anual.css">
     <link rel="stylesheet" href="css/pages/bonos.css">
     <link rel="stylesheet" href="css/pages/mercado-privado.css">
     <link rel="stylesheet" href="css/pages/ajustes.css">
@@ -297,6 +298,7 @@
                         <button class="navBtn navDropdownItem" data-page="planesInversion" data-module="planes" data-i18n="menu.planes">Planes</button>
                         <button class="navBtn navDropdownItem" data-page="alertas" data-module="alertas" data-i18n="menu.alertas">Alertas</button>
                         <button class="navBtn navDropdownItem" data-page="alertasAvisos" data-module="alertas" data-i18n="menu.ultimosAvisos">Últimos avisos</button>
+                        <button class="navBtn navDropdownItem" data-page="resumenAnual" data-module="planes" data-i18n="menu.resumenAnual">Resumen anual</button>
                     </div>
                 </div>
                 <button class="navBtn" data-page="herramientas" data-module="herramientas" data-i18n="menu.herramientas">Herramientas</button>
@@ -1410,6 +1412,78 @@
                     <div class="ajustesActions">
                         <button id="ajustesTlsActivarBtn" class="ajustesAddBtn" type="button" disabled>Activar HTTPS</button>
                         <span id="ajustesTlsActivarMsg" class="ajustesStatusMsg"></span>
+                    </div>
+                </div>
+
+                <div class="ajustesTlsPrueba" id="ajustesTlsCertificados">
+                    <div class="ajustesSectionDivider"></div>
+                    <div class="ajustesTlsPruebaTexto">
+                        <strong>Certificados que hay ahora mismo.</strong>
+                        La autoridad (CA) que se instala en cada aparato y el certificado que el proxy entrega
+                        para cada nombre de la lista. La huella SHA-256 es la misma que enseña el sistema al
+                        instalar el perfil: sirve para comprobar que lo que tienes en el móvil es esto.
+                    </div>
+                    <div class="ajustesActions">
+                        <button id="ajustesTlsCertificadosBtn" class="ajustesSecondaryBtn" type="button">Ver certificados</button>
+                        <span id="ajustesTlsCertificadosMsg" class="ajustesStatusMsg"></span>
+                    </div>
+                    <div class="ajustesTlsPruebaRes" id="ajustesTlsCertificadosRes" hidden></div>
+                </div>
+
+                <div class="ajustesTlsPrueba" id="ajustesTlsAparatos">
+                    <div class="ajustesSectionDivider"></div>
+                    <div class="ajustesTlsPruebaTexto">
+                        <strong>Aparatos que entran por HTTPS.</strong>
+                        Cada navegador o aplicación que ha abierto una conexión cifrada con el servidor, con la
+                        versión de TLS y el nombre por el que ha llegado. Un punto verde indica que ese aparato ha
+                        iniciado sesión; uno gris, que solo ha llegado a la pantalla de entrada. Vaciar la lista
+                        no echa a nadie.
+                        <br><br>
+                        Desde aquí puedes <strong>cerrar la sesión</strong> de un aparato o <strong>bloquear su IP</strong>:
+                        la aplicación le responderá con un error a todo, también por <code>http://</code>. Cada acción
+                        pide tu contraseña (y el código de Telegram si tienes la verificación en dos pasos) y se avisa
+                        por Telegram. No se puede bloquear la IP desde la que estás entrando.
+                    </div>
+                    <div class="ajustesActions">
+                        <button id="ajustesTlsAparatosBtn" class="ajustesSecondaryBtn" type="button">Actualizar</button>
+                        <button id="ajustesTlsAparatosOlvidarBtn" class="ajustesSecondaryBtn" type="button">Vaciar la lista</button>
+                        <span id="ajustesTlsAparatosMsg" class="ajustesStatusMsg"></span>
+                    </div>
+                    <div class="ajustesTlsPruebaRes" id="ajustesTlsAparatosRes" hidden></div>
+                    <div class="ajustesTlsPruebaRes" id="ajustesTlsBloqueadasRes" hidden></div>
+
+                    <div class="ajustes2faBloque ajustesTelegramVerificacion" id="ajustesTlsGestion" hidden>
+                        <div class="ajustesTelegramVerificacionTitulo" id="ajustesTlsGestionTitulo">Confirma que eres tú</div>
+                        <p class="ajustesTelegramVerificacionTexto" id="ajustesTlsGestionTexto"></p>
+                        <div class="ajustesField">
+                            <label class="ajustesLabel" for="ajustesTlsGestionPwd">Contraseña actual</label>
+                            <input id="ajustesTlsGestionPwd" class="ajustesInput" type="password" autocomplete="current-password" placeholder="Contraseña actual…">
+                        </div>
+                        <div class="ajustesTelegramOpciones" id="ajustesTlsGestion2fa" hidden>
+                            <div class="ajustesTelegramOpcion">
+                                <div class="ajustesTelegramOpcionTitulo">Con un código</div>
+                                <div class="ajustesField">
+                                    <label class="ajustesLabel" for="ajustesTlsGestionCodigo">Código enviado por Telegram</label>
+                                    <div class="ajustesInputRow">
+                                        <input id="ajustesTlsGestionCodigo" class="ajustesInput" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" placeholder="123456">
+                                        <button id="ajustesTlsGestionCodigoBtn" class="ajustesSecondaryBtn" type="button">Enviar código</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="ajustesTelegramOpcionesSeparador">o</div>
+                            <div class="ajustesTelegramOpcion">
+                                <div class="ajustesTelegramOpcionTitulo">Si el bot no funciona</div>
+                                <div class="ajustesField">
+                                    <label class="ajustesLabel" for="ajustesTlsGestionFrase">Frase de recuperación</label>
+                                    <textarea id="ajustesTlsGestionFrase" class="ajustesInput ajustes2faTextarea" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Las palabras de la frase, en orden, separadas por espacios"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ajustesActions">
+                            <button id="ajustesTlsGestionConfirmarBtn" class="dangerButton" type="button" data-no-autohide="true">Confirmar</button>
+                            <button id="ajustesTlsGestionCancelarBtn" class="ajustesSecondaryBtn" type="button">Cancelar</button>
+                            <span id="ajustesTlsGestionMsg" class="ajustesStatusMsg"></span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2665,9 +2739,9 @@
 <script defer src="js/analisis/metricas-flujos-saldo.js"></script>
 <script defer src="js/analisis/metricas-flujos-concentracion.js"></script>
 <script defer src="js/analisis/metricas-rentabilidad.js"></script>
-<script defer src="js/analisis/metricas-compras-anuales.js"></script>
 <script defer src="js/analisis/metricas-finanzas.js"></script>
 <script defer src="js/analisis/metricas-init.js"></script>
+<script defer src="js/analisis/metricas-velas.js"></script>
 <script defer src="js/analisis/metricas-evolucion.js"></script>
 <script defer src="js/ajustes/ajustes-api.js"></script>
 <script defer src="js/ajustes/ajustes-telegram.js"></script>
@@ -2701,6 +2775,8 @@
 <script defer src="js/cartera/private-market.js"></script>
 <script defer src="js/cartera/planes.js"></script>
 <script defer src="js/cartera/planes-inversion.js"></script>
+<script defer src="js/cartera/resumen-anual.js"></script>
+<script defer src="js/cartera/resumen-anual-dias.js"></script>
 <script defer src="js/cartera/alertas-precio.js"></script>
 <script defer src="js/cartera/alertas-panel.js"></script>
 <script defer src="js/cartera/alertas-pagina.js"></script>

@@ -8,19 +8,125 @@
 
 let _evolucionRange = getChartPref("evolucionRange", "1D")
 let _evolucionMode = getChartPref("evolucionMode", "eur")
+// Línea o velas, y lo que dura cada vela (ver metricas-velas.js).
+let _evolucionGrafico = getChartPref("evolucionGrafico", "linea")
+let _evolucionTemporalidad = getChartPref("evolucionTemporalidad", M_VELAS_TEMPORALIDAD_DEFECTO)
+// Qué representan las velas: el valor o el rendimiento (valor − invertido), los dos en
+// euros. Con el valor, cada aportación hace saltar la vela; con el rendimiento, no.
+const M_VELAS_VALOR_TOTAL = "valor"
+const M_VELAS_VALOR_RENDIMIENTO = "rendimiento"
+let _evolucionVelasValor = getChartPref("evolucionVelasValor", M_VELAS_VALOR_TOTAL)
+// Cada pintado se numera: si el usuario cambia de opción antes de que llegue la
+// respuesta anterior, esa respuesta ya no pinta (pintaba velas con «Línea» marcado).
+let _evolucionToken = 0
+
+// La línea no pinta más puntos que estos. Un rango de 3 meses son ~23.000 snapshots y
+// Chart.js tardaba más de 8 s en dibujarlos, cuando en el ancho del gráfico no caben
+// más de unos pocos cientos de puntos distintos.
+const M_EVOLUCION_MAX_PUNTOS_LINEA = 1000
+// Las respuestas del historial se reutilizan durante un minuto: cambiar de línea a
+// velas, de temporalidad o de tipo no cambia los datos, y pedirlos otra vez costaba
+// 100-250 ms con rangos largos. El punto en vivo se añade aparte en cada pintado.
+const M_HISTORIAL_TTL_MS = 60 * 1000
+const _mHistorialCache = new Map()
+// Formateadores de fecha por idioma y opciones. toLocaleString crea uno nuevo en cada
+// llamada, y con mil etiquetas y mil fechas de tooltip eran ~170 ms por pintado.
+const _mFormateadoresFecha = new Map()
+
+/**
+ * Formatea una fecha con el idioma de la interfaz, reutilizando el formateador.
+ *
+ * Da lo mismo que `fecha.toLocaleString(uiLocale(), opciones)`.
+ *
+ * @param {Date} fecha Fecha a formatear.
+ * @param {Intl.DateTimeFormatOptions} opciones Opciones de Intl.DateTimeFormat.
+ * @returns {string}
+ */
+function mFormatearFecha(fecha, opciones) {
+    const clave = `${uiLocale()}|${JSON.stringify(opciones)}`
+    let formateador = _mFormateadoresFecha.get(clave)
+    if (!formateador) {
+        formateador = new Intl.DateTimeFormat(uiLocale(), opciones)
+        _mFormateadoresFecha.set(clave, formateador)
+    }
+    return formateador.format(fecha)
+}
+
+/**
+ * Pide un historial al servidor, o reutiliza la respuesta (o la petición en curso)
+ * de la misma URL si es de hace menos de M_HISTORIAL_TTL_MS.
+ *
+ * @param {string} url URL del historial.
+ * @returns {Promise<object>} Cuerpo JSON de la respuesta.
+ * @throws {Error} Si la petición falla; el fallo no se guarda, así que se reintenta.
+ */
+function mPedirHistorial(url) {
+    const guardada = _mHistorialCache.get(url)
+    if (guardada && Date.now() - guardada.ts < M_HISTORIAL_TTL_MS) return guardada.promesa
+    const promesa = fetch(url).then((respuesta) => respuesta.json())
+    _mHistorialCache.set(url, { ts: Date.now(), promesa })
+    promesa.catch(() => _mHistorialCache.delete(url))
+    return promesa
+}
+
+/**
+ * Reduce una serie larga de puntos a unos `maximo` para pintarla como línea.
+ *
+ * Se parte en tramos seguidos del mismo número de puntos. Con `valorDe` se guardan el
+ * menor y el mayor de cada tramo, en su orden, para que los picos no desaparezcan;
+ * sin él (varias series a la vez), el último. El primero y el último de la serie se
+ * conservan siempre: el último es el punto en vivo que cuadra con las tarjetas.
+ *
+ * @param {object[]} puntos Puntos en orden de fecha.
+ * @param {number} maximo Número de puntos aproximado que se quiere.
+ * @param {((punto: object) => number)|null} [valorDe] Valor con el que buscar extremos.
+ * @returns {object[]} Los mismos objetos, sin copiar; `puntos` si ya cabe.
+ *
+ * @example
+ * mReducirPuntos(snapshots, 1000, (p) => p.v)
+ */
+function mReducirPuntos(puntos, maximo, valorDe = null) {
+    if (puntos.length <= maximo) return puntos
+    const porTramo = Math.ceil(puntos.length / (valorDe ? maximo / 2 : maximo))
+    const reducidos = [puntos[0]]
+    const anadir = (punto) => {
+        if (reducidos[reducidos.length - 1] !== punto) reducidos.push(punto)
+    }
+    for (let inicio = 0; inicio < puntos.length; inicio += porTramo) {
+        const fin = Math.min(inicio + porTramo, puntos.length)
+        if (!valorDe) {
+            anadir(puntos[fin - 1])
+            continue
+        }
+        let menor = inicio
+        let mayor = inicio
+        for (let indice = inicio + 1; indice < fin; indice += 1) {
+            const valor = valorDe(puntos[indice])
+            if (valor < valorDe(puntos[menor])) menor = indice
+            if (valor > valorDe(puntos[mayor])) mayor = indice
+        }
+        anadir(puntos[Math.min(menor, mayor)])
+        anadir(puntos[Math.max(menor, mayor)])
+    }
+    anadir(puntos[puntos.length - 1])
+    return reducidos
+}
 
 async function mRenderEvolucion(range, mode) {
     mode = mode || _evolucionMode
     const empty = document.getElementById("mEvolucionEmpty")
     const wrap = document.getElementById("mEvolucionChartWrap")
+    const token = ++_evolucionToken
 
-    let resp, data
+    let data
     try {
-        resp = await fetch(`/api/portfolio/history?range=${range}`)
-        data = await resp.json()
+        // Con velas se pide todo el histórico: no se elige rango, se arrastra.
+        const rangoPedido = _evolucionGrafico === "velas" && mode !== "vs" ? M_VELAS_RANGO : range
+        data = await mPedirHistorial(`/api/portfolio/history?range=${rangoPedido}`)
     } catch (_) {
         return
     }
+    if (token !== _evolucionToken) return
 
     let points = Array.isArray(data.data) ? data.data : []
 
@@ -67,6 +173,12 @@ async function mRenderEvolucion(range, mode) {
     const oldTip = document.getElementById("mEvolucionTooltip")
     if (oldTip) oldTip.remove()
 
+    if (_evolucionGrafico === "velas") {
+        if (mDrawEvolucionVelas(points)) return
+        mSetEvolucionNota(M_VELAS_NOTA_SIN_VELAS)
+    }
+
+    points = mReducirPuntos(points, M_EVOLUCION_MAX_PUNTOS_LINEA, (p) => p.v)
     const values = points.map((p) => p.v)
     const invested = points.map((p) => p.i)
     const span = points.length > 1 ? points[points.length - 1].ts - points[0].ts : 0
@@ -94,15 +206,15 @@ async function mRenderEvolucion(range, mode) {
         const snap = Math.round(p.ts / roundSec) * roundSec
         const d = new Date(snap * 1000)
         if (roundSec >= 86400)
-            return d.toLocaleDateString(uiLocale(), {
+            return mFormatearFecha(d, {
                 day: "2-digit",
                 month: "2-digit",
                 ...(roundSec >= 7 * 86400 ? { year: "2-digit" } : {})
             })
         return (
-            d.toLocaleDateString(uiLocale(), { day: "2-digit", month: "2-digit" }) +
+            mFormatearFecha(d, { day: "2-digit", month: "2-digit" }) +
             " " +
-            d.toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" })
+            mFormatearFecha(d, { hour: "2-digit", minute: "2-digit" })
         )
     })
 
@@ -119,7 +231,7 @@ async function mRenderEvolucion(range, mode) {
 
     const tooltipDates = points.map((p) => {
         const d = new Date(p.ts * 1000)
-        return d.toLocaleString(uiLocale(), {
+        return mFormatearFecha(d, {
             weekday: "short",
             day: "2-digit",
             month: "short",
@@ -272,6 +384,20 @@ async function mRenderEvolucion(range, mode) {
 
     const activeSegColor = isPct ? segmentColorPct : segmentColor
 
+    // Máximo (ATH de lo que se ve) y mínimo, con el dinero y el %: en € el valor
+    // total, en % lo ganado o perdido en euros.
+    const extremosLinea = mPluginExtremosLinea([
+        {
+            valores: dispValues,
+            color: M_VELAS_COLOR_TEXTO,
+            texto: (indice) =>
+                mTextoExtremoLinea(
+                    isPct ? values[indice] - invested[indice] : values[indice],
+                    mRendimientoPct(values[indice], invested[indice])
+                )
+        }
+    ])
+
     mCreateChart("mChartEvolucion", {
         type: "line",
         data: {
@@ -352,6 +478,12 @@ async function mRenderEvolucion(range, mode) {
                     grid: { color: "rgba(255,255,255,0.06)" }
                 },
                 y: {
+                    // A la derecha, como en la ficha del activo: el botón LOG va en su esquina.
+                    position: "right",
+                    // Aire arriba y abajo para escribir el máximo y el mínimo.
+                    grace: "8%",
+                    // Las mismas marcas que las velas y la ficha del activo, también con LOG.
+                    afterBuildTicks: mMarcasEjeY,
                     ticks: {
                         color: "#ccd6f6",
                         callback: isPct
@@ -362,8 +494,187 @@ async function mRenderEvolucion(range, mode) {
                 }
             }
         },
-        plugins: [crosshairPlugin]
+        plugins: [crosshairPlugin, extremosLinea]
     })
+}
+
+// ── velas del portfolio ────────────────────────────────────────────────────
+
+// Cuando ninguna temporalidad da velas legibles con el rango elegido se pinta la línea.
+const M_VELAS_NOTA_SIN_VELAS = "Todavía no hay suficientes datos para formar velas; se muestra la línea."
+// Rango que se pide con velas: todo el histórico. Las velas se encuadran en las
+// últimas que caben y lo anterior se ve arrastrando, así que el rango no hace falta
+// y sus botones se ocultan (como en la ficha del activo).
+const M_VELAS_RANGO = "ALL"
+
+/**
+ * Formato de un porcentaje de rendimiento con signo, como el eje del modo %.
+ *
+ * @param {number} valor Porcentaje.
+ * @returns {string}
+ */
+function mFormatearPctVela(valor) {
+    return (valor >= 0 ? "+" : "") + valor.toFixed(2).replace(".", ",") + "%"
+}
+
+/**
+ * Rendimiento en % de un valor frente a un coste, o null si no hay coste.
+ *
+ * @param {number} valor Valor en euros.
+ * @param {number} coste Lo invertido en euros.
+ * @returns {number|null}
+ */
+function mRendimientoPct(valor, coste) {
+    return coste > 0 ? ((valor - coste) / coste) * 100 : null
+}
+
+/**
+ * Etiqueta del máximo o el mínimo de una línea: el dinero y, si se puede calcular,
+ * el porcentaje entre paréntesis, como en las velas.
+ *
+ * @param {number} dinero Euros que se escriben.
+ * @param {number|null} pct Rendimiento en %, o null si no hay coste.
+ * @returns {string}
+ *
+ * @example
+ * mTextoExtremoLinea(235.56, 10.28) // "235,56 € (+10,28%)"
+ */
+function mTextoExtremoLinea(dinero, pct) {
+    const texto = formatEuro(dinero)
+    return Number.isFinite(pct) ? `${texto} (${mFormatearPctVela(pct)})` : texto
+}
+
+/**
+ * Porcentaje de rendimiento de un extremo de vela, sea la vela de valor o de rendimiento.
+ *
+ * @param {number} valor Valor del extremo en euros: el valor total, o lo ganado si
+ *     `esRendimiento`.
+ * @param {number} coste Lo invertido al cierre de la vela.
+ * @param {boolean} esRendimiento Si `valor` ya es lo ganado (valor − invertido).
+ * @returns {number|null}
+ */
+function mPctVela(valor, coste, esRendimiento) {
+    return mRendimientoPct(esRendimiento ? valor + coste : valor, coste)
+}
+
+/**
+ * Dibuja la evolución del portfolio en velas de la temporalidad elegida.
+ *
+ * Las velas van siempre en euros, como en la ficha del activo. Pueden ser del valor
+ * total, con la línea del invertido al cierre de cada vela, o del rendimiento (valor
+ * menos invertido), donde una aportación no hace saltar la vela. El % se lee en las
+ * etiquetas del máximo y el mínimo, frente a lo invertido al cierre de esa vela.
+ *
+ * @param {object[]} points Snapshots `{ts, v, i}`, con el punto en vivo.
+ * @returns {boolean} false si ninguna temporalidad da velas legibles (no se pinta nada).
+ */
+function mDrawEvolucionVelas(points) {
+    const conRendimiento = _evolucionVelasValor === M_VELAS_VALOR_RENDIMIENTO
+    const valorDe = conRendimiento ? (p) => p.v - p.i : (p) => p.v
+    const posibles = mVelasTemporalidadesPosibles(points, valorDe)
+    const temporalidad = mVelasTemporalidadEfectiva(_evolucionTemporalidad, posibles)
+    mVelasPintarTemporalidades(document.getElementById("mEvolucionTemporalidadGroup"), temporalidad, posibles)
+    if (!temporalidad) return false
+
+    const segundos = mVelasSegundos(temporalidad)
+    const velas = mAgruparVelas(points, segundos, valorDe)
+    // Con rendimiento, lo invertido ya está restado: su línea sería un cero plano.
+    const invertido = conRendimiento
+        ? null
+        : {
+              valorDe: (vela) => vela.ultimo.i,
+              dataset: {
+                  label: "Invertido",
+                  borderColor: "rgba(100,130,200,0.7)",
+                  backgroundColor: "transparent",
+                  borderWidth: 1.5,
+                  borderDash: [5, 4],
+                  pointRadius: 0,
+                  pointHoverRadius: 0,
+                  pointStyle: "line",
+                  fill: false,
+                  tension: 0.3
+              }
+          }
+
+    mDibujarVelas({
+        canvasId: "mChartEvolucion",
+        tooltipId: "mEvolucionTooltip",
+        series: [
+            {
+                etiqueta: conRendimiento ? "Rendimiento" : "Valor total",
+                color: null,
+                velas,
+                porcentajeDe: (vela, valor) => mPctVela(valor, vela.ultimo.i, conRendimiento)
+            }
+        ],
+        segundos,
+        formatear: (v) => formatEuro(v),
+        formatearPct: mFormatearPctVela,
+        detalle: mDetalleVelaEvolucion,
+        extra: invertido
+    })
+    return true
+}
+
+/**
+ * Invertido y rendimiento al cierre de una vela, para el tooltip.
+ *
+ * @param {{ultimo: {v: number, i: number}}} vela Vela de mAgruparVelas.
+ * @returns {string} HTML.
+ */
+function mDetalleVelaEvolucion(vela) {
+    const { v: valor, i: invertido } = vela.ultimo
+    const rendimiento = valor - invertido
+    const signo = rendimiento >= 0 ? "+" : ""
+    const color = rendimiento >= 0 ? "#2ecc71" : "#e74c3c"
+    const pct = invertido > 0 ? ((rendimiento / invertido) * 100).toFixed(2).replace(".", ",") : "0,00"
+    return `<div style="border-top:1px solid rgba(100,130,200,0.2);margin-top:6px;padding-top:5px">
+        ${mVelasFilaTooltip("Valor al cierre", formatEuro(valor))}
+        ${mVelasFilaTooltip("Invertido", formatEuro(invertido))}
+        ${mVelasFilaTooltip("Rendimiento", `${signo}${formatEuro(rendimiento)} (${signo}${pct}%)`, color)}
+    </div>`
+}
+
+// El selector de línea o velas no aplica a «vs índice», que compara dos % diarios.
+// Con velas se ve la temporalidad y no el rango; con línea, al revés.
+function mSyncEvolucionGrafico() {
+    const esVs = _evolucionMode === "vs"
+    const conVelas = !esVs && _evolucionGrafico === "velas"
+    const grupo = document.getElementById("mEvolucionGraficoGroup")
+    grupo?.classList.toggle("hidden", esVs)
+    mVelasMarcarActivo(grupo, "grafico", _evolucionGrafico)
+    document.getElementById("mEvolucionVelasBarra")?.classList.toggle("hidden", !conVelas)
+    document.getElementById("mEvolucionRangeGroup")?.classList.toggle("hidden", conVelas)
+    // Las velas van siempre en euros (el % sale en el máximo y el mínimo): € / % / vs
+    // índice solo con línea. «vs índice» suelto en velas confundía; se elige desde Línea.
+    document.getElementById("mEvolucionModeGroup")?.classList.toggle("hidden", conVelas)
+}
+
+function mInitEvolucionGrafico() {
+    const repintar = () => {
+        document.getElementById("mEvolucionTooltip")?.remove()
+        mRenderEvolucion(_evolucionRange, _evolucionMode)
+    }
+    mVelasEnlazarGrupo(document.getElementById("mEvolucionGraficoGroup"), "grafico", (valor) => {
+        _evolucionGrafico = valor
+        setChartPref("evolucionGrafico", valor)
+        mSyncEvolucionGrafico()
+        repintar()
+    })
+    mVelasEnlazarGrupo(document.getElementById("mEvolucionTemporalidadGroup"), "temporalidad", (valor) => {
+        _evolucionTemporalidad = valor
+        setChartPref("evolucionTemporalidad", valor)
+        repintar()
+    })
+    const grupoValor = document.getElementById("mEvolucionVelasValorGroup")
+    mVelasMarcarActivo(grupoValor, "valor", _evolucionVelasValor)
+    mVelasEnlazarGrupo(grupoValor, "valor", (valor) => {
+        _evolucionVelasValor = valor
+        setChartPref("evolucionVelasValor", valor)
+        repintar()
+    })
+    mSyncEvolucionGrafico()
 }
 
 // ── comparativa contra un índice ───────────────────────────────────────────
@@ -710,6 +1021,7 @@ function mInitEvolucion() {
             const oldTip = document.getElementById("mEvolucionTooltip")
             if (oldTip) oldTip.remove()
             mSyncRangosVs()
+            mSyncEvolucionGrafico()
             // Se espera al desplegable: si la preferencia guardada ya no
             // existe en el catálogo, hay que corregirla antes de pedir la serie.
             mSyncBenchmarkSelect().then(() => mRenderEvolucion(_evolucionRange, _evolucionMode))
@@ -717,7 +1029,69 @@ function mInitEvolucion() {
     })
 
     mSyncRangosVs()
+    mInitEvolucionGrafico()
+    mInitEvolucionAmpliar("mSectionEvolucion", () => mRenderEvolucion(_evolucionRange, _evolucionMode))
     mSyncBenchmarkSelect().then(() => mRenderEvolucion(_evolucionRange, _evolucionMode))
+}
+
+// ── vista ampliada ─────────────────────────────────────────────────────────
+
+let _mEvolucionEscapeRegistrado = false
+
+/**
+ * Pone o quita una sección de evolución a casi toda la ventana, como el gráfico de la
+ * ficha del activo.
+ *
+ * Se amplía la misma sección en vez de abrir otra: los controles, el arrastre y la
+ * escala siguen funcionando igual. Después se vuelve a pintar, para que las velas
+ * mantengan su separación con el ancho nuevo.
+ *
+ * @param {HTMLElement} seccion Sección `.metricasSection` con su botón de ampliar.
+ * @param {boolean} ampliar true para ampliar, false para volver al tamaño normal.
+ * @param {() => void} repintar Vuelve a pintar el gráfico de la sección.
+ */
+function mEvolucionAmpliar(seccion, ampliar, repintar) {
+    const boton = seccion.querySelector(".mEvolucionAmpliarBtn")
+    if (seccion.classList.contains("mEvolucionAmpliada") === ampliar) return
+    seccion.classList.toggle("mEvolucionAmpliada", ampliar)
+    document
+        .getElementById("mEvolucionFondo")
+        ?.classList.toggle("hidden", !document.querySelector(".mEvolucionAmpliada"))
+    const texto = ampliar ? "Reducir gráfico" : "Ampliar gráfico"
+    boton?.setAttribute("aria-pressed", String(ampliar))
+    boton?.setAttribute("aria-label", texto)
+    if (boton) boton.title = texto
+    seccion.$repintar = repintar
+    repintar()
+}
+
+// Cierra la sección ampliada, si hay una (Escape o clic en el fondo).
+function mEvolucionReducirTodas() {
+    document.querySelectorAll(".mEvolucionAmpliada").forEach((seccion) => {
+        mEvolucionAmpliar(seccion, false, seccion.$repintar || (() => {}))
+    })
+}
+
+/**
+ * Enlaza el botón de ampliar de una sección de evolución, el fondo y la tecla Escape.
+ *
+ * @param {string} seccionId Id de la sección.
+ * @param {() => void} repintar Vuelve a pintar el gráfico de la sección.
+ */
+function mInitEvolucionAmpliar(seccionId, repintar) {
+    const seccion = document.getElementById(seccionId)
+    const boton = seccion?.querySelector(".mEvolucionAmpliarBtn")
+    if (!seccion || !boton) return
+    boton.addEventListener("click", () => {
+        mEvolucionAmpliar(seccion, !seccion.classList.contains("mEvolucionAmpliada"), repintar)
+    })
+    document.getElementById("mEvolucionFondo")?.addEventListener("click", mEvolucionReducirTodas)
+    // Una sola vez: la página de Métricas se vuelve a montar al visitarla otra vez.
+    if (_mEvolucionEscapeRegistrado) return
+    _mEvolucionEscapeRegistrado = true
+    document.addEventListener("keydown", (evento) => {
+        if (evento.key === "Escape" && !evento.defaultPrevented) mEvolucionReducirTodas()
+    })
 }
 
 // ── Evolución por tipo de activo ───────────────────────────────────────────
@@ -726,18 +1100,29 @@ let _evolucionTiposRange = getChartPref("evolucionTiposRange", "1D")
 // El modo vivía en su propia clave de localStorage; se migra a las preferencias
 // de gráficos para no perder la elección de quien ya la tenía guardada.
 let _evolucionTiposMode = getChartPref("evolucionTiposMode", localStorage.getItem("evolucionTiposMode") || "eur")
+// Línea o velas, la duración de cada vela y el tipo de activo que se pinta (en línea
+// y en velas): uno solo, o todos a la vez (cada uno en su color).
+const M_EVOLUCION_TIPOS_TODOS = "todos"
+let _evolucionTiposGrafico = getChartPref("evolucionTiposGrafico", "linea")
+let _evolucionTiposTemporalidad = getChartPref("evolucionTiposTemporalidad", M_VELAS_TEMPORALIDAD_DEFECTO)
+let _evolucionTiposSerie = getChartPref("evolucionTiposSerie", M_EVOLUCION_TIPOS_TODOS)
+let _evolucionTiposToken = 0
+let _evolucionTiposVelasValor = getChartPref("evolucionTiposVelasValor", M_VELAS_VALOR_TOTAL)
 
 async function mRenderEvolucionTipos(range, mode) {
     const empty = document.getElementById("mEvolucionTiposEmpty")
     const wrap = document.getElementById("mEvolucionTiposChartWrap")
 
-    let resp, data
+    const token = ++_evolucionTiposToken
+
+    let data
     try {
-        resp = await fetch(`/api/portfolio/history/by-type?range=${range}`)
-        data = await resp.json()
+        const rangoPedido = _evolucionTiposGrafico === "velas" ? M_VELAS_RANGO : range
+        data = await mPedirHistorial(`/api/portfolio/history/by-type?range=${rangoPedido}`)
     } catch (_) {
         return
     }
+    if (token !== _evolucionTiposToken) return
 
     let points = Array.isArray(data.data) ? data.data : []
 
@@ -817,6 +1202,9 @@ async function mRenderEvolucionTipos(range, mode) {
     if (empty) empty.classList.add("hidden")
     if (wrap) wrap.classList.remove("hidden")
 
+    // Las velas agrupan todos los snapshots; la línea, solo los que caben en pantalla.
+    const puntosCompletos = points
+    points = mReducirPuntos(points, M_EVOLUCION_MAX_PUNTOS_LINEA)
     const span = points.length > 1 ? points[points.length - 1].ts - points[0].ts : 0
     let roundSec
     if (span <= 86400) roundSec = 300
@@ -828,21 +1216,21 @@ async function mRenderEvolucionTipos(range, mode) {
         const snap = Math.round(p.ts / roundSec) * roundSec
         const d = new Date(snap * 1000)
         if (roundSec >= 86400)
-            return d.toLocaleDateString(uiLocale(), {
+            return mFormatearFecha(d, {
                 day: "2-digit",
                 month: "2-digit",
                 ...(roundSec >= 7 * 86400 ? { year: "2-digit" } : {})
             })
         return (
-            d.toLocaleDateString(uiLocale(), { day: "2-digit", month: "2-digit" }) +
+            mFormatearFecha(d, { day: "2-digit", month: "2-digit" }) +
             " " +
-            d.toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" })
+            mFormatearFecha(d, { hour: "2-digit", minute: "2-digit" })
         )
     })
 
     const tooltipDates = points.map((p) => {
         const d = new Date(p.ts * 1000)
-        return d.toLocaleString(uiLocale(), {
+        return mFormatearFecha(d, {
             weekday: "short",
             day: "2-digit",
             month: "short",
@@ -871,7 +1259,17 @@ async function mRenderEvolucionTipos(range, mode) {
         return rawB - rawA
     })
 
-    const datasets = types.map((type) => {
+    mSetEvolucionTiposNota(null)
+    // El selector de activos vale para la línea y para las velas.
+    const serie = mEvolucionTiposSerieEfectiva(types)
+    mPintarEvolucionTiposSeries(types, serie)
+    const pintados = serie === M_EVOLUCION_TIPOS_TODOS ? types : [serie]
+    if (_evolucionTiposGrafico === "velas") {
+        if (mDrawEvolucionTiposVelas(puntosCompletos, pintados, pointCost)) return
+        mSetEvolucionTiposNota(M_VELAS_NOTA_SIN_VELAS)
+    }
+
+    const datasets = pintados.map((type) => {
         const color = M_TYPE_COLORS[type] || mPaletteForName(type)
         const label = M_TYPE_LABELS[type] || type
 
@@ -898,6 +1296,20 @@ async function mRenderEvolucionTipos(range, mode) {
             spanGaps: true
         }
     })
+
+    // Máximo y mínimo de cada tipo que se ve, con el dinero y el %: en € su valor, en %
+    // lo ganado o perdido en euros; los dos frente a su coste en ese punto.
+    const extremosLinea = mPluginExtremosLinea(
+        pintados.map((type, indice) => ({
+            valores: datasets[indice].data,
+            color: pintados.length > 1 ? datasets[indice].borderColor : M_VELAS_COLOR_TEXTO,
+            texto: (i) => {
+                const valor = points[i][type]
+                const coste = pointCost(points[i], type)
+                return mTextoExtremoLinea(isPct ? valor - coste : valor, mRendimientoPct(valor, coste))
+            }
+        }))
+    )
 
     let _tiposMouseY = null
     const crosshairPlugin = {
@@ -983,7 +1395,7 @@ async function mRenderEvolucionTipos(range, mode) {
         const date = tooltipDates[idx]
 
         let html = `<div style="font-size:11px;color:#8899bb;margin-bottom:6px">${date}</div>`
-        const tooltipTypes = [...types].sort((a, b) => {
+        const tooltipTypes = [...pintados].sort((a, b) => {
             const rawA = points[idx][a] ?? null
             const rawB = points[idx][b] ?? null
             if (rawA === null) return 1
@@ -1054,6 +1466,12 @@ async function mRenderEvolucionTipos(range, mode) {
                     grid: { color: "rgba(255,255,255,0.06)" }
                 },
                 y: {
+                    // A la derecha, como en la ficha del activo: el botón LOG va en su esquina.
+                    position: "right",
+                    // Aire arriba y abajo para escribir el máximo y el mínimo.
+                    grace: "8%",
+                    // Las mismas marcas que las velas y la ficha del activo, también con LOG.
+                    afterBuildTicks: mMarcasEjeY,
                     ticks: {
                         color: "#ccd6f6",
                         callback: isPct
@@ -1064,8 +1482,116 @@ async function mRenderEvolucionTipos(range, mode) {
                 }
             }
         },
-        plugins: [crosshairPlugin]
+        plugins: [crosshairPlugin, extremosLinea]
     })
+}
+
+function mSetEvolucionTiposNota(texto) {
+    const el = document.getElementById("mEvolucionTiposNota")
+    if (!el) return
+    el.textContent = texto || ""
+    el.classList.toggle("hidden", !texto)
+}
+
+/**
+ * Tipo que se pinta, en línea o en velas: el elegido si está en los datos o, si no, todos.
+ *
+ * @param {string[]} types Tipos presentes, ya ordenados.
+ * @returns {string} Un tipo de `types` o M_EVOLUCION_TIPOS_TODOS.
+ */
+function mEvolucionTiposSerieEfectiva(types) {
+    return types.includes(_evolucionTiposSerie) ? _evolucionTiposSerie : M_EVOLUCION_TIPOS_TODOS
+}
+
+function mPintarEvolucionTiposSeries(types, activa) {
+    const grupo = document.getElementById("mEvolucionTiposSerieGroup")
+    if (!grupo) return
+    const boton = (valor, etiqueta) =>
+        `<button class="mToggleBtn${valor === activa ? " active" : ""}" data-serie="${escapeMetricasHtml(valor)}">${escapeMetricasHtml(etiqueta)}</button>`
+    grupo.innerHTML =
+        boton(M_EVOLUCION_TIPOS_TODOS, "Todos") + types.map((type) => boton(type, M_TYPE_LABELS[type] || type)).join("")
+}
+
+/**
+ * Dibuja en velas la evolución de un tipo de activo o de todos a la vez.
+ *
+ * Siempre en euros, como en la ficha del activo; el rendimiento en % de cada tipo se
+ * lee en las etiquetas de su máximo y su mínimo, frente a su coste al cierre de la vela.
+ * Las temporalidades válidas se miden con el primer tipo pintado (con todos, el de
+ * más valor): todos comparten los mismos snapshots, así que dan las mismas velas.
+ *
+ * @param {object[]} points Puntos por tipo `{ts, <tipo>: valor, c_<tipo>: coste}`.
+ * @param {string[]} pintados Tipos elegidos en el selector de activos, ordenados por valor.
+ * @param {(punto: object, tipo: string) => number} pointCost Coste de un tipo en un punto.
+ * @returns {boolean} false si ninguna temporalidad da velas legibles (no se pinta nada).
+ */
+function mDrawEvolucionTiposVelas(points, pintados, pointCost) {
+    const conRendimiento = _evolucionTiposVelasValor === M_VELAS_VALOR_RENDIMIENTO
+    // Con rendimiento, a cada valor se le resta el coste de ese tipo en ese punto.
+    const valorDe = (type) => (p) => {
+        const valor = p[type] ?? null
+        return valor === null || !conRendimiento ? valor : valor - pointCost(p, type)
+    }
+    const posibles = mVelasTemporalidadesPosibles(points, valorDe(pintados[0]))
+    const temporalidad = mVelasTemporalidadEfectiva(_evolucionTiposTemporalidad, posibles)
+    mVelasPintarTemporalidades(document.getElementById("mEvolucionTiposTemporalidadGroup"), temporalidad, posibles)
+    if (!temporalidad) return false
+
+    const segundos = mVelasSegundos(temporalidad)
+    mDibujarVelas({
+        canvasId: "mChartEvolucionTipos",
+        tooltipId: "mEvolucionTiposTooltip",
+        series: pintados.map((type) => ({
+            etiqueta: M_TYPE_LABELS[type] || type,
+            color: M_TYPE_COLORS[type] || mPaletteForName(type),
+            velas: mAgruparVelas(points, segundos, valorDe(type)),
+            porcentajeDe: (vela, valor) => mPctVela(valor, pointCost(vela.ultimo, type), conRendimiento)
+        })),
+        segundos,
+        formatear: (v) => formatEuro(v),
+        formatearPct: mFormatearPctVela
+    })
+    return true
+}
+
+function mSyncEvolucionTiposGrafico() {
+    const conVelas = _evolucionTiposGrafico === "velas"
+    mVelasMarcarActivo(document.getElementById("mEvolucionTiposGraficoGroup"), "grafico", _evolucionTiposGrafico)
+    document.getElementById("mEvolucionTiposVelasBarra")?.classList.toggle("hidden", !conVelas)
+    document.getElementById("mEvolucionTiposRangeGroup")?.classList.toggle("hidden", conVelas)
+    // Las velas van siempre en euros (el % sale en el máximo y el mínimo).
+    document.getElementById("mEvolucionTiposModeGroup")?.classList.toggle("hidden", conVelas)
+}
+
+function mInitEvolucionTiposGrafico() {
+    const repintar = () => {
+        document.getElementById("mEvolucionTiposTooltip")?.remove()
+        mRenderEvolucionTipos(_evolucionTiposRange, _evolucionTiposMode)
+    }
+    mVelasEnlazarGrupo(document.getElementById("mEvolucionTiposGraficoGroup"), "grafico", (valor) => {
+        _evolucionTiposGrafico = valor
+        setChartPref("evolucionTiposGrafico", valor)
+        mSyncEvolucionTiposGrafico()
+        repintar()
+    })
+    mVelasEnlazarGrupo(document.getElementById("mEvolucionTiposSerieGroup"), "serie", (valor) => {
+        _evolucionTiposSerie = valor
+        setChartPref("evolucionTiposSerie", valor)
+        repintar()
+    })
+    mVelasEnlazarGrupo(document.getElementById("mEvolucionTiposTemporalidadGroup"), "temporalidad", (valor) => {
+        _evolucionTiposTemporalidad = valor
+        setChartPref("evolucionTiposTemporalidad", valor)
+        repintar()
+    })
+    const grupoValor = document.getElementById("mEvolucionTiposVelasValorGroup")
+    mVelasMarcarActivo(grupoValor, "valor", _evolucionTiposVelasValor)
+    mVelasEnlazarGrupo(grupoValor, "valor", (valor) => {
+        _evolucionTiposVelasValor = valor
+        setChartPref("evolucionTiposVelasValor", valor)
+        repintar()
+    })
+    mSyncEvolucionTiposGrafico()
 }
 
 function mInitEvolucionTipos() {
@@ -1098,5 +1624,9 @@ function mInitEvolucionTipos() {
         })
     })
 
+    mInitEvolucionTiposGrafico()
+    mInitEvolucionAmpliar("mSectionEvolucionTipos", () =>
+        mRenderEvolucionTipos(_evolucionTiposRange, _evolucionTiposMode)
+    )
     mRenderEvolucionTipos(_evolucionTiposRange, _evolucionTiposMode)
 }

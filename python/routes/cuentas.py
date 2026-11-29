@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 cuentasBp = Blueprint("cuentas", __name__)
 
 _cacheHistorico = CachePorFoto(maxEntradas=2)
+_cacheGastosCategorias = CachePorFoto(maxEntradas=8)
 
 
 def _error(error, codigo=400):
@@ -143,12 +144,20 @@ def getGastosCategorias():
             desde = datetime.date.fromisoformat(texto)
         except ValueError:
             return _error("La fecha debe tener el formato aaaa-mm-dd")
-    categorias = gastosPorCategoria(desde)
-    return jsonify({
-        "categorias": [
-            {"categoria": c["categoria"], "importe": aTexto(c["importe"], decimales=2)} for c in categorias
-        ],
-    })
+    conn = getDb()
+
+    def construir():
+        categorias = gastosPorCategoria(desde, conn)
+        return jsonify({
+            "categorias": [
+                {"categoria": c["categoria"], "importe": aTexto(c["importe"], decimales=2)} for c in categorias
+            ],
+        }).get_data(), None
+
+    # Recorre todos los gastos y mensualidades: el cuerpo ya serializado vale mientras
+    # la base no cambie y siga siendo el mismo día (core/cache_foto.py).
+    cuerpo = _cacheGastosCategorias.obtener(conn, ("gastos-categorias", desde, datetime.date.today()), construir)
+    return current_app.response_class(cuerpo, mimetype="application/json")
 
 
 @cuentasBp.route("/api/cuentas/<cuentaId>/movimientos", methods=["GET"])

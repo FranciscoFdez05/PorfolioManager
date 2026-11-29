@@ -11,6 +11,7 @@ const _PAGE_DIRS = {
     paneles: "cartera",
     alertas: "cartera",
     alertasAvisos: "cartera",
+    resumenAnual: "cartera",
 
     patrimonio: "finanzas",
     gastos: "finanzas",
@@ -158,7 +159,7 @@ const _MODULE_PAGES = {
         "Staking",
         "Earn"
     ],
-    planes: ["planesInversion"],
+    planes: ["planesInversion", "resumenAnual"],
     herramientas: ["herramientas"],
     metricas: ["metricas"],
     alertas: ["alertas", "alertasAvisos"]
@@ -1480,6 +1481,8 @@ async function loadPage(page, contentArea = document.getElementById("dynamicCont
             await initCalendarioLogic()
         } else if (page === "planesInversion") {
             await initPlanesInversionLogic()
+        } else if (page === "resumenAnual") {
+            await initResumenAnualLogic()
         } else if (page === "alertas") {
             await initAlertasPageLogic()
         } else if (page === "alertasAvisos") {

@@ -1,0 +1,220 @@
+<div class="metricasPage resumenAnualPage">
+
+    <div class="metricasHeader">
+        <h2 class="metricasTitle">Resumen anual de activos</h2>
+        <div id="raLoading" class="metricasLoading">Cargando datos...</div>
+    </div>
+
+    <div class="raVacio hidden" id="raVacio">
+        <strong>Aún no hay compras con fecha</strong>
+        <span>Cuando apuntes operaciones en tus activos, aquí verás qué compraste cada año y cómo rinde hoy.</span>
+    </div>
+
+    <!-- -- Todos los años -- -->
+    <div class="metricasSection hidden" id="raSectionTotal">
+        <div class="metricasSectionHeader">
+            <span class="metricasSectionTitle">Todos los años</span>
+        </div>
+        <div class="metricasKpiRow raKpiRow">
+            <div class="metricasKpiGroup mkpiGroupPortfolio">
+                <span class="metricasKpiGroupLabel" id="rakpiTotalLabel">Todas las compras</span>
+                <div class="metricasKpiCards">
+                    <div class="metricasKpiCard" data-mhelp="Coste de todas las compras de todos los años, incluidas las que ya se han vendido.">
+                        <div class="mkpiLabel">Invertido</div>
+                        <div class="mkpiValue" id="rakpiTotalInvertido">---</div>
+                        <div class="mkpiSubValue" id="rakpiTotalActivos">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Coste de lo que sigue en cartera tras las ventas (FIFO).">
+                        <div class="mkpiLabel">Sigue en cartera</div>
+                        <div class="mkpiValue" id="rakpiTotalCosteVivo">---</div>
+                        <div class="mkpiSubValue" id="rakpiTotalVendidoPct">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Coste de la parte de las compras que ya se ha vendido, sin lo que se fue en comisiones en cripto o de red. Su resultado está en Ventas.">
+                        <div class="mkpiLabel">Coste vendido</div>
+                        <div class="mkpiValue" id="rakpiTotalCosteVendido">---</div>
+                        <div class="mkpiSubValue" id="rakpiTotalEntradas">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Valor a precio de hoy de todo lo que sigue en cartera.">
+                        <div class="mkpiLabel">Valor actual</div>
+                        <div class="mkpiValue" id="rakpiTotalValor">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Valor actual menos coste de lo que sigue en cartera. Lo vendido no entra: su resultado está en Ventas.">
+                        <div class="mkpiLabel">Rendimiento latente</div>
+                        <div class="mkpiValue" id="rakpiTotalRend">---</div>
+                        <div class="mkpiSubValue" id="rakpiTotalRendPct">---</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="metricasChartsGrid2">
+            <div class="metricasChartCard">
+                <div class="metricasChartTitle">Lo que queda de cada año: coste y valor actual</div>
+                <div class="metricasChartWrap" style="height:280px">
+                    <canvas id="raChartValor"></canvas>
+                </div>
+            </div>
+            <div class="metricasChartCard">
+                <div class="metricasChartTitle">Rendimiento por año de compra</div>
+                <div class="metricasChartWrap" style="height:280px">
+                    <canvas id="raChartRend"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- -- Año elegido -- -->
+    <div class="metricasSection hidden" id="raSectionAnio">
+        <div class="metricasSectionHeader">
+            <div class="mGastosHeaderLeft">
+                <span class="metricasSectionTitle" id="raAnioTitulo">Compras del año</span>
+                <div class="mToggleGroup" id="raYearToggle"></div>
+            </div>
+        </div>
+        <div class="metricasKpiRow raKpiRow">
+            <div class="metricasKpiGroup mkpiGroupPortfolio">
+                <span class="metricasKpiGroupLabel" id="rakpiAnioLabel">Compras del año</span>
+                <div class="metricasKpiCards">
+                    <div class="metricasKpiCard" data-mhelp="Coste de todas las compras del año, incluidas las que ya se han vendido.">
+                        <div class="mkpiLabel">Invertido</div>
+                        <div class="mkpiValue" id="rakpiInvertido">---</div>
+                        <div class="mkpiSubValue" id="rakpiActivos">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Coste de la parte de esas compras que sigue en cartera tras las ventas (FIFO).">
+                        <div class="mkpiLabel">Sigue en cartera</div>
+                        <div class="mkpiValue" id="rakpiCosteVivo">---</div>
+                        <div class="mkpiSubValue" id="rakpiVendido">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Coste de la parte de las compras del año que ya se ha vendido, y peso de lo que queda del año en el coste de toda la cartera.">
+                        <div class="mkpiLabel">Coste vendido</div>
+                        <div class="mkpiValue" id="rakpiCosteVendido">---</div>
+                        <div class="mkpiSubValue" id="rakpiPesoCartera">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Valor a precio de hoy de lo que sigue en cartera de las compras del año.">
+                        <div class="mkpiLabel">Valor actual</div>
+                        <div class="mkpiValue" id="rakpiValor">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Valor actual menos coste de lo que sigue en cartera. Lo vendido no entra: su resultado está en Ventas.">
+                        <div class="mkpiLabel">Rendimiento latente</div>
+                        <div class="mkpiValue" id="rakpiRend">---</div>
+                        <div class="mkpiSubValue" id="rakpiRendPct">---</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="metricasChartsGrid2">
+            <div class="metricasChartCard">
+                <div class="metricasChartTitle">Reparto por tipo (valor actual)</div>
+                <div class="metricasChartWrap" style="height:260px">
+                    <canvas id="raChartTipos"></canvas>
+                </div>
+            </div>
+            <div class="metricasChartCard">
+                <div class="metricasChartTitle">Mejores y peores activos del año</div>
+                <div class="raExtremosActivos" id="raExtremosActivos"></div>
+            </div>
+        </div>
+        <div class="metricasChartCard metricasTableCard raTablaScroll">
+            <table class="metricasTable raTabla" id="raTabla">
+                <thead>
+                    <tr>
+                        <th>Activo</th>
+                        <th>Tipo</th>
+                        <th title="Lotes abiertos ese año">Compras</th>
+                        <th>Invertido</th>
+                        <th>Precio medio</th>
+                        <th>Precio actual</th>
+                        <th>% Vendido</th>
+                        <th>Coste vendido</th>
+                        <th title="Coste de lo que se fue en comisiones en cripto o de red">Comisiones</th>
+                        <th>Coste en cartera</th>
+                        <th>Valor actual</th>
+                        <th title="Peso en el valor actual del año">Peso</th>
+                        <th>Rendimiento €</th>
+                        <th>Rendimiento %</th>
+                    </tr>
+                </thead>
+                <tbody id="raTablaBody"></tbody>
+                <tfoot id="raTablaPie"></tfoot>
+            </table>
+        </div>
+        <div class="mChartNota hidden" id="raNota"></div>
+    </div>
+
+    <!-- -- Días y velas -- -->
+    <div class="metricasSection hidden" id="raSectionDias">
+        <div class="metricasSectionHeader">
+            <div class="mGastosHeaderLeft">
+                <span class="metricasSectionTitle">Días y velas extremos</span>
+                <div class="mToggleGroup" id="raDiasAmbito" aria-label="Periodo">
+                    <button class="mToggleBtn active" data-raambito="anio">Año</button>
+                    <button class="mToggleBtn" data-raambito="todo">Histórico</button>
+                </div>
+                <div class="mToggleGroup" id="raDiasYearToggle" aria-label="Año"></div>
+                <div class="mToggleGroup" id="raDiasMedida" aria-label="Ordenar por">
+                    <button class="mToggleBtn active" data-ramedida="Eur">€</button>
+                    <button class="mToggleBtn" data-ramedida="Pct">%</button>
+                </div>
+            </div>
+        </div>
+        <div class="raDiasResumen" id="raDiasResumen"></div>
+        <div class="metricasChartsGrid2">
+            <div class="metricasChartCard metricasTableCard raListaCard">
+                <div class="raListaCabecera">
+                    <span class="metricasChartTitle">Días que más has ganado</span>
+                    <span class="raListaPista">Cierre contra cierre anterior</span>
+                </div>
+                <div id="raDiasMejores"></div>
+            </div>
+            <div class="metricasChartCard metricasTableCard raListaCard">
+                <div class="raListaCabecera">
+                    <span class="metricasChartTitle">Días que más has perdido</span>
+                    <span class="raListaPista">Cierre contra cierre anterior</span>
+                </div>
+                <div id="raDiasPeores"></div>
+            </div>
+        </div>
+        <div class="metricasChartsGrid2">
+            <div class="metricasChartCard metricasTableCard raListaCard">
+                <div class="raListaCabecera">
+                    <span class="metricasChartTitle">Velas diarias con más subida</span>
+                    <span class="raListaPista">Apertura contra cierre del día</span>
+                </div>
+                <div id="raVelasMejores"></div>
+            </div>
+            <div class="metricasChartCard metricasTableCard raListaCard">
+                <div class="raListaCabecera">
+                    <span class="metricasChartTitle">Velas diarias con más bajada</span>
+                    <span class="raListaPista">Apertura contra cierre del día</span>
+                </div>
+                <div id="raVelasPeores"></div>
+            </div>
+        </div>
+        <div class="metricasChartCard raVelaTarjeta hidden" id="raVelaTarjeta">
+            <div class="raVelaCabecera">
+                <span class="metricasChartTitle" id="raVelaTitulo">Vela</span>
+                <button class="raVelaCerrar" id="raVelaCerrar" type="button" title="Cerrar" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="raVelaDetalle" id="raVelaDetalle"></div>
+            <div class="metricasChartWrap" id="raVelaWrap" style="height:340px">
+                <canvas id="raChartVelas"></canvas>
+            </div>
+            <div class="raVelaLeyenda">
+                La vela marcada tiene sus valores reales. Las demás se desplazan lo que entró o salió (compras y
+                ventas) entre ellas y este día, para que el gráfico enseñe solo el movimiento del mercado.
+            </div>
+            <div class="raSinDatos hidden" id="raVelaVacia">
+                Ese día solo tiene un snapshot, así que no tiene vela: su variación es contra el cierre del día anterior.
+            </div>
+        </div>
+        <div class="mChartNota">
+            Pulsa una fila para ver su vela en el gráfico, con un mes de velas a cada lado. Días: cierre de cada
+            día contra el cierre del anterior con datos. Velas: del primer al último snapshot del mismo día, con el
+            máximo y el mínimo por los que pasó la cartera. En los dos se quita el dinero que entró o salió
+            (compras y ventas), así que miden solo el movimiento del mercado; el porcentaje es sobre el valor al
+            empezar. Los marcados con * tienen algún tramo con el flujo estimado: no había flujo guardado o no
+            cuadraba con el cambio del invertido. Un tramo estimado que aun así se mueve más de un 5 % se trata
+            como un salto de datos (una restauración, un flujo que no se guardó) y no cuenta.
+        </div>
+    </div>
+
+</div>

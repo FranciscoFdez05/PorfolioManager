@@ -180,6 +180,46 @@ class TestBucket:
         assert [(f["asset_id"], f["price_eur"], f["cost_eur"]) for f in filas] == [("acme", 600, 500)]
 
 
+class TestFlujoCoherente:
+    PREVIO = {"total_value": 2152, "total_invested": 2000}
+
+    def testUnFlujoQueNoExplicaUnaCompraSeGuardaVacio(self):
+        from stores.flujos_snapshot import flujoCoherente
+
+        # Caso real: flujo 0 € con 1.604 € comprados y el valor subiendo 1.294 €.
+        assert flujoCoherente(0.0, self.PREVIO, 3446, 3604) is None
+
+    def testUnaVentaConMuchaPlusvaliaSeRespeta(self):
+        from stores.flujos_snapshot import flujoCoherente
+
+        # Se vende por 1.000 lo que costó 400: el invertido baja 400, el valor y el flujo 1.000.
+        assert flujoCoherente(-1000.0, self.PREVIO, 1152, 1600) == -1000.0
+
+    def testUnMovimientoPequenoNoSeToca(self):
+        from stores.flujos_snapshot import flujoCoherente
+
+        # 148 € sin explicar sobre 3.350 € (4,4 %): por debajo del umbral se respeta.
+        assert flujoCoherente(50.0, {"total_value": 3350, "total_invested": 3000}, 3548, 3199) == 50.0
+
+    def testSinFlujoOSinSnapshotPrevioNoHaceNada(self):
+        from stores.flujos_snapshot import flujoCoherente
+
+        assert flujoCoherente(None, self.PREVIO, 3446, 3604) is None
+        assert flujoCoherente(0.0, None, 3446, 3604) == 0.0
+        assert flujoCoherente(0.0, {"total_value": 0, "total_invested": 0}, 3446, 3604) == 0.0
+
+    @pytest.mark.usefixtures("huecoDeUnaHora")
+    def testGuardarSnapshotNoGuardaUnFlujoIncoherente(self, tempDb, monkeypatch):
+        import routes.snapshots as snapshots
+
+        monkeypatch.setattr(snapshots, "tomarFlujo", lambda conn: 0.0)
+        guardarSnapshot(2152, 2000, nowTs=10_000)
+        guardarSnapshot(3446, 3604, nowTs=10_000 + 3600)
+
+        flujos = [f["flujo"] for f in getDb().execute("SELECT flujo FROM portfolio_snapshots ORDER BY ts")]
+        assert flujos == [0.0, None]
+
+
 @pytest.mark.usefixtures("huecoDeUnaHora")
 class TestScheduler:
     def testEsperaAlSiguienteHuecoMasLaGracia(self, monkeypatch):

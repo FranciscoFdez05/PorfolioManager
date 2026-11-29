@@ -1,4 +1,4 @@
-"""Resumen anual de compras de Métricas.
+"""Resumen anual de compras (página «Resumen anual» de Planificación).
 
 Cubre las dos piezas: `rendimiento_activo.comprasPorAnio`, que reparte el FIFO
 de posición por año de adquisición, y `stores.compras_anuales`, que lo pasa a
@@ -94,6 +94,50 @@ class TestComprasPorAnio:
 
     def testSinMovimientosNoHayAnios(self):
         assert rendimiento_activo.comprasPorAnio([], [], False) == {}
+
+    def testLaComisionDeRedNoCuentaComoVendido(self):
+        filas = [fila("10-03-2024", "Compra", 1, 1000)]
+        transacciones = [
+            {"total": "0.5", "comision_red": "0.01", "wallet_tipo": "entre_wallet", "fecha_operacion": "01-04-2024"},
+            {"total": "0.2", "comision_red": "0.02", "wallet_tipo": "enviada", "fecha_operacion": "01-05-2024"},
+        ]
+
+        compras = rendimiento_activo.comprasPorAnio(filas, [], True, transacciones=transacciones)
+
+        assert compras[2024].cantidadComisiones == Decimal("0.03")
+        assert compras[2024].costeComisiones == Decimal("30")
+        assert compras[2024].cantidadViva == Decimal("0.77")
+
+    def testLaComisionEnCriptoDeUnaVentaVaAparte(self):
+        filas = [
+            fila("10-03-2024", "Compra", 2, 1000),
+            fila("10-06-2024", "Venta", 1, 0, comisiones_cripto="0.1"),
+        ]
+
+        compras = rendimiento_activo.comprasPorAnio(filas, [], True)
+
+        assert compras[2024].cantidadComisiones == Decimal("0.1")
+        assert compras[2024].cantidadViva == Decimal("0.9")
+
+    def testSepararComisionesNoCambiaLosLotesVivos(self):
+        filas = [
+            fila("10-03-2024", "Compra", 2, 1000),
+            fila("10-06-2024", "Venta", 1, 0, comisiones_cripto="0.1"),
+            fila("10-07-2025", "Compra", 1, 800),
+        ]
+        transacciones = [
+            {"total": "0.5", "comision_red": "0.3", "wallet_tipo": "enviada", "fecha_operacion": "01-08-2025"},
+        ]
+
+        compras = rendimiento_activo.comprasPorAnio(filas, [], True, transacciones=transacciones)
+        vivos = rendimiento_activo.lotesVivos(filas, [], True, transacciones=transacciones)
+
+        assert sum((c.cantidadViva for c in compras.values()), Decimal("0")) == sum(
+            (lote["cantidad"] for lote in vivos), Decimal("0")
+        )
+        assert sum((c.costeVivo for c in compras.values()), Decimal("0")) == sum(
+            (lote["coste"] for lote in vivos), Decimal("0")
+        )
 
     def testLaComisionEnCriptoReduceLoComprado(self):
         filas = [fila("10-03-2024", "Compra", 1, 1000, comisiones_cripto="0.1")]
@@ -216,7 +260,91 @@ class TestResumenComprasPorAnio:
     def testCarteraVacia(self, tempDb):
         from core.db import getDb
 
-        assert compras_anuales.resumenComprasPorAnio(getDb(), _sinCambio) == {"anios": [], "sinTipo": []}
+        assert compras_anuales.resumenComprasPorAnio(getDb(), _sinCambio) == {
+            "anios": [], "total": None, "sinTipo": [],
+        }
+
+    def testPrecioMedioPrecioActualYEntradas(self, tempDb):
+        from core.db import getDb
+
+        conn = getDb()
+        _insertarActivo(conn, "apple", "150")
+        _insertarFila(conn, "apple", "10-03-2024", "Compra", "10", "1000")
+        _insertarFila(conn, "apple", "10-06-2024", "Compra", "10", "1400")
+        conn.commit()
+
+        activo = compras_anuales.resumenComprasPorAnio(conn, _sinCambio)["anios"][0]["activos"][0]
+
+        assert activo["entradas"] == 2
+        assert activo["precioMedio"] == 120.0
+        assert activo["precioActual"] == 150.0
+        assert activo["pesoAnio"] == 100.0
+
+    def testCosteVendidoYPesoDelAnioEnLaCartera(self, tempDb):
+        from core.db import getDb
+
+        conn = getDb()
+        _insertarActivo(conn, "apple", "150")
+        _insertarFila(conn, "apple", "10-03-2024", "Compra", "10", "1000")
+        _insertarFila(conn, "apple", "10-03-2025", "Compra", "10", "1500")
+        _insertarFila(conn, "apple", "10-06-2025", "Venta", "5", "700")
+        conn.commit()
+
+        anios = {a["anio"]: a for a in compras_anuales.resumenComprasPorAnio(conn, _sinCambio)["anios"]}
+
+        # FIFO: la venta se lleva 5 de 2024 (500 de coste). Vivo: 500 + 1500.
+        assert anios[2024]["costeVendido"] == 500.0
+        assert anios[2025]["costeVendido"] == 0.0
+        assert anios[2024]["pesoCartera"] == 25.0
+        assert anios[2025]["pesoCartera"] == 75.0
+
+    def testLasComisionesNoSonCosteVendido(self, tempDb, monkeypatch):
+        from core.db import getDb
+
+        conn = getDb()
+        _insertarActivo(conn, "apple", "150")
+        _insertarFila(conn, "apple", "10-03-2024", "Compra", "10", "1000")
+        conn.commit()
+        real = rendimiento_activo.comprasPorAnio
+
+        def conComision(*args, **kwargs):
+            compras = real(*args, **kwargs)
+            compras[2024].cantidadViva -= Decimal("1")
+            compras[2024].costeVivo -= Decimal("100")
+            compras[2024].cantidadComisiones = Decimal("1")
+            compras[2024].costeComisiones = Decimal("100")
+            return compras
+
+        monkeypatch.setattr(rendimiento_activo, "comprasPorAnio", conComision)
+
+        anio = compras_anuales.resumenComprasPorAnio(conn, _sinCambio)["anios"][0]
+
+        assert anio["costeComisiones"] == 100.0
+        assert anio["costeVendido"] == 0.0
+        assert anio["pctVendido"] == 0.0
+        assert anio["activos"][0]["costeComisiones"] == 100.0
+        assert anio["activos"][0]["pctVendido"] == 0.0
+
+    def testElTotalSumaLosAniosYCuentaCadaActivoUnaVez(self, tempDb):
+        from core.db import getDb
+
+        conn = getDb()
+        _insertarActivo(conn, "apple", "150")
+        _insertarActivo(conn, "nvidia", "10")
+        _insertarFila(conn, "apple", "10-03-2024", "Compra", "10", "1000")
+        _insertarFila(conn, "apple", "10-03-2025", "Compra", "10", "1000")
+        _insertarFila(conn, "nvidia", "10-03-2025", "Compra", "10", "200")
+        conn.commit()
+
+        total = compras_anuales.resumenComprasPorAnio(conn, _sinCambio)["total"]
+
+        assert total["comprado"] == 2200.0
+        assert total["costeVivo"] == 2200.0
+        assert total["valorActual"] == 3100.0
+        assert total["rendimiento"] == 900.0
+        assert total["numActivos"] == 2
+        assert total["numAnios"] == 2
+        assert total["entradas"] == 3
 
 
 # ── Ruta ─────────────────────────────────────────────────────────────────────

@@ -298,7 +298,23 @@ def _eventosOrdenados(filas, operaciones, esCripto: bool, ventas, transacciones,
     Los une de todas las fuentes (ficha, operaciones, ventas, transacciones,
     conversiones y canjes) y los deja en el orden en que se aplican a los lotes.
     """
+    return [evento for evento, _esComision in _eventosConComision(
+        filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo,
+    )]
+
+
+def _eventosConComision(filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
+                        moneda: str, tipo) -> list[tuple[tuple, bool]]:
+    """Los eventos de `_eventosOrdenados`, cada uno con si es una comisión.
+
+    La comisión en cripto de una venta y la de red de una transferencia van en
+    un evento aparte, justo detrás del suyo y con su misma fecha y orden. Para
+    los lotes da igual: consumir la venta y luego la comisión deja lo mismo que
+    consumir las dos juntas. Sirve para que el resumen anual no cuente como
+    vendido lo que se fue en comisiones.
+    """
     eventos = []
+    comisiones = set()  # posiciones en `eventos` que son comisiones
     conversionesAntiguas = []
     for indice, fila in enumerate(filas):
         tipoFila = str(fila["tipo_operacion"] or "").strip()
@@ -322,6 +338,11 @@ def _eventosOrdenados(filas, operaciones, esCripto: bool, ventas, transacciones,
         if _campo(fila, "canje"):
             eventos.append(_eventoDeCanje(fila, indice, fechaFila, esVenta, cantidad, moneda, tipo))
             continue
+        if esVenta and comisionCripto > 0:
+            eventos.append((fechaFila, indice, True, cantidad, coste, _campo(fila, "fx_rate") or ""))
+            comisiones.add(len(eventos))
+            eventos.append((fechaFila, indice, True, comisionCripto, CERO, _campo(fila, "fx_rate") or ""))
+            continue
         eventos.append((
             fechaFila, indice, esVenta,
             cantidad + comisionCripto if esVenta else max(CERO, cantidad - comisionCripto),
@@ -331,8 +352,14 @@ def _eventosOrdenados(filas, operaciones, esCripto: bool, ventas, transacciones,
         cantidad = numero(op["cantidad"])
         comisionCripto = numero(op["comisiones_cripto"])
         esVenta = str(op["orden"] or "").strip().lower() == "venta"
+        fechaOp = _fechaOrden(_campo(op, "fecha_apertura"))
+        if esVenta and comisionCripto > 0:
+            eventos.append((fechaOp, indice, True, cantidad, CERO, _campo(op, "fx_rate") or ""))
+            comisiones.add(len(eventos))
+            eventos.append((fechaOp, indice, True, comisionCripto, CERO, _campo(op, "fx_rate") or ""))
+            continue
         eventos.append((
-            _fechaOrden(_campo(op, "fecha_apertura")), indice, esVenta,
+            fechaOp, indice, esVenta,
             cantidad + comisionCripto if esVenta else max(CERO, cantidad - comisionCripto),
             CERO if esVenta else _costeDeOperacion(op, cantidad, moneda, tipo), _campo(op, "fx_rate") or "",
         ))
@@ -351,9 +378,13 @@ def _eventosOrdenados(filas, operaciones, esCripto: bool, ventas, transacciones,
             continue
         fechaTransaccion = _fechaOrden(_campo(fila, "fecha_operacion"))
         if movimiento == "entre_wallet":
+            comisiones.add(len(eventos))
             eventos.append((fechaTransaccion, indice, True, comisionRed, CERO, ""))
         elif movimiento == "enviada":
-            eventos.append((fechaTransaccion, indice, True, cantidad + comisionRed, CERO, ""))
+            eventos.append((fechaTransaccion, indice, True, cantidad, CERO, ""))
+            if comisionRed > 0:
+                comisiones.add(len(eventos))
+                eventos.append((fechaTransaccion, indice, True, comisionRed, CERO, ""))
         else:
             eventos.append((fechaTransaccion, indice, False, cantidad, CERO, ""))
 
@@ -372,7 +403,12 @@ def _eventosOrdenados(filas, operaciones, esCripto: bool, ventas, transacciones,
     # Solo los eventos de canje traen antigüedad propia; el resto la toma de su
     # fecha y no es heredado.
     completos = [evento if len(evento) == 8 else (*evento, evento[0], False) for evento in eventos]
-    return sorted(completos, key=lambda e: (e[0], e[1]))
+    # `sorted` es estable: una comisión queda justo detrás del evento con el
+    # que comparte fecha y orden.
+    return sorted(
+        ((evento, posicion in comisiones) for posicion, evento in enumerate(completos)),
+        key=lambda par: (par[0][0], par[0][1]),
+    )
 
 
 def _eventoDeCanje(fila, indice: int, fecha: date, esVenta: bool, cantidad: Decimal, moneda: str, tipo) -> tuple:
@@ -471,8 +507,56 @@ def lotesVivos(filas, operaciones, esCripto: bool, ventas=(), hasta=None, transa
     return [lote for lote in lotes if lote["cantidad"] > 0]
 
 
+# Eventos ordenados por activo, para no rehacerlos en cada petición de gráficos y
+# resumen anual (son lo más caro de /api/activos-serie-dia). Misma validez que
+# `_cacheLotes`: mientras la foto de la base no cambie y los tipos de cambio
+# consultados sigan igual. No depende de la hora: lo que sí (ventanas de tiempo)
+# queda fuera, en quien los usa.
+_cacheEventos = CachePorFoto(maxEntradas=5000)
+
+
+def _eventosCacheados(conn, assetId, filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
+                      moneda: str, tipo) -> list[tuple[tuple, bool]]:
+    """`_eventosConComision` de la posición completa de un activo, memorizado por foto de la base.
+
+    Args:
+        conn: Conexión de la que salieron las filas; sin ella (o sin `assetId`) se calcula siempre.
+        assetId: Id del activo; con el tipo de activo y la divisa, la clave.
+        filas: Filas de `activo_rows` del activo.
+        operaciones: Filas de `activo_operation_rows` en estado Completado.
+        esCripto: Si el activo es de tipo cripto.
+        ventas: Filas de `ventas` del activo.
+        transacciones: Filas de `transacciones` del activo.
+        conversiones: Filas de `activo_conversion_rows` del activo.
+        moneda: Divisa del activo.
+        tipo: Función `(desde, hacia) -> Decimal | None`, o None si no se convierte.
+
+    Returns:
+        La lista de eventos; es la misma en cada acierto, no debe modificarse.
+    """
+    if conn is None or assetId is None:
+        return _eventosConComision(filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo)
+
+    def calcular() -> tuple:
+        cambios: dict = {}
+
+        def tipoRegistrado(desde, hacia):
+            cambio = tipo(desde, hacia)
+            cambios[(desde, hacia)] = cambio
+            return cambio
+
+        eventos = _eventosConComision(filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda,
+                                      None if tipo is None else tipoRegistrado)
+        return eventos, cambios
+
+    def sigueVigente(cambios: dict) -> bool:
+        return all(tipo(*par) == cambio for par, cambio in cambios.items())
+
+    return _cacheEventos.obtener(conn, (assetId, esCripto, moneda, tipo is None), calcular, sigueVigente)
+
+
 def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, transacciones=(),
-                    conversiones=(), moneda: str = "EUR", tipo=None) -> dict:
+                    conversiones=(), moneda: str = "EUR", tipo=None, conn=None, assetId=None) -> dict:
     """Cantidad y coste vivos de un activo en varios días, con una sola pasada FIFO.
 
     Equivale a llamar a `lotesVivos(..., hasta=dia)` por cada día y sumar sus
@@ -491,11 +575,16 @@ def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, tran
         conversiones: Filas de `activo_conversion_rows` del activo.
         moneda: Divisa del activo, en la que sale el coste.
         tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy.
+        conn: Conexión de la que salieron las filas; con `assetId`, los eventos salen
+            de la caché por activo (ver `_eventosCacheados`).
+        assetId: Id del activo, solo si las filas son su posición completa.
 
     Returns:
         `{dia: (cantidad, coste)}` con la suma de los lotes vivos ese día.
     """
-    eventos = _eventosOrdenados(filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo)
+    eventos = [evento for evento, _esComision in _eventosCacheados(
+        conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo,
+    )]
     lotes: list = []
     resultado = {}
     siguiente = 0
@@ -610,16 +699,24 @@ class ComprasDelAnio:
         costeComprado: Coste bruto de todo lo que entró ese año.
         cantidadViva: Participaciones de esas entradas que siguen en cartera.
         costeVivo: Coste bruto de la parte que sigue en cartera.
+        entradas: Lotes que se abrieron ese año (compras, recepciones y los
+            heredados de un canje con esa antigüedad).
+        cantidadComisiones: Participaciones de esas entradas que se fueron en
+            comisiones (en cripto de una venta o de red de una transferencia).
+        costeComisiones: Coste bruto de esa parte.
     """
 
     cantidadComprada: Decimal = CERO
     costeComprado: Decimal = CERO
     cantidadViva: Decimal = CERO
     costeVivo: Decimal = CERO
+    entradas: int = 0
+    cantidadComisiones: Decimal = CERO
+    costeComisiones: Decimal = CERO
 
 
 def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=(), conversiones=(),
-                   moneda: str = "EUR", tipo=None) -> dict[int, ComprasDelAnio]:
+                   moneda: str = "EUR", tipo=None, conn=None, assetId=None) -> dict[int, ComprasDelAnio]:
     """Entradas de un activo agrupadas por su año de adquisición y lo que queda de cada una.
 
     Recorre los mismos eventos y el mismo FIFO que `lotesVivos`, así que la suma
@@ -636,15 +733,21 @@ def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=
         conversiones: Filas de `activo_conversion_rows` del activo.
         moneda: Divisa del activo, en la que sale el coste.
         tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy.
+        conn: Conexión de la que salieron las filas; con `assetId`, los eventos salen
+            de la caché por activo (ver `_eventosCacheados`).
+        assetId: Id del activo, solo si las filas son su posición completa.
 
     Returns:
         `{anio: ComprasDelAnio}`. Las entradas con fecha ilegible se aplican al
         FIFO (consumen y son consumidas) pero no aparecen: no tienen año.
     """
     lotes: list = []
-    for _fecha, _indice, *evento in _eventosOrdenados(
-        filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo
+    for (_fecha, _indice, *evento), esComision in _eventosCacheados(
+        conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo
     ):
+        if esComision:
+            _aplicarComision(lotes, evento)
+            continue
         _aplicarEvento(lotes, *evento)
         # `_aplicarEvento` puede colocar el lote nuevo en cualquier posición (los
         # heredados van por antigüedad), así que se reconoce por no tener aún la
@@ -664,4 +767,18 @@ def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=
         anio.costeComprado += lote["costeComprado"]
         anio.cantidadViva += max(CERO, lote["cantidad"])
         anio.costeVivo += max(CERO, lote["coste"]) if lote["cantidad"] > 0 else CERO
+        anio.entradas += 1
+        anio.cantidadComisiones += lote.get("cantidadComisiones", CERO)
+        anio.costeComisiones += lote.get("costeComisiones", CERO)
     return porAnio
+
+
+def _aplicarComision(lotes: list, evento: list) -> None:
+    """Consume una comisión por FIFO y apunta en cada lote lo que se llevó."""
+    antes = [(lote["cantidad"], lote["coste"]) for lote in lotes]
+    _aplicarEvento(lotes, *evento)
+    for lote, (cantidad, coste) in zip(lotes, antes, strict=True):
+        if lote["cantidad"] == cantidad:
+            continue
+        lote["cantidadComisiones"] = lote.get("cantidadComisiones", CERO) + cantidad - lote["cantidad"]
+        lote["costeComisiones"] = lote.get("costeComisiones", CERO) + coste - lote["coste"]

@@ -164,42 +164,33 @@ function mRenderGastosCharts(yearData, totalMes, totalTipo) {
 
     // Left chart: always annual monthly totals, fixed label
     if (mesTitle) mesTitle.textContent = "Tabla Gastos"
-    if (mesWrap) mesWrap.style.height = "300px"
+    // La leyenda de tipos va arriba: algo más de alto para que las barras no encojan.
+    if (mesWrap) mesWrap.style.height = "340px"
 
-    const mesValues = M_GASTOS_KEYS.map((k) => totalMes[k] || 0)
-    const mesColors = M_GASTOS_LABELS.map((_, i) => M_PALETTE[i % M_PALETTE.length])
-    mCreateChart("mChartGastosMes", {
-        type: "bar",
-        data: {
-            labels: M_GASTOS_LABELS,
-            datasets: [
-                {
-                    label: "Gastos (€)",
-                    data: mesValues,
-                    backgroundColor: mesColors.map((c) => c + "bb"),
-                    borderColor: mesColors,
-                    borderWidth: 1,
-                    borderRadius: 4
-                }
-            ]
-        },
-        options: {
-            ...M_CHART_DEFAULTS,
-            plugins: {
-                ...M_CHART_DEFAULTS.plugins,
-                legend: { display: false },
-                tooltip: { callbacks: { label: (c) => ` ${formatEuro(c.raw)}` } }
-            },
-            scales: { x: mAxisY(11), y: mAxisX() }
+    // Cada mes, apilado por tipo como el gráfico mensual de dividendos.
+    const series = mGastosMesPorTipo(yearData).map((s) => ({ ...s, color: mGastosTipoColor(s.label) }))
+    mDibujarBarrasApiladas("mChartGastosMes", M_GASTOS_LABELS, series, {
+        alPulsar: (tipo, mes) => {
+            const filas = mFilasGastosDeTipo(yearData, tipo, [M_GASTOS_KEYS[mes]])
+            mAbrirPopupTipo(`Gastos · ${tipo} — ${M_GASTOS_LABELS[mes]}`, filas)
         }
     })
 
     mRenderGastosTiposKpi(totalTipo)
 
     // Right chart: by month selection
-    if (_metricasGastosMonth === "all") {
+    const monthScope = mGastosMonthScope()
+    const desglose = mSincronizarSelectorDesglose(yearData, monthScope)
+    if (desglose) {
+        const sufijo =
+            _metricasGastosMonth === "all"
+                ? "(anual)"
+                : `— ${M_GASTOS_LABELS[M_GASTOS_KEYS.indexOf(_metricasGastosMonth)] || _metricasGastosMonth}`
+        if (tipoTitle) tipoTitle.textContent = `${desglose} por concepto ${sufijo}`
+        mRenderGastosConceptoChart(desglose, mFilasGastosDeTipo(yearData, desglose, monthScope))
+    } else if (_metricasGastosMonth === "all") {
         if (tipoTitle) tipoTitle.textContent = "Por tipo (anual)"
-        mRenderGastosTipoChart(totalTipo)
+        mRenderGastosTipoChart(totalTipo, mVecesGastosPorTipo(yearData, monthScope))
     } else {
         const monthIdx = M_GASTOS_KEYS.indexOf(_metricasGastosMonth)
         const monthName = M_GASTOS_LABELS[monthIdx] || _metricasGastosMonth
@@ -219,10 +210,431 @@ function mRenderGastosCharts(yearData, totalMes, totalTipo) {
             : 0
         if (mensTotal > 0) monthTipo["Mensualidades"] = (monthTipo["Mensualidades"] || 0) + mensTotal
 
-        mRenderGastosTipoChart(monthTipo)
+        mRenderGastosTipoChart(monthTipo, mVecesGastosPorTipo(yearData, monthScope))
     }
 
+    mRenderGastosRecurrentes(yearData, monthScope)
     mEqualizeChartRowHeights()
+}
+
+// ── conceptos recurrentes ──────────────────────────────────────────────────
+
+/** Veces mínimas que debe repetirse un concepto para contar como recurrente. */
+const M_MIN_VECES_RECURRENTE = 2
+
+/** Conceptos con porción propia dentro de cada tipo; los demás se suman en «Resto». */
+const M_MAX_RECURRENTES_POR_TIPO = 5
+
+/** Medidas con las que se puede repartir el anillo de recurrentes. */
+const M_MEDIDAS_RECURRENTES = ["importe", "veces"]
+
+/**
+ * Conceptos que se repiten entre los gastos apuntados, agrupados por su tipo:
+ * el mismo concepto en dos tipos («Amazon» en Compras y en Otros) son dos
+ * conceptos distintos. Las mensualidades no entran (ya son recurrentes por
+ * definición y tienen su propio tipo), ni la fila «parte de otros» de un gasto
+ * fraccionado, que repite el concepto de la propia, ni los apuntes sin importe.
+ *
+ * El valor de un tipo es la suma de sus conceptos recurrentes, de modo que el
+ * anillo de tipos y el de conceptos cierran en el mismo total.
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @param {string[]} monthScope Meses (claves en minúsculas).
+ * @param {{minVeces?: number, maxPorTipo?: number, medida?: "importe"|"veces"}} [opciones]
+ *     minVeces: repeticiones para contar; maxPorTipo: conceptos con porción propia
+ *     en cada tipo (el resto se suma en «Resto»); medida: lo que reparte el anillo.
+ * @returns {{tipo: string, total: number, veces: number, valor: number,
+ *     conceptos: {concepto: string, total: number, veces: number, valor: number, resto?: boolean}[]}[]}
+ *     Tipos de mayor a menor valor; dentro, conceptos de más a menos veces
+ *     (empate: más importe) y «Resto», si lo hay, al final.
+ */
+function mRecurrentesPorTipo(yearData, monthScope, opciones = {}) {
+    const { minVeces = M_MIN_VECES_RECURRENTE, maxPorTipo = M_MAX_RECURRENTES_POR_TIPO, medida = "importe" } = opciones
+    const valorDe = (g) => (medida === "veces" ? g.veces : g.total)
+
+    return [...mAgruparGastosPorTipoYConcepto(yearData, monthScope).entries()]
+        .map(([tipo, porConcepto]) => {
+            const recurrentes = [...porConcepto.values()]
+                .filter((g) => g.veces >= minVeces)
+                .sort((a, b) => b.veces - a.veces || b.total - a.total)
+            const conceptos = recurrentes.slice(0, Math.max(0, maxPorTipo))
+            const sobrantes = recurrentes.slice(conceptos.length)
+            if (sobrantes.length) {
+                conceptos.push({
+                    concepto: `Resto (${sobrantes.length} conceptos)`,
+                    total: sobrantes.reduce((s, g) => s + g.total, 0),
+                    veces: sobrantes.reduce((s, g) => s + g.veces, 0),
+                    resto: true
+                })
+            }
+            const total = recurrentes.reduce((s, g) => s + g.total, 0)
+            const veces = recurrentes.reduce((s, g) => s + g.veces, 0)
+            return {
+                tipo,
+                total,
+                veces,
+                valor: medida === "veces" ? veces : total,
+                conceptos: conceptos.map((g) => ({ ...g, valor: valorDe(g) }))
+            }
+        })
+        .filter((t) => t.conceptos.length)
+        .sort((a, b) => b.valor - a.valor || b.veces - a.veces)
+}
+
+/**
+ * Suma importe y apuntes de cada concepto dentro de su tipo.
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @param {string[]} monthScope Meses (claves en minúsculas).
+ * @returns {Map<string, Map<string, {concepto: string, total: number, veces: number}>>}
+ *     Tipo -> (concepto normalizado -> grupo, con la primera forma escrita).
+ */
+function mAgruparGastosPorTipoYConcepto(yearData, monthScope) {
+    const porTipo = new Map()
+    monthScope.forEach((mk) => {
+        ;(yearData?.months?.[mk]?.rows || []).forEach((r) => {
+            const cantidad = parseEuroNumber(r.cantidad || "")
+            const concepto = String(r.nombre || "").trim()
+            if (!concepto || !(cantidad > 0) || esFilaParteOtros(r)) return
+            const tipo = (r.tipo || "Sin tipo").trim()
+            if (!porTipo.has(tipo)) porTipo.set(tipo, new Map())
+            const porConcepto = porTipo.get(tipo)
+            const clave = mNormTipo(concepto)
+            const grupo = porConcepto.get(clave) || { concepto, total: 0, veces: 0 }
+            grupo.total += cantidad
+            grupo.veces += 1
+            porConcepto.set(clave, grupo)
+        })
+    })
+    return porTipo
+}
+
+/**
+ * Tono del color de un tipo para su concepto n.º `indice`: el primero, el más
+ * intenso. «Resto» va siempre en el tono más apagado.
+ *
+ * @param {string} colorTipo Color del tipo en hexadecimal (#rrggbb).
+ * @param {number} indice Posición del concepto dentro del tipo.
+ * @param {boolean} [resto] Si es la porción «Resto».
+ * @returns {string} Color #rrggbbaa.
+ */
+function mTonoConcepto(colorTipo, indice, resto = false) {
+    const opacidades = ["ff", "d9", "b3", "8c", "73"]
+    const opacidad = resto ? "4d" : opacidades[Math.min(indice, opacidades.length - 1)]
+    return `${colorTipo}${opacidad}`
+}
+
+/** Medida elegida para el anillo de recurrentes (preferencia guardada). */
+function mMedidaRecurrentes() {
+    const medida = getChartPref("metricasGastosRecurrentesMedida", "importe")
+    return M_MEDIDAS_RECURRENTES.includes(medida) ? medida : "importe"
+}
+
+/**
+ * Anillo doble de conceptos recurrentes: dentro los tipos, fuera sus conceptos
+ * en tonos del color del tipo. Sigue el año y el mes elegidos en el anillo por
+ * tipo; los botones Importe/Veces cambian qué reparte.
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @param {string[]} monthScope Meses de la vista.
+ */
+function mRenderGastosRecurrentes(yearData, monthScope) {
+    const titulo = document.getElementById("mGastosRecurrentesTitle")
+    if (!titulo) return
+    mBindMedidaRecurrentes()
+
+    const medida = mMedidaRecurrentes()
+    const mes = M_GASTOS_LABELS[M_GASTOS_KEYS.indexOf(_metricasGastosMonth)] || _metricasGastosMonth
+    titulo.textContent = `Conceptos recurrentes por tipo ${_metricasGastosMonth === "all" ? "(anual)" : `— ${mes}`}`
+
+    const tipos = mRecurrentesPorTipo(yearData, monthScope, { medida })
+    const leyenda = document.getElementById("mChartGastosRecurrentesLeyenda")
+    document.getElementById("mGastosRecurrentesVacio").hidden = tipos.length > 0
+    document.getElementById("mGastosRecurrentesWrap").hidden = tipos.length === 0
+    if (!tipos.length) {
+        mDestroyChart("mChartGastosRecurrentes")
+        if (leyenda) leyenda.hidden = true
+        return
+    }
+
+    const total = tipos.reduce((s, t) => s + t.valor, 0)
+    const porciones = tipos.flatMap((t) => {
+        const color = mGastosTipoColor(t.tipo)
+        return t.conceptos.map((c, i) => ({ ...c, tipo: t.tipo, color: mTonoConcepto(color, i, c.resto) }))
+    })
+    mCreateChart("mChartGastosRecurrentes", {
+        type: "doughnut",
+        data: {
+            labels: porciones.map((p) => p.concepto),
+            datasets: [
+                {
+                    // El primer dataset es el anillo exterior: los conceptos, agrupados
+                    // en el mismo orden que sus tipos para quedar encima de ellos.
+                    data: porciones.map((p) => p.valor),
+                    backgroundColor: porciones.map((p) => p.color),
+                    borderColor: "#0b1120",
+                    borderWidth: 1.5,
+                    hoverOffset: 6
+                },
+                {
+                    data: tipos.map((t) => t.valor),
+                    backgroundColor: tipos.map((t) => mGastosTipoColor(t.tipo)),
+                    borderColor: "#0b1120",
+                    borderWidth: 2,
+                    hoverOffset: 4
+                }
+            ]
+        },
+        options: {
+            ...M_CHART_DEFAULTS,
+            cutout: "42%",
+            onClick: (_e, elements) => {
+                if (!elements.length) return
+                const { datasetIndex, index } = elements[0]
+                if (datasetIndex === 1) {
+                    openGastosTipoPopup(tipos[index].tipo)
+                    return
+                }
+                const porcion = porciones[index]
+                openGastosTipoPopup(porcion.tipo, porcion.resto ? "" : porcion.concepto)
+            },
+            plugins: {
+                ...M_CHART_DEFAULTS.plugins,
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        title: (items) => {
+                            const { datasetIndex, dataIndex } = items[0]
+                            return datasetIndex === 1
+                                ? tipos[dataIndex].tipo
+                                : `${porciones[dataIndex].concepto} · ${porciones[dataIndex].tipo}`
+                        },
+                        label: (c) =>
+                            mTooltipRecurrente(
+                                c.datasetIndex === 1 ? tipos[c.dataIndex] : porciones[c.dataIndex],
+                                total,
+                                medida
+                            )
+                    }
+                }
+            }
+        },
+        plugins: [mDonutTotalPlugin(medida === "veces" ? (n) => `${n} veces` : formatEuro)]
+    })
+    mRenderLeyendaRecurrentes(leyenda, tipos, porciones, total)
+    const canvas = document.getElementById("mChartGastosRecurrentes")
+    if (canvas) canvas.style.cursor = "pointer"
+}
+
+/**
+ * Tooltip de una porción de recurrentes (tipo o concepto): importe, porcentaje
+ * de la medida, veces y media por apunte.
+ *
+ * @param {{total: number, veces: number, valor: number}} grupo Tipo o concepto.
+ * @param {number} total Suma de la medida.
+ * @param {"importe"|"veces"} medida Lo que reparte el anillo.
+ * @returns {string[]}
+ */
+function mTooltipRecurrente(grupo, total, medida) {
+    const pct = total > 0 ? ((grupo.valor / total) * 100).toFixed(1) : "0.0"
+    return [
+        ` ${formatEuro(grupo.total)}  (${pct} % ${medida === "veces" ? "de las veces" : "del importe"})`,
+        ` ${grupo.veces} veces · media ${formatEuro(grupo.total / grupo.veces)}`
+    ]
+}
+
+/**
+ * Leyenda agrupada: cada tipo con sus conceptos recurrentes debajo. Pulsar un
+ * tipo o un concepto abre sus gastos (el concepto, ya filtrado).
+ *
+ * @param {HTMLElement|null} lista Contenedor `ul` de la leyenda.
+ * @param {object[]} tipos Resultado de mRecurrentesPorTipo.
+ * @param {object[]} porciones Conceptos con su tipo y su color, en orden del anillo.
+ * @param {number} total Suma de la medida.
+ */
+function mRenderLeyendaRecurrentes(lista, tipos, porciones, total) {
+    if (!lista) return
+    const pct = (valor) => (total > 0 ? `${((valor / total) * 100).toFixed(1).replace(".", ",")}%` : "—")
+    const fila = (clase, color, nombre, grupo, datos) => `
+        <button type="button" class="mRecFila ${clase}" ${datos} title="${escapeHtml(nombre)}">
+            <span class="mDonutLeyendaPunto" style="background:${escapeHtml(color)}"></span>
+            <span class="mDonutLeyendaNombre">${escapeHtml(nombre)}</span>
+            <span class="mDonutLeyendaPct">${pct(grupo.valor)}</span>
+            <span class="mDonutLeyendaVeces" title="${grupo.veces} veces">${grupo.veces}×</span>
+        </button>`
+
+    lista.innerHTML = tipos
+        .map((t) => {
+            const conceptos = porciones
+                .filter((p) => p.tipo === t.tipo)
+                .map((p) => {
+                    const datos = `data-tipo="${escapeHtml(t.tipo)}"${p.resto ? "" : ` data-concepto="${escapeHtml(p.concepto)}"`}`
+                    return `<li>${fila("mRecConcepto", p.color, p.concepto, p, datos)}</li>`
+                })
+                .join("")
+            return `
+                <li class="mRecTipo">
+                    ${fila("mRecTipoFila", mGastosTipoColor(t.tipo), t.tipo, t, `data-tipo="${escapeHtml(t.tipo)}"`)}
+                    <ul class="mRecConceptos">${conceptos}</ul>
+                </li>`
+        })
+        .join("")
+    lista.hidden = false
+    _metricasCharts.mChartGastosRecurrentes?.resize()
+
+    if (lista.dataset.boundRecurrentes) return
+    lista.dataset.boundRecurrentes = "true"
+    lista.addEventListener("click", (event) => {
+        const boton = event.target.closest(".mRecFila")
+        if (boton) openGastosTipoPopup(boton.dataset.tipo, boton.dataset.concepto || "")
+    })
+}
+
+/** Enlaza una vez los botones Importe/Veces y marca el activo. */
+function mBindMedidaRecurrentes() {
+    const grupo = document.getElementById("mGastosRecurrentesMedida")
+    if (!grupo) return
+    const medida = mMedidaRecurrentes()
+    grupo.querySelectorAll("[data-medida]").forEach((b) => b.classList.toggle("active", b.dataset.medida === medida))
+    if (grupo.dataset.bound) return
+    grupo.dataset.bound = "true"
+    grupo.addEventListener("click", (e) => {
+        const boton = e.target.closest("[data-medida]")
+        if (!boton || boton.dataset.medida === mMedidaRecurrentes()) return
+        setChartPref("metricasGastosRecurrentesMedida", boton.dataset.medida)
+        const cache = _mGastosChartsCache
+        if (cache) mRenderGastosRecurrentes(cache.yearData, mGastosMonthScope())
+    })
+}
+
+/**
+ * Gasto de cada tipo en cada mes del año, para las barras apiladas. Las
+ * mensualidades van juntas en «Mensualidades» y solo en los meses ya cobrados
+ * (mismo criterio que mComputeGastosData, así cada barra suma lo mismo que antes).
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @returns {{label: string, data: number[], orden: number[]}[]} Un tipo por
+ *     serie, de mayor a menor gasto anual; sin los tipos que no suman nada.
+ *     orden: clave de cada mes para apilar por fecha (el primer gasto del tipo
+ *     en el mes; las mensualidades, por su día de cobro).
+ */
+function mGastosMesPorTipo(yearData) {
+    const porTipo = {}
+    const sumar = (tipo, indice, valor, clave) => {
+        if (!porTipo[tipo]) {
+            porTipo[tipo] = {
+                data: Array(M_GASTOS_KEYS.length).fill(0),
+                orden: Array(M_GASTOS_KEYS.length).fill(Infinity)
+            }
+        }
+        porTipo[tipo].data[indice] += valor
+        porTipo[tipo].orden[indice] = Math.min(porTipo[tipo].orden[indice], clave)
+    }
+    M_GASTOS_KEYS.forEach((mk, i) => {
+        const filas = yearData?.months?.[mk]?.rows || []
+        filas.forEach((r, posicion) => {
+            const clave = mClaveOrden(mDiaDeFecha(r.fecha), posicion)
+            sumar((r.tipo || "Sin tipo").trim(), i, parseEuroNumber(r.cantidad || ""), clave)
+        })
+        if (!isMensualidadMonthActive(yearData, mk)) return
+        ;(yearData?.mensualidades || []).forEach((m, posicion) => {
+            const valor = parseEuroNumber(m.meses?.[mk] || "")
+            const dia = parseInt(m.diasCobro?.[mk] || m.diaCobro, 10) || null
+            if (valor > 0) sumar("Mensualidades", i, valor, mClaveOrden(dia, filas.length + posicion))
+        })
+    })
+    const totalDe = (data) => data.reduce((s, v) => s + v, 0)
+    return Object.entries(porTipo)
+        .filter(([, serie]) => totalDe(serie.data) > 0)
+        .sort((a, b) => totalDe(b[1].data) - totalDe(a[1].data))
+        .map(([label, serie]) => ({
+            label,
+            data: serie.data.map((v) => Math.round(v * 100) / 100),
+            orden: serie.orden
+        }))
+}
+
+/** Meses que abarca la vista de gastos: todos o el elegido. */
+function mGastosMonthScope() {
+    return _metricasGastosMonth === "all" ? M_GASTOS_KEYS : [_metricasGastosMonth]
+}
+
+/**
+ * Cuántos gastos hay de cada tipo en los meses dados: un movimiento cuenta una
+ * vez y una mensualidad, una por cada mes cobrado (los futuros del año en curso
+ * no, igual que en los importes).
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @param {string[]} monthScope Meses (claves en minúsculas).
+ * @returns {Object<string, number>} Tipo -> veces.
+ */
+function mVecesGastosPorTipo(yearData, monthScope) {
+    const veces = {}
+    monthScope.forEach((mk) => {
+        ;(yearData?.months?.[mk]?.rows || []).forEach((r) => {
+            if (!(parseEuroNumber(r.cantidad || "") > 0)) return
+            const tipo = (r.tipo || "Sin tipo").trim()
+            veces[tipo] = (veces[tipo] || 0) + 1
+        })
+        if (!isMensualidadMonthActive(yearData, mk)) return
+        ;(yearData?.mensualidades || []).forEach((m) => {
+            if (parseEuroNumber(m.meses?.[mk] || "") > 0) veces["Mensualidades"] = (veces["Mensualidades"] || 0) + 1
+        })
+    })
+    return veces
+}
+
+/**
+ * Monta (una vez) el desplegable «Desglose» en la cabecera del anillo y
+ * actualiza sus opciones con los tipos que tienen gastos en los meses elegidos.
+ * Con un tipo elegido, el anillo reparte ese tipo por concepto.
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @param {string[]} monthScope Meses de la vista.
+ * @returns {string} Tipo elegido, o "" para ver todos los tipos.
+ */
+function mSincronizarSelectorDesglose(yearData, monthScope) {
+    const cabecera = document.getElementById("mGastosTipoTitle")?.parentElement
+    if (!cabecera) return ""
+
+    let select = document.getElementById("mGastosDesgloseSelect")
+    if (!select) {
+        select = document.createElement("select")
+        select.id = "mGastosDesgloseSelect"
+        select.className = "mGastosDesgloseSelect"
+        select.setAttribute("aria-label", "Desglose del gráfico")
+        select.addEventListener("change", () => {
+            if (select.dataset.sincronizando) return
+            setChartPref("metricasGastosDesglose", select.value)
+            const cache = _mGastosChartsCache
+            if (cache) mRenderGastosCharts(cache.yearData, cache.totalMes, cache.totalTipo)
+        })
+        cabecera.appendChild(select)
+    }
+
+    const veces = mVecesGastosPorTipo(yearData, monthScope)
+    const tipos = Object.keys(veces).sort((a, b) => veces[b] - veces[a] || a.localeCompare(b, "es"))
+    const guardado = getChartPref("metricasGastosDesglose", "") || ""
+    // Si el tipo guardado no tiene gastos en este año o mes, se ven todos los tipos
+    // sin olvidar la elección: vuelve a aplicarse donde sí los haya.
+    const elegido = tipos.includes(guardado) ? guardado : ""
+    const opciones = [["", "Todos los tipos"], ...tipos.map((t) => [t, `${t} por concepto`])]
+    const firma = JSON.stringify(opciones)
+    if (select.dataset.firma !== firma) {
+        select.dataset.firma = firma
+        select.innerHTML = opciones
+            .map(([valor, texto]) => `<option value="${escapeHtml(valor)}">${escapeHtml(texto)}</option>`)
+            .join("")
+    }
+    if (select.value !== elegido) {
+        select.value = elegido
+        // El desplegable personalizado repinta su etiqueta con el change; la marca
+        // evita que este cambio hecho por código pise la preferencia o repinte.
+        select.dataset.sincronizando = "true"
+        select.dispatchEvent(new Event("change"))
+        delete select.dataset.sincronizando
+    }
+    return elegido
 }
 
 const M_GASTOS_TIPO_PALETTE = [
@@ -301,7 +713,79 @@ function escapeMetricasHtml(s) {
     return escapeHtml(s)
 }
 
-function mRenderGastosTipoChart(tipoData) {
+/**
+ * Tooltip de una porción del anillo de gastos: importe, porcentaje y veces.
+ *
+ * @param {object} c Contexto del tooltip de Chart.js.
+ * @param {number} total Suma de las porciones.
+ * @param {number[]} veces Veces de cada porción, en el orden de las etiquetas.
+ * @returns {string[]}
+ */
+function mTooltipGastoConVeces(c, total, veces) {
+    const n = veces[c.dataIndex] || 0
+    return [mGridTooltip(c.label, c.raw, total), ` ${n} ${n === 1 ? "vez" : "veces"}`]
+}
+
+/**
+ * Anillo de un tipo de gasto repartido por concepto (Compras: Amazon,
+ * Mercadona...). Pulsar una porción abre el popup del tipo filtrado por ella.
+ *
+ * @param {string} tipo Tipo de gasto elegido en «Desglose».
+ * @param {{nombre: string, cantidad: number}[]} rows Movimientos del tipo.
+ */
+function mRenderGastosConceptoChart(tipo, rows) {
+    const grupos = mAgruparPorConcepto(rows.filter((r) => r.cantidad > 0))
+    if (!grupos.length) {
+        mDestroyChart("mChartGastosTipo")
+        mRenderDonutLeyenda("mChartGastosTipo", [], [], [], 0)
+        return
+    }
+    const labels = grupos.map((g) => g.concepto)
+    const values = grupos.map((g) => g.total)
+    const veces = grupos.map((g) => g.veces)
+    const colors = grupos.map((g, i) => mColorConcepto(i, g.resto))
+    const total = values.reduce((a, b) => a + b, 0)
+    mCreateChart("mChartGastosTipo", {
+        type: "doughnut",
+        data: {
+            labels,
+            datasets: [
+                { data: values, backgroundColor: colors, borderColor: "#0b1120", borderWidth: 2, hoverOffset: 10 }
+            ]
+        },
+        options: {
+            ...M_CHART_DEFAULTS,
+            cutout: "55%",
+            onClick: (_e, elements) => {
+                if (!elements.length) return
+                const grupo = grupos[elements[0].index]
+                openGastosTipoPopup(tipo, grupo.resto ? "" : grupo.concepto)
+            },
+            plugins: {
+                ...M_CHART_DEFAULTS.plugins,
+                legend: { display: false },
+                tooltip: { callbacks: { label: (c) => mTooltipGastoConVeces(c, total, veces) } }
+            }
+        },
+        plugins: [mDonutTotalPlugin()]
+    })
+    mRenderDonutLeyenda("mChartGastosTipo", labels, colors, values, total, veces)
+    const canvas = document.getElementById("mChartGastosTipo")
+    if (canvas) canvas.style.cursor = "pointer"
+}
+
+/** Color del concepto en la posición dada; la fila «Resto» va en gris. */
+function mColorConcepto(indice, resto = false) {
+    return resto ? "#64748b" : M_GASTOS_TIPO_PALETTE[indice % M_GASTOS_TIPO_PALETTE.length]
+}
+
+/**
+ * Anillo de gastos por tipo. Pulsar una porción abre el popup de ese tipo.
+ *
+ * @param {Object<string, number>} tipoData Tipo -> importe.
+ * @param {Object<string, number>} [vecesPorTipo] Tipo -> veces, para la leyenda y el tooltip.
+ */
+function mRenderGastosTipoChart(tipoData, vecesPorTipo = {}) {
     const tipoEntries = Object.entries(tipoData)
         .filter(([k, v]) => v > 0 && !_metricasGastosTipoFilter.has(k))
         .sort((a, b) => b[1] - a[1])
@@ -314,6 +798,7 @@ function mRenderGastosTipoChart(tipoData) {
     const tipoValues = tipoEntries.map(([, v]) => v)
     const tipoColors = tipoLabels.map((label) => mGastosTipoColor(label))
     const tipoTotal = tipoValues.reduce((a, b) => a + b, 0)
+    const tipoVeces = tipoLabels.map((label) => vecesPorTipo[label] || 0)
     mCreateChart("mChartGastosTipo", {
         type: "doughnut",
         data: {
@@ -338,22 +823,39 @@ function mRenderGastosTipoChart(tipoData) {
             plugins: {
                 ...M_CHART_DEFAULTS.plugins,
                 legend: { display: false },
-                tooltip: { callbacks: { label: (c) => mGridTooltip(c.label, c.raw, tipoTotal) } }
+                tooltip: { callbacks: { label: (c) => mTooltipGastoConVeces(c, tipoTotal, tipoVeces) } }
             }
         },
         plugins: [mDonutTotalPlugin()]
     })
-    mRenderDonutLeyenda("mChartGastosTipo", tipoLabels, tipoColors, tipoValues, tipoTotal)
+    mRenderDonutLeyenda("mChartGastosTipo", tipoLabels, tipoColors, tipoValues, tipoTotal, tipoVeces)
     const canvas = document.getElementById("mChartGastosTipo")
     if (canvas) canvas.style.cursor = "pointer"
 }
 
-function openGastosTipoPopup(tipoLabel) {
+/**
+ * Abre el popup con los movimientos de un tipo de gasto en los meses de la vista.
+ *
+ * @param {string} tipoLabel Tipo de gasto.
+ * @param {string} [concepto] Si se da, la tabla se abre ya filtrada por ese concepto.
+ */
+function openGastosTipoPopup(tipoLabel, concepto = "") {
     const cache = _mGastosChartsCache
     if (!cache) return
-    const { yearData } = cache
-    const monthScope = _metricasGastosMonth === "all" ? M_GASTOS_KEYS : [_metricasGastosMonth]
+    const rows = mFilasGastosDeTipo(cache.yearData, tipoLabel, mGastosMonthScope())
+    mAbrirPopupTipo(`Gastos · ${tipoLabel}`, rows, { busqueda: concepto })
+}
 
+/**
+ * Movimientos de un tipo de gasto en los meses dados, con el formato de la
+ * tabla del popup. «Mensualidades» son los cargos de cada mensualidad.
+ *
+ * @param {object|null} yearData Gastos del año.
+ * @param {string} tipoLabel Tipo de gasto.
+ * @param {string[]} monthScope Meses (claves en minúsculas).
+ * @returns {{fecha: string, mes: string, nombre: string, cuenta: string, cantidad: number}[]}
+ */
+function mFilasGastosDeTipo(yearData, tipoLabel, monthScope) {
     const rows = []
     if (tipoLabel === "Mensualidades") {
         ;(yearData?.mensualidades || []).forEach((m) => {
@@ -385,8 +887,89 @@ function openGastosTipoPopup(tipoLabel) {
             })
         })
     }
+    return rows
+}
 
-    mAbrirPopupTipo(`Gastos · ${tipoLabel}`, rows)
+/** Conceptos con fila propia en el desglose; el resto se suma en una última fila. */
+const M_MAX_CONCEPTOS_DESGLOSE = 10
+
+/**
+ * Agrupa los movimientos de una categoría por concepto, para ver en qué se va
+ * cada tipo (Compras: Amazon, Mercadona...).
+ *
+ * El concepto es texto libre: se agrupa sin distinguir mayúsculas ni tildes y
+ * se muestra la primera forma escrita. Los movimientos sin concepto van juntos
+ * en «Sin concepto».
+ *
+ * @param {{nombre: string, cantidad: number}[]} rows Movimientos de la categoría.
+ * @param {number} [maximo] Conceptos con fila propia; los demás se suman en «Resto».
+ * @returns {{concepto: string, total: number, veces: number, pct: number, resto?: boolean}[]}
+ *     De mayor a menor importe; la fila «Resto», si la hay, al final.
+ */
+function mAgruparPorConcepto(rows, maximo = M_MAX_CONCEPTOS_DESGLOSE) {
+    const grupos = new Map()
+    let totalGeneral = 0
+
+    ;(rows || []).forEach((r) => {
+        const cantidad = Number(r?.cantidad) || 0
+        const texto = String(r?.nombre || "").trim()
+        const concepto = texto && texto !== "—" ? texto : "Sin concepto"
+        const clave = mNormTipo(concepto)
+        const grupo = grupos.get(clave) || { concepto, total: 0, veces: 0 }
+        grupo.total += cantidad
+        grupo.veces += 1
+        grupos.set(clave, grupo)
+        totalGeneral += cantidad
+    })
+
+    const ordenados = [...grupos.values()].sort((a, b) => b.total - a.total || b.veces - a.veces)
+    const visibles = ordenados.slice(0, Math.max(0, maximo))
+    const sobrantes = ordenados.slice(visibles.length)
+    if (sobrantes.length) {
+        visibles.push({
+            concepto: `Resto (${sobrantes.length} conceptos)`,
+            total: sobrantes.reduce((s, g) => s + g.total, 0),
+            veces: sobrantes.reduce((s, g) => s + g.veces, 0),
+            resto: true
+        })
+    }
+    return visibles.map((g) => ({ ...g, pct: totalGeneral > 0 ? (g.total / totalGeneral) * 100 : 0 }))
+}
+
+/**
+ * HTML del desglose por concepto que encabeza el popup de una categoría.
+ * Vacío si solo hay un concepto: repetiría el total de la cabecera.
+ *
+ * @param {{nombre: string, cantidad: number}[]} rows Movimientos de la categoría.
+ * @returns {string}
+ */
+function mHtmlDesgloseConceptos(rows) {
+    const grupos = mAgruparPorConcepto(rows)
+    if (grupos.length < 2) return ""
+
+    const filas = grupos
+        .map((g, i) => {
+            const ancho = Math.max(0, Math.min(100, g.pct)).toFixed(1)
+            // Mismo color que la porción del anillo «por concepto»: los dos ordenan igual.
+            const color = mColorConcepto(i, g.resto)
+            const filtro = g.resto ? "" : ` data-concepto="${escapeHtml(g.concepto)}" role="button" tabindex="0"`
+            return `
+            <li class="gtConcepto${g.resto ? " gtConceptoResto" : ""}"${filtro}>
+                <span class="gtConceptoPunto" style="background:${color}"></span>
+                <span class="gtConceptoNombre" title="${escapeHtml(g.concepto)}">${escapeHtml(g.concepto)}</span>
+                <span class="gtConceptoBarra"><span style="width:${ancho}%;background:${color}"></span></span>
+                <span class="gtConceptoImporte">${formatEuro(g.total)}</span>
+                <span class="gtConceptoPct">${g.pct.toFixed(1).replace(".", ",")} %</span>
+                <span class="gtConceptoVeces">${escapeHtml(g.veces)} ${g.veces === 1 ? "vez" : "veces"}</span>
+            </li>`
+        })
+        .join("")
+
+    return `
+        <section class="gtConceptos" aria-label="Reparto por concepto">
+            <div class="gtConceptosTitulo">Por concepto</div>
+            <ul class="gtConceptosLista">${filas}</ul>
+        </section>`
 }
 
 /**
@@ -394,8 +977,9 @@ function openGastosTipoPopup(tipoLabel) {
  *
  * @param {string} titulo Texto de la cabecera.
  * @param {{fecha: string, mes: string, nombre: string, cuenta: string, cantidad: number}[]} rows Movimientos.
+ * @param {{busqueda?: string}} [opciones] busqueda: texto con el que se abre ya filtrada la tabla.
  */
-function mAbrirPopupTipo(titulo, rows) {
+function mAbrirPopupTipo(titulo, rows, opciones = {}) {
     document.getElementById("gastosTipoPopup")?.remove()
     document.getElementById("gastosTipoBackdrop")?.remove()
 
@@ -438,6 +1022,7 @@ function mAbrirPopupTipo(titulo, rows) {
             <button class="gtPopupClose" id="gtPopupCloseBtn" title="Cerrar" aria-label="Cerrar">${iconoHtml("Cerrar")}</button>
         </div>
         <div class="gtPopupBody">
+            ${mHtmlDesgloseConceptos(rows)}
             <table class="overviewTable gtPopupTable" id="gtPopupTable">
                 <colgroup>
                     <col style="width:130px">
@@ -492,8 +1077,34 @@ function mAbrirPopupTipo(titulo, rows) {
             document.getElementById("gtTotalCell").innerHTML = `<strong>${formatEuro(filtTotal)}</strong>`
             document.getElementById("gtPopupTotalLabel").textContent =
                 `Total: ${formatEuro(filtTotal)} · ${filtCount} movimientos`
+            popup.querySelectorAll(".gtConcepto[data-concepto]").forEach((li) => {
+                li.classList.toggle("active", li.dataset.concepto.toLowerCase() === q)
+            })
         })
+        if (opciones.busqueda) {
+            searchInput.value = opciones.busqueda
+            searchInput.dispatchEvent(new Event("input"))
+        }
         searchInput.focus()
+
+        // Pulsar un concepto del desglose filtra la tabla por él; pulsarlo otra vez quita el filtro.
+        const filtrarPorConcepto = (li) => {
+            const concepto = li.dataset.concepto
+            searchInput.value = searchInput.value.trim().toLowerCase() === concepto.toLowerCase() ? "" : concepto
+            searchInput.dispatchEvent(new Event("input"))
+        }
+        const desglose = popup.querySelector(".gtConceptos")
+        desglose?.addEventListener("click", (e) => {
+            const li = e.target.closest(".gtConcepto[data-concepto]")
+            if (li) filtrarPorConcepto(li)
+        })
+        desglose?.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter" && e.key !== " ") return
+            const li = e.target.closest(".gtConcepto[data-concepto]")
+            if (!li) return
+            e.preventDefault()
+            filtrarPorConcepto(li)
+        })
     }
 }
 

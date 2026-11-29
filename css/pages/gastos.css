@@ -1981,3 +1981,237 @@
     background: rgba(244, 114, 182, 0.14);
     color: #f9a8d4;
 }
+
+/* Campo Concepto: desplegable editable con los conceptos usados en el tipo
+   (menú .csMenu, el mismo de los desplegables de la aplicación). */
+.gastosConceptoCombo {
+    position: relative;
+    margin-bottom: 8px;
+}
+
+.gastosConceptoCombo > .assetModalInput {
+    margin-bottom: 0;
+    padding-right: 34px;
+}
+
+.gastosConceptoFlecha {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 32px;
+    border: 0;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    cursor: pointer;
+    transition: transform 0.15s;
+}
+
+.gastosConceptoComboOpen .gastosConceptoFlecha {
+    transform: rotate(180deg);
+}
+
+.gastosConceptoMenu .csOption {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.gastosConceptoMenuNombre {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gastosConceptoMenuVeces {
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-dim);
+}
+
+/* Los más usados, a la vista bajo el campo: mismo aire que los botones de los
+   filtros (mToggleBtn), con las veces usado en una pastilla. */
+.gastosConceptoSugerencias {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 18px;
+}
+
+.gastosConceptoSugerencias[hidden] {
+    display: none;
+}
+
+.gastosConceptoSugerencia {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 3px 4px 3px 10px;
+    border: 1px solid var(--border-mid);
+    border-radius: 7px;
+    background: var(--bg-panel);
+    color: var(--text-subtle);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background 0.15s,
+        border-color 0.15s,
+        color 0.15s;
+}
+
+.gastosConceptoSugerenciaNombre {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gastosConceptoSugerenciaVeces {
+    flex-shrink: 0;
+    min-width: 18px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--bg-elevated);
+    color: var(--text-dim);
+    font-size: 0.7rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.gastosConceptoSugerencia:hover,
+.gastosConceptoSugerencia:focus-visible {
+    border-color: var(--accent);
+    color: var(--text-primary);
+    outline: none;
+}
+
+.gastosConceptoSugerencia.active {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--text-primary);
+}
+
+/* Elegir entre gasto normal y fraccionado al pulsar «Añadir». Clases propias:
+   las segAddOpcion de components.css las comparte Seguimiento. */
+.assetModal.gastosElegirModal {
+    width: min(560px, 100%);
+}
+
+.gastosElegirModal .assetModalTitle {
+    margin-bottom: 4px;
+}
+
+.gastosElegirSubtitulo {
+    margin: 0 0 18px;
+    font-size: 0.86rem;
+    color: var(--text-dim);
+}
+
+.gastosElegirOpciones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.gastosElegirOpcion {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 18px 16px 16px;
+    border: 1px solid var(--border-mid);
+    border-radius: 12px;
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        background 0.15s,
+        transform 0.15s,
+        box-shadow 0.15s;
+}
+
+.gastosElegirOpcion:hover {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    transform: translateY(-2px);
+}
+
+/* El foco (el popup lo pone en «Gasto normal» al abrirse) solo se marca con el
+   borde: con el realce completo parecerían elegidas dos tarjetas a la vez. */
+.gastosElegirOpcion:focus-visible {
+    border-color: var(--accent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    outline-offset: 2px;
+}
+
+.gastosElegirIcono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    font-size: 20px;
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+
+.gastosElegirOpcion:hover .gastosElegirIcono {
+    background: var(--accent);
+    color: #fff;
+}
+
+.gastosElegirTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.gastosElegirNombre {
+    font-size: 0.98rem;
+    font-weight: 700;
+}
+
+.gastosElegirDescripcion {
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-subtle);
+}
+
+.gastosElegirEjemplo {
+    margin-top: 2px;
+    font-size: 0.76rem;
+    font-style: italic;
+    color: var(--text-dim);
+}
+
+.gastosElegirAcciones {
+    margin-top: 18px;
+}
+
+@media (max-width: 640px) {
+    .gastosElegirOpciones {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gastosElegirOpcion {
+        transition: none;
+    }
+
+    .gastosElegirOpcion:hover {
+        transform: none;
+    }
+}

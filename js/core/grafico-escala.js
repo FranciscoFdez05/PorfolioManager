@@ -537,10 +537,21 @@ if (typeof Chart !== "undefined") {
         estado.botones.push(boton)
     }
 
+    // Fondo que se ve detrás del gráfico: el del primer contenedor opaco. Con --bg-panel
+    // a secas, en una tarjeta de otro color (las de Métricas) el parche de la esquina
+    // de AUTO/LOG salía como un recuadro oscuro que cortaba la última fecha.
+    const fondoReal = (chart) => {
+        for (let el = chart.canvas.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+            const color = getComputedStyle(el).backgroundColor
+            if (color && color !== "transparent" && !/rgba\(.*,\s*0\)$/.test(color)) return color
+        }
+        return colorVariable(chart, "--bg-panel", "")
+    }
+
     const coloresBotones = (chart) => ({
         texto: colorVariable(chart, "--text-muted", "#8a94a6"),
         activo: colorVariable(chart, "--accent", "#3b82f6"),
-        fondo: colorVariable(chart, "--bg-panel", "")
+        fondo: fondoReal(chart)
     })
 
     const dibujarBotones = (chart, estado) => {

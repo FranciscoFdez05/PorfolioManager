@@ -796,7 +796,8 @@ def carteraViva():
     # las filas sin fecha legible, así que valoraba de menos cualquier activo
     # con transferencias o conversiones.
     activos = _cargarActivos()
-    posiciones = rendimiento_activo.cargarPosiciones(getDb())
+    conn = getDb()
+    posiciones = rendimiento_activo.cargarPosiciones(conn)
 
     tipoDeCambio = tipoActualConMemo()
     cartera = {}
@@ -806,9 +807,11 @@ def carteraViva():
             continue
         esCripto = _esCripto(activo["type"])
         moneda = str(activo["currency"] or "EUR").strip().upper() or "EUR"
-        lotes = rendimiento_activo.lotesVivos(
-            datos["filas"], datos["operaciones"], esCripto, datos["ventas"],
-            None, datos["transacciones"], datos["conversiones"], moneda, tipoDeCambio,
+        # Misma posición completa que usan /api/activos y la ficha: los lotes se
+        # reutilizan mientras la base y los tipos de cambio no cambien.
+        lotes = rendimiento_activo.lotesVivosCacheados(
+            conn, activoId, datos["filas"], datos["operaciones"], esCripto, datos["ventas"],
+            datos["transacciones"], datos["conversiones"], moneda, tipoDeCambio,
         )
         cantidad = sum((lote["cantidad"] for lote in lotes), Decimal("0"))
         coste = sum((lote["coste"] for lote in lotes), Decimal("0"))

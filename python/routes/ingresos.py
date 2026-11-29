@@ -1,7 +1,9 @@
 from datetime import date
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, current_app, jsonify
 
+from core.cache_foto import CachePorFoto
+from core.db import getDb
 from core.validation import jsonBody
 from stores import revisiones
 from stores.ingresos_store import (
@@ -18,6 +20,8 @@ from stores.ingresos_store import (
 )
 
 ingresosBp = Blueprint("ingresos", __name__)
+
+_cacheTodos = CachePorFoto(maxEntradas=1)
 
 
 @ingresosBp.route("/api/ingresos", methods=["GET"])
@@ -64,13 +68,18 @@ def getIngresosTodos():
     Sustituye a una petición `/api/ingresos/<año>` por año en el resumen anual
     de Métricas. Cada valor es idéntico a lo que devuelve `GET /api/ingresos/<año>`.
     """
-    years = {}
-    for year in listIngresosYears():
-        data = readIngresosYear(year)
-        if data is not None:
-            years[year] = data
+    def construir():
+        years = {}
+        for year in listIngresosYears():
+            data = readIngresosYear(year)
+            if data is not None:
+                years[year] = data
+        return jsonify({"years": years}).get_data(), None
 
-    return jsonify({"years": years})
+    # Son ~20 lecturas por año: el cuerpo ya serializado se guarda mientras la
+    # base no cambie (core/cache_foto.py) y se invalida con cualquier escritura.
+    cuerpo = _cacheTodos.obtener(getDb(), "todos", construir)
+    return current_app.response_class(cuerpo, mimetype="application/json")
 
 
 @ingresosBp.route("/api/ingresos/<year>", methods=["GET"])

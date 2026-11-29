@@ -1291,6 +1291,300 @@ function openMensualidadDetailModal(index) {
     modal.querySelector("#gastosDetailCloseBtn")?.focus()
 }
 
+// --- Conceptos frecuentes ---
+//
+// El concepto es texto libre: si cada vez se escribe distinto («Amazon»,
+// «amazon.es», «Compra Amazon»), el desglose por concepto de Métricas no puede
+// agruparlos. Sugerir los que ya se usan en el mismo tipo hace que se repitan
+// escritos igual.
+
+/** Conceptos que se ofrecen en la lista desplegable al escribir. */
+const MAX_CONCEPTOS_SUGERIDOS = 30
+
+/** Conceptos que se muestran como botones bajo el campo, sin escribir nada. */
+const MAX_CONCEPTOS_A_LA_VISTA = 6
+
+/**
+ * Conceptos más repetidos entre los gastos del año, opcionalmente de un tipo.
+ *
+ * Se agrupan sin distinguir mayúsculas ni tildes y se devuelve la primera
+ * forma escrita de cada uno. La fila «parte de otros» de un gasto fraccionado
+ * repite el concepto con un sufijo y no cuenta.
+ *
+ * @param {object} meses Mapa mes -> { rows } de los gastos del año.
+ * @param {string} [tipo] Tipo de gasto; vacío para todos.
+ * @param {number} [limite] Número máximo de conceptos devueltos.
+ * @returns {string[]} Conceptos de más a menos usados (empate: orden alfabético).
+ * @example
+ * conceptosFrecuentes(currentGastosData.months, "Compras") // ["Amazon", "Mercadona"]
+ */
+function conceptosFrecuentes(meses, tipo = "", limite = MAX_CONCEPTOS_SUGERIDOS) {
+    return conceptosFrecuentesConVeces(meses, tipo, limite).map((entrada) => entrada.concepto)
+}
+
+/**
+ * Igual que conceptosFrecuentes, pero con las veces que se ha usado cada uno.
+ *
+ * @param {object} meses Mapa mes -> { rows } de los gastos del año.
+ * @param {string} [tipo] Tipo de gasto; vacío para todos.
+ * @param {number} [limite] Número máximo de conceptos devueltos.
+ * @returns {{concepto: string, veces: number}[]} De más a menos usados.
+ */
+function conceptosFrecuentesConVeces(meses, tipo = "", limite = MAX_CONCEPTOS_SUGERIDOS) {
+    const tipoBuscado = normalizeComparableGastoText(tipo)
+    const conteo = new Map()
+
+    Object.values(meses || {}).forEach((mes) => {
+        ;(mes?.rows || []).forEach((row) => {
+            const concepto = sanitizeGastoTypeLabel(row?.nombre)
+            if (!concepto || esFilaParteOtros(row)) return
+            if (tipoBuscado && normalizeComparableGastoText(row.tipo) !== tipoBuscado) return
+
+            const clave = normalizeComparableGastoText(concepto)
+            const entrada = conteo.get(clave)
+            if (entrada) {
+                entrada.veces += 1
+            } else {
+                conteo.set(clave, { concepto, veces: 1 })
+            }
+        })
+    })
+
+    return [...conteo.values()]
+        .sort((a, b) => b.veces - a.veces || a.concepto.localeCompare(b.concepto, "es"))
+        .slice(0, Math.max(0, limite))
+}
+
+/**
+ * Filtra los conceptos sugeridos por lo que se lleva escrito (sin mayúsculas ni
+ * tildes). Si lo escrito ya es exactamente uno de ellos, no queda nada que sugerir.
+ *
+ * @param {{concepto: string, veces: number}[]} conceptos Sugerencias del tipo.
+ * @param {string} texto Lo escrito en el campo.
+ * @returns {{concepto: string, veces: number}[]}
+ */
+function filtrarConceptosSugeridos(conceptos, texto) {
+    const consulta = normalizeComparableGastoText(texto)
+    if (!consulta) return conceptos
+    if (conceptos.some((entrada) => normalizeComparableGastoText(entrada.concepto) === consulta)) return []
+    return conceptos.filter((entrada) => normalizeComparableGastoText(entrada.concepto).includes(consulta))
+}
+
+/** Texto «1 vez» / «N veces». */
+function textoVecesConcepto(veces) {
+    return veces === 1 ? "1 vez" : `${veces} veces`
+}
+
+/**
+ * Añade al campo de concepto de un formulario las sugerencias del tipo elegido:
+ * un desplegable al escribir y los más usados como botones debajo. Se
+ * recalculan al cambiar el tipo.
+ *
+ * @param {HTMLElement} modal Popup ya montado.
+ * @param {string} inputId Id del campo de concepto.
+ * @param {string} selectId Id del desplegable de tipo.
+ * @returns {void}
+ */
+function activarSugerenciasConcepto(modal, inputId, selectId) {
+    const input = modal.querySelector(`#${inputId}`)
+    if (!input) return
+    const select = modal.querySelector(`#${selectId}`)
+    const obtenerConceptos = () => conceptosFrecuentesConVeces(currentGastosData?.months, select?.value || "")
+
+    const wrap = montarComboConcepto(input, obtenerConceptos)
+    const botones = document.createElement("div")
+    botones.className = "gastosConceptoSugerencias"
+    wrap.after(botones)
+
+    const pintarBotones = () => pintarBotonesConcepto(botones, obtenerConceptos(), input.value)
+    botones.addEventListener("click", (event) => {
+        const boton = event.target.closest("[data-concepto]")
+        if (!boton) return
+        input.value = boton.dataset.concepto
+        pintarBotones()
+    })
+    input.addEventListener("input", pintarBotones)
+    select?.addEventListener("change", pintarBotones)
+    pintarBotones()
+}
+
+/**
+ * Pinta los conceptos más usados como botones, marcando el que coincide con lo escrito.
+ *
+ * @param {HTMLElement} contenedor Caja de los botones.
+ * @param {{concepto: string, veces: number}[]} conceptos Sugerencias del tipo.
+ * @param {string} textoActual Lo escrito en el campo de concepto.
+ * @returns {void}
+ */
+function pintarBotonesConcepto(contenedor, conceptos, textoActual) {
+    const actual = normalizeComparableGastoText(textoActual)
+    contenedor.replaceChildren(
+        ...conceptos.slice(0, MAX_CONCEPTOS_A_LA_VISTA).map(({ concepto, veces }) => {
+            const boton = document.createElement("button")
+            boton.type = "button"
+            boton.className = "gastosConceptoSugerencia"
+            boton.classList.toggle("active", normalizeComparableGastoText(concepto) === actual)
+            boton.dataset.concepto = concepto
+            boton.title = textoVecesConcepto(veces)
+            const nombre = document.createElement("span")
+            nombre.className = "gastosConceptoSugerenciaNombre"
+            nombre.textContent = concepto
+            const contador = document.createElement("span")
+            contador.className = "gastosConceptoSugerenciaVeces"
+            contador.textContent = String(veces)
+            boton.append(nombre, contador)
+            return boton
+        })
+    )
+    contenedor.hidden = !conceptos.length
+}
+
+/**
+ * Convierte el campo de concepto en un desplegable editable con el aspecto de
+ * los desplegables de la aplicación (csMenu): lista las sugerencias filtradas
+ * por lo que se teclea y deja escribir uno nuevo.
+ *
+ * El menú cuelga de body, como los de _buildCustomSelect, para que el scroll
+ * del popup no lo recorte; se registra con _csTrigger/_csClose para que el
+ * cierre global y la limpieza de menús huérfanos lo traten como a los demás.
+ *
+ * @param {HTMLInputElement} input Campo de concepto.
+ * @param {() => {concepto: string, veces: number}[]} obtenerConceptos Sugerencias actuales.
+ * @returns {HTMLElement} Envoltorio del campo.
+ */
+function montarComboConcepto(input, obtenerConceptos) {
+    const wrap = document.createElement("div")
+    wrap.className = "gastosConceptoCombo"
+    input.before(wrap)
+    wrap.appendChild(input)
+    input.setAttribute("autocomplete", "off")
+    input.setAttribute("role", "combobox")
+    input.setAttribute("aria-expanded", "false")
+
+    const flecha = document.createElement("button")
+    flecha.type = "button"
+    flecha.className = "gastosConceptoFlecha"
+    flecha.tabIndex = -1
+    flecha.setAttribute("aria-label", "Ver conceptos usados")
+    flecha.textContent = "▾"
+    wrap.appendChild(flecha)
+
+    let menu = null
+    let opciones = []
+    let activa = -1
+
+    const cerrar = () => {
+        menu?.remove()
+        menu = null
+        activa = -1
+        wrap.classList.remove("gastosConceptoComboOpen")
+        input.setAttribute("aria-expanded", "false")
+    }
+
+    const marcarActiva = (indice) => {
+        if (!menu || !opciones.length) return
+        activa = (indice + opciones.length) % opciones.length
+        menu.querySelectorAll(".csOption").forEach((item, i) => item.classList.toggle("csActive", i === activa))
+        menu.children[activa]?.scrollIntoView({ block: "nearest" })
+    }
+
+    const elegir = (indice) => {
+        const opcion = opciones[indice]
+        if (!opcion) return
+        input.value = opcion.concepto
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+        cerrar()
+    }
+
+    const abrir = () => {
+        opciones = filtrarConceptosSugeridos(obtenerConceptos(), input.value)
+        if (!opciones.length) {
+            cerrar()
+            return
+        }
+        if (!menu) {
+            menu = document.createElement("div")
+            menu.className = "csMenu csBodyMenu csOpen gastosConceptoMenu"
+            menu.setAttribute("role", "listbox")
+            menu._csTrigger = input
+            menu._csClose = cerrar
+            document.body.appendChild(menu)
+        }
+        menu.replaceChildren(...opciones.map((opcion, i) => crearOpcionConcepto(opcion, () => elegir(i))))
+        activa = -1
+        wrap.classList.add("gastosConceptoComboOpen")
+        input.setAttribute("aria-expanded", "true")
+        posicionarMenuConcepto(menu, input)
+    }
+
+    input.addEventListener("focus", abrir)
+    input.addEventListener("input", () => (document.activeElement === input ? abrir() : null))
+    input.addEventListener("blur", cerrar)
+    flecha.addEventListener("mousedown", (event) => {
+        // Sin preventDefault el botón se lleva el foco y el blur cierra el menú.
+        event.preventDefault()
+        if (menu) {
+            cerrar()
+        } else if (document.activeElement === input) {
+            abrir()
+        } else {
+            input.focus()
+        }
+    })
+    input.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault()
+            if (!menu) abrir()
+            marcarActiva(activa + (event.key === "ArrowDown" ? 1 : -1))
+        } else if (event.key === "Enter" && menu && activa >= 0) {
+            event.preventDefault()
+            elegir(activa)
+        } else if (event.key === "Escape" && menu) {
+            // Que el Escape cierre solo el menú y no el popup entero.
+            event.stopPropagation()
+            cerrar()
+        }
+    })
+    return wrap
+}
+
+/**
+ * Una opción del desplegable de conceptos: el nombre y las veces usado.
+ *
+ * @param {{concepto: string, veces: number}} opcion Sugerencia.
+ * @param {() => void} alElegir Acción al pulsarla.
+ * @returns {HTMLElement}
+ */
+function crearOpcionConcepto({ concepto, veces }, alElegir) {
+    const item = document.createElement("div")
+    item.className = "csOption"
+    item.setAttribute("role", "option")
+    const nombre = document.createElement("span")
+    nombre.className = "gastosConceptoMenuNombre"
+    nombre.textContent = concepto
+    const detalle = document.createElement("span")
+    detalle.className = "gastosConceptoMenuVeces"
+    detalle.textContent = textoVecesConcepto(veces)
+    item.append(nombre, detalle)
+    // mousedown y no click: con click el campo pierde el foco antes y el blur
+    // cierra el menú sin que la opción llegue a elegirse.
+    item.addEventListener("mousedown", (event) => {
+        event.preventDefault()
+        alElegir()
+    })
+    return item
+}
+
+/** Coloca el menú bajo el campo, o encima si abajo no cabe. */
+function posicionarMenuConcepto(menu, input) {
+    const rect = input.getBoundingClientRect()
+    menu.style.left = `${Math.round(rect.left)}px`
+    menu.style.width = `${Math.round(rect.width)}px`
+    const alto = Math.min(menu.scrollHeight, 240)
+    const cabeDebajo = window.innerHeight - rect.bottom - 8 >= alto
+    menu.style.top = `${Math.round(cabeDebajo || rect.top < alto ? rect.bottom + 4 : rect.top - alto - 4)}px`
+}
+
 function openGastoMovementModal(rowIndex = -1) {
     const currentRows = currentGastosData?.months?.[currentGastosMonth]?.rows || []
     const isEdit = rowIndex >= 0
@@ -1337,6 +1631,7 @@ function openGastoMovementModal(rowIndex = -1) {
         submitLabel: "Guardar",
         modalClass: "gastosCreateModalWide",
         dosColumnas: true,
+        onReady: (modal) => activarSugerenciasConcepto(modal, "gastosMovimientoNombre", "gastosMovimientoTipo"),
         onSubmit: async ({ getValue, setFeedback }) => {
             const fecha = String(getValue("gastosMovimientoFecha")).trim()
             const nombre = String(getValue("gastosMovimientoNombre")).trim()
@@ -1689,23 +1984,33 @@ function openGastoElegirTipoModal() {
     overlay.className = "modalOverlay"
 
     const modal = document.createElement("div")
-    modal.className = "assetModal gastosCreateModal"
+    modal.className = "assetModal gastosCreateModal gastosElegirModal"
     modal.setAttribute("role", "dialog")
     modal.setAttribute("aria-modal", "true")
     modal.setAttribute("aria-labelledby", "gastosElegirTipoTitle")
+    modal.setAttribute("aria-describedby", "gastosElegirTipoSubtitulo")
     modal.innerHTML = `
         <h3 class="assetModalTitle" id="gastosElegirTipoTitle">Añadir gasto</h3>
-        <div class="segAddOpciones">
-            <button type="button" class="segAddOpcion" id="gastosElegirNormalBtn" data-no-autohide="true">
-                <strong>Gasto normal</strong>
-                <span>Un pago que asumes entero, con su tipo y su cuenta.</span>
+        <p class="gastosElegirSubtitulo" id="gastosElegirTipoSubtitulo">¿Lo pagas tú solo o lo compartes?</p>
+        <div class="gastosElegirOpciones">
+            <button type="button" class="gastosElegirOpcion" id="gastosElegirNormalBtn" data-no-autohide="true">
+                <span class="gastosElegirIcono">${iconoHtml("Billete")}</span>
+                <span class="gastosElegirTexto">
+                    <strong class="gastosElegirNombre">Gasto normal</strong>
+                    <span class="gastosElegirDescripcion">Un pago que asumes entero, con su tipo y su cuenta.</span>
+                    <span class="gastosElegirEjemplo">Ej: la compra del súper</span>
+                </span>
             </button>
-            <button type="button" class="segAddOpcion" id="gastosElegirFraccionadoBtn" data-no-autohide="true">
-                <strong>Gasto fraccionado</strong>
-                <span>Pagas el total y otros te devuelven su parte a las cuentas que elijas.</span>
+            <button type="button" class="gastosElegirOpcion" id="gastosElegirFraccionadoBtn" data-no-autohide="true">
+                <span class="gastosElegirIcono">${iconoHtml("Usuario")}</span>
+                <span class="gastosElegirTexto">
+                    <strong class="gastosElegirNombre">Gasto fraccionado</strong>
+                    <span class="gastosElegirDescripcion">Pagas el total y otros te devuelven su parte a las cuentas que elijas.</span>
+                    <span class="gastosElegirEjemplo">Ej: una cena entre tres</span>
+                </span>
             </button>
         </div>
-        <div class="assetModalActions">
+        <div class="assetModalActions gastosElegirAcciones">
             <button type="button" class="cancelButton" id="gastosElegirCancelarBtn">Cancelar</button>
         </div>
     `
@@ -1823,6 +2128,7 @@ async function openGastoFraccionadoModal(rowIndex = -1) {
         submitLabel: "Guardar",
         modalClass: "gastosCreateModalWide",
         onReady: (modal) => {
+            activarSugerenciasConcepto(modal, "gastosFraccionadoNombre", "gastosFraccionadoTipo")
             const lista = modal.querySelector("#gastosFraccionadoDevoluciones")
             const resumen = modal.querySelector("#gastosFraccionadoResumen")
 

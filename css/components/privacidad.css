@@ -217,6 +217,13 @@ body.money-hidden #metricasTopBody td:nth-child(n + 4) {
     pointer-events: none;
 }
 
+/* resumen anual - importes de las tablas */
+body.money-hidden .raMoney {
+    filter: blur(7px);
+    user-select: none;
+    pointer-events: none;
+}
+
 /* asset detail - ops spot completadas */
 body.money-hidden .assetCompletedOpsTable td:nth-child(4),
 body.money-hidden .assetCompletedOpsTable td:nth-child(5),
@@ -261,7 +268,8 @@ body.money-hidden
         .calFinDayAmount,
         .calFinSideAmount,
         .pnMoney,
-        .pinvMoney
+        .pinvMoney,
+        .raMoney
     ),
 body.money-hidden
     :is(
@@ -292,7 +300,8 @@ body.money-hidden
         .calFinDayAmount,
         .calFinSideAmount,
         .pnMoney,
-        .pinvMoney
+        .pinvMoney,
+        .raMoney
     )
     * {
     color: var(--text-muted) !important;

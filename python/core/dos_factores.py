@@ -57,7 +57,7 @@ LARGOS_FRASE = (6, 12, 24)
 DIGITOS_CODIGO = 6
 # Para qué se pidió cada código. Un código enviado para entrar no sirve para
 # desactivar la 2FA desde Ajustes, ni al revés.
-PROPOSITOS = frozenset({"login", "activar", "desactivar", "telegram"})
+PROPOSITOS = frozenset({"login", "activar", "desactivar", "telegram", "tls"})
 # Reenvíos por reto. Sin tope, reenviar renovaría los intentos sin fin mientras
 # el reto siga vivo; el bloqueo por IP ya lo frena, esto lo deja acotado aunque
 # el atacante cambie de IP.
@@ -283,6 +283,9 @@ def _textoCodigo(codigo: str, proposito: str) -> str:
                 f"Caduca en {minutos} min. Si no has sido tú, alguien conoce tu contraseña: cámbiala.")
     if proposito == "telegram":
         return (f"Código para cambiar el bot o el chat de Telegram de PortfolioManager: {codigo}\n"
+                f"Caduca en {minutos} min. Si no has sido tú, no lo compartas y cambia la contraseña.")
+    if proposito == "tls":
+        return (f"Código para bloquear un aparato o cerrar su sesión en PortfolioManager: {codigo}\n"
                 f"Caduca en {minutos} min. Si no has sido tú, no lo compartas y cambia la contraseña.")
     accion = "activar" if proposito == "activar" else "desactivar"
     return f"Código para {accion} la verificación en dos pasos: {codigo}\nCaduca en {minutos} min."

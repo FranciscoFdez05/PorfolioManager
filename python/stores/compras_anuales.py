@@ -1,9 +1,10 @@
 """Compras de cada año y rendimiento de lo que sigue en cartera de ellas.
 
-Alimenta el «Resumen anual de activos» de Métricas: para cada año, qué activos
+Alimenta la página «Resumen anual» de Planificación: para cada año, qué activos
 se compraron, cuánto se invirtió, qué parte sigue en cartera y cuánto rinde hoy
-esa parte. Lo ya vendido solo cuenta como porcentaje vendido; su ganancia es
-cosa del FIFO fiscal de Ventas.
+esa parte. Lo ya vendido cuenta como porcentaje y coste vendido; su ganancia es
+cosa del FIFO fiscal de Ventas. Lo que se fue en comisiones (en cripto de una
+venta o de red de una transferencia) va aparte: no es una venta.
 
 La posición sale de `stores.rendimiento_activo`, el mismo FIFO que valora la
 ficha y la tabla principal, para que la suma de todos los años cuadre con el
@@ -37,8 +38,9 @@ def resumenComprasPorAnio(conn, tipo: Callable | None = None) -> dict:
             Por defecto, `tipoActualConMemo()`; se inyecta en los tests.
 
     Returns:
-        `{"anios": [...], "sinTipo": [...]}`. `anios` va del más reciente al más
-        antiguo y cada año lleva sus activos ordenados por importe comprado.
+        `{"anios": [...], "total": {...} | None, "sinTipo": [...]}`. `anios` va del
+        más reciente al más antiguo y cada año lleva sus activos ordenados por
+        importe comprado. `total` suma todos los años (None si no hay compras).
         `sinTipo` lista las divisas sin cambio conocido, cuyos importes se han
         sumado sin convertir.
 
@@ -55,23 +57,28 @@ def resumenComprasPorAnio(conn, tipo: Callable | None = None) -> dict:
         datos = posiciones.get(activo["id"])
         if datos is None:
             continue
-        for anio, fila in _comprasDeActivo(activo, datos, tipo, sinTipo).items():
+        for anio, fila in _comprasDeActivo(activo, datos, tipo, sinTipo, conn).items():
             activosPorAnio.setdefault(anio, []).append(fila)
 
     if sinTipo:
         log.warning("[compras_anuales] Sin cambio a EUR para %s; importes sin convertir", sorted(sinTipo))
 
-    anios = [_resumenDelAnio(anio, filas) for anio, filas in sorted(activosPorAnio.items(), reverse=True)]
-    return {"anios": anios, "sinTipo": sorted(sinTipo)}
+    costeVivoCartera = sum((f["costeVivo"] for filas in activosPorAnio.values() for f in filas), CERO)
+    anios = [
+        _resumenDelAnio(anio, filas, costeVivoCartera)
+        for anio, filas in sorted(activosPorAnio.items(), reverse=True)
+    ]
+    total = _resumenTotal(activosPorAnio) if activosPorAnio else None
+    return {"anios": anios, "total": total, "sinTipo": sorted(sinTipo)}
 
 
-def _comprasDeActivo(activo, datos: dict, tipo: Callable, sinTipo: set) -> dict[int, dict]:
+def _comprasDeActivo(activo, datos: dict, tipo: Callable, sinTipo: set, conn=None) -> dict[int, dict]:
     """Fila de un activo por cada año en que tuvo entradas, en euros (sin redondear)."""
     moneda = str(activo["currency"] or EURO).strip().upper() or EURO
     esCripto = str(activo["type"] or "").strip().lower() == "cripto"
     compras = rendimiento_activo.comprasPorAnio(
         datos["filas"], datos["operaciones"], esCripto, datos["ventas"],
-        datos["transacciones"], datos["conversiones"], moneda, tipo,
+        datos["transacciones"], datos["conversiones"], moneda, tipo, conn, activo["id"],
     )
     factor = _factorAEuros(moneda, tipo, sinTipo)
     precio = rendimiento_activo.numero(activo["price"])
@@ -86,9 +93,13 @@ def _comprasDeActivo(activo, datos: dict, tipo: Callable, sinTipo: set) -> dict[
             "tipo": activo["type"] or "",
             "cantidadComprada": compra.cantidadComprada,
             "cantidadViva": compra.cantidadViva,
+            "entradas": compra.entradas,
+            "cantidadComisiones": compra.cantidadComisiones,
             "comprado": compra.costeComprado * factor,
+            "costeComisiones": compra.costeComisiones * factor,
             "costeVivo": compra.costeVivo * factor,
             "valorActual": compra.cantidadViva * precio * factor,
+            "precioActual": precio * factor,
         }
     return filas
 
@@ -108,43 +119,92 @@ def _factorAEuros(moneda: str, tipo: Callable, sinTipo: set) -> Decimal:
     return cambio
 
 
-def _resumenDelAnio(anio: int, filas: list[dict]) -> dict:
-    """Totales de un año y sus activos, listos para JSON."""
+def _agregados(filas: list[dict]) -> dict:
+    """Sumas de coste y valor de un conjunto de filas, ya serializadas.
+
+    El % vendido se pondera por coste: sumar participaciones de activos
+    distintos no significa nada. Las comisiones no cuentan como vendido.
+    """
     comprado = sum((f["comprado"] for f in filas), CERO)
     costeVivo = sum((f["costeVivo"] for f in filas), CERO)
+    costeComisiones = sum((f["costeComisiones"] for f in filas), CERO)
     valorActual = sum((f["valorActual"] for f in filas), CERO)
-    # El % vendido del año se pondera por coste: sumar participaciones de
-    # activos distintos no significa nada.
-    pctVendido = (comprado - costeVivo) / comprado * CIEN if comprado > 0 else CERO
-    activos = sorted((_serializarActivo(f) for f in filas), key=lambda a: a["comprado"], reverse=True)
+    costeVendido = comprado - costeVivo - costeComisiones
+    pctVendido = costeVendido / comprado * CIEN if comprado > 0 else CERO
     return {
-        "anio": anio,
         "comprado": _euros(comprado),
         "costeVivo": _euros(costeVivo),
+        "costeVendido": _euros(costeVendido),
+        "costeComisiones": _euros(costeComisiones),
         "valorActual": _euros(valorActual),
         **_rendimiento(valorActual, costeVivo),
         "pctVendido": _euros(pctVendido),
+        "entradas": sum(f["entradas"] for f in filas),
+    }
+
+
+def _resumenDelAnio(anio: int, filas: list[dict], costeVivoCartera: Decimal) -> dict:
+    """Totales de un año y sus activos, listos para JSON.
+
+    Args:
+        anio: Año de adquisición.
+        filas: Filas de los activos con entradas ese año (sin redondear).
+        costeVivoCartera: Coste vivo de todos los años, para el peso del año.
+    """
+    valorAnio = sum((f["valorActual"] for f in filas), CERO)
+    costeVivo = sum((f["costeVivo"] for f in filas), CERO)
+    activos = sorted(
+        (_serializarActivo(f, valorAnio) for f in filas), key=lambda a: a["comprado"], reverse=True
+    )
+    return {
+        "anio": anio,
+        **_agregados(filas),
+        "pesoCartera": _porcentajeONulo(costeVivo, costeVivoCartera),
         "numActivos": len(activos),
         "activos": activos,
     }
 
 
-def _serializarActivo(fila: dict) -> dict:
+def _resumenTotal(activosPorAnio: dict[int, list[dict]]) -> dict:
+    """Suma de todos los años; un activo comprado en varios años cuenta una vez."""
+    filas = [f for lista in activosPorAnio.values() for f in lista]
+    return {
+        **_agregados(filas),
+        "numActivos": len({f["id"] for f in filas}),
+        "numAnios": len(activosPorAnio),
+    }
+
+
+def _serializarActivo(fila: dict, valorAnio: Decimal) -> dict:
     """Fila de un activo dentro de un año, redondeada una sola vez al final."""
     comprada = fila["cantidadComprada"]
-    pctVendido = (comprada - fila["cantidadViva"]) / comprada * CIEN if comprada > 0 else CERO
+    vendida = comprada - fila["cantidadViva"] - fila["cantidadComisiones"]
+    pctVendido = vendida / comprada * CIEN if comprada > 0 else CERO
+    precioMedio = fila["comprado"] / comprada if comprada > 0 else None
     return {
         "id": fila["id"],
         "nombre": fila["nombre"],
         "tipo": fila["tipo"],
         "cantidadComprada": float(dinero.redondear(comprada, 8)),
         "cantidadViva": float(dinero.redondear(fila["cantidadViva"], 8)),
+        "entradas": fila["entradas"],
         "comprado": _euros(fila["comprado"]),
         "costeVivo": _euros(fila["costeVivo"]),
+        "costeVendido": _euros(fila["comprado"] - fila["costeVivo"] - fila["costeComisiones"]),
+        "costeComisiones": _euros(fila["costeComisiones"]),
         "valorActual": _euros(fila["valorActual"]),
         **_rendimiento(fila["valorActual"], fila["costeVivo"]),
         "pctVendido": _euros(pctVendido),
+        # Precios con más decimales: una cripto de céntimos se quedaría en 0,00.
+        "precioMedio": None if precioMedio is None else float(dinero.redondear(precioMedio, 8)),
+        "precioActual": float(dinero.redondear(fila["precioActual"], 8)),
+        "pesoAnio": _porcentajeONulo(fila["valorActual"], valorAnio),
     }
+
+
+def _porcentajeONulo(parte: Decimal, total: Decimal) -> float | None:
+    """`parte` sobre `total` en %, o None si el total no es positivo."""
+    return _euros(parte / total * CIEN) if total > 0 else None
 
 
 def _rendimiento(valorActual: Decimal, costeVivo: Decimal) -> dict:

@@ -1,8 +1,9 @@
 from decimal import Decimal
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from core import dinero, pnl_divisa
+from core.cache_foto import CachePorFoto
 from core.centimos import importeSql
 from core.db import getActiveDbPath, getDb
 from core.validation import jsonBody
@@ -41,6 +42,8 @@ from stores.helpers import (
 from stores.market_data import edadEnCache, fetchAssetQuote
 
 activosBp = Blueprint("activos", __name__)
+
+_cacheComprasAnuales = CachePorFoto(maxEntradas=1)
 
 
 @activosBp.route("/api/activos", methods=["GET"])
@@ -777,7 +780,26 @@ def getMetricasComprasAnuales():
     """Activos comprados cada año y rendimiento de lo que sigue en cartera de ellos.
 
     Returns:
-        JSON `{"ok": True, "anios": [...], "sinTipo": [...]}` (ver
+        JSON `{"ok": True, "anios": [...], "total": {...}, "sinTipo": [...]}` (ver
         `stores.compras_anuales.resumenComprasPorAnio`).
     """
-    return jsonify({"ok": True, **compras_anuales.resumenComprasPorAnio(getDb())})
+    conn = getDb()
+    tipo = tipoActualConMemo()
+    # Los cambios a euros no están en la base: se anota cada par consultado y la
+    # entrada solo vale si el cambio sigue siendo el mismo (ver core/cache_foto.py).
+    cambiosUsados: dict = {}
+
+    def tipoRegistrado(desde, hacia):
+        cambio = tipo(desde, hacia)
+        cambiosUsados[(desde, hacia)] = cambio
+        return cambio
+
+    def construir():
+        resumen = compras_anuales.resumenComprasPorAnio(conn, tipoRegistrado)
+        return jsonify({"ok": True, **resumen}).get_data(), cambiosUsados
+
+    cuerpo = _cacheComprasAnuales.obtener(
+        conn, "compras-anuales", construir,
+        lambda usados: all(tipo(*par) == cambio for par, cambio in usados.items()),
+    )
+    return current_app.response_class(cuerpo, mimetype="application/json")
