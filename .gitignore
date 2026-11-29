@@ -54,6 +54,10 @@ API/satoshi_vigilancia.json
 API/.*.lock
 # Lecturas guardadas del detalle de cada wallet (cifradas, con sus bloqueos)
 API/wallets_lecturas/
+# Lo mismo por portfolio: cada uno guarda sus claves, wallets y bloqueos aqui
+# en tiempo de ejecucion. Si se versionan, el pull del actualizador choca con
+# los que ya existen en el servidor y aborta.
+API/portfolios/
 !API/.gitkeep
 
 # =========================
