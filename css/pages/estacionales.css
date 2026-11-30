@@ -1,0 +1,229 @@
+/* Planificación > Estacionales. Hereda la maqueta de Métricas (.metricasPage) y
+   la tabla y los botones de año de los estacionales de la ficha (components.css). */
+
+.estacionalesPage .metricasSection > .metricasChartCard:not(:last-child),
+.estacionalesPage .metricasSection > .metricasKpiRow {
+    margin-bottom: 16px;
+}
+
+/* Tipos, activos, unidad y escala: en pantallas estrechas bajan de fila en vez
+   de salirse. */
+.estControles {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/* Tipo con solo algunos de sus activos elegidos: ni marcado ni apagado. */
+.estTipos .mToggleBtn.estParcial {
+    color: var(--accent);
+    border-color: var(--accent);
+    border-style: dashed;
+}
+
+/* ── Desplegable de activos ── */
+.estActivosMenu {
+    position: relative;
+}
+
+.estActivosBoton::after {
+    content: "▾";
+    margin-left: 6px;
+}
+
+.estActivosPanel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 200;
+    width: 300px;
+    max-width: calc(100 * var(--vw) - 32px);
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid var(--btn-border);
+    border-radius: 12px;
+    background: var(--bg-surface);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.estActivosPanel.hidden {
+    display: none;
+}
+
+.estActivosLista {
+    max-height: calc(50 * var(--vh));
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.estActivosGrupo {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.estActivosTipo,
+.estActivosItem {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.estActivosTipo {
+    font-weight: 700;
+    color: var(--text-muted);
+}
+
+.estActivosItem {
+    padding-left: 22px;
+}
+
+.estActivosTipo:hover,
+.estActivosItem:hover {
+    background: var(--btn-bg-hover);
+}
+
+.estActivosItem span:first-of-type {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.estActivosVendido {
+    margin-left: 6px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+.estTarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* ── Bloques plegables (<details>): el título es el botón que los abre y cierra ── */
+.estBloque > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.estBloque > summary::-webkit-details-marker {
+    display: none;
+}
+
+.estBloque > summary::before {
+    content: "▸";
+    display: inline-block;
+    transition: transform 0.15s;
+}
+
+.estBloque[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.estBloque:not([open]) > summary {
+    margin-bottom: 0;
+}
+
+/* ── Desplegable de años: cerrado por defecto y, abierto, del ancho de sus años ── */
+.estAniosDesplegable > summary {
+    display: inline-flex;
+    list-style: none;
+    cursor: pointer;
+}
+
+.estAniosDesplegable > summary::-webkit-details-marker {
+    display: none;
+}
+
+.estAniosDesplegable > summary::after {
+    content: "▾";
+    margin-left: 6px;
+}
+
+.estAniosCuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.estActivosAcciones {
+    align-self: flex-start;
+}
+
+/* La caja de años mide lo que sus botones y crece con cada año; solo al llegar
+   al ancho de la tarjeta baja de fila. Métricas corta toda tira a 560 px con
+   scroll lateral (.metricasPage .mToggleGroup), que aquí escondía años. */
+.metricasPage .mToggleGroup.estAnios,
+.metricasPage .mToggleGroup.estTipos {
+    flex-wrap: wrap;
+    max-width: none;
+    overflow: visible;
+}
+
+.metricasPage .mToggleGroup.estAnios {
+    align-self: flex-start;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.estAnios .mToggleBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.estAnios .mToggleBtn:not(.active) {
+    opacity: 0.55;
+}
+
+/* Chart.js necesita un contenedor con altura propia para no crecer sin fin. */
+.estLienzo {
+    position: relative;
+    height: clamp(320px, calc(55 * var(--vh)), 640px);
+}
+
+/* La media es la fila que se lee primero: va resaltada sobre el pie. */
+.estTablaMensual tfoot .estFilaMedia th,
+.estTablaMensual tfoot .estFilaMedia td {
+    font-size: 12px;
+    font-weight: 700;
+    border-top: 2px solid var(--border-mid);
+}
+
+/* ── Comparativa por tipo y activo ── */
+.estComparativaScroll {
+    overflow-x: auto;
+}
+
+.estComparativa th[scope="row"] {
+    white-space: nowrap;
+    text-align: left;
+}
+
+.estComparativa .estComparativaNivel0 th,
+.estComparativa .estComparativaNivel0 td {
+    font-weight: 700;
+    border-bottom: 2px solid var(--border-mid);
+}
+
+.estComparativa .estComparativaNivel1 th[scope="row"] {
+    font-weight: 400;
+}

@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.1.0-blue" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.2.0-blue" alt="Version"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -27,6 +27,7 @@ Market quotes are optional: without API keys you enter prices yourself. The inte
 - **Spanish taxation**: sales with FIFO, the two-month rule and loss offsetting; mergers and share exchanges entered by hand, keeping the cost and purchase date of each lot; annual report in CSV and HTML.
 - **Metrics**: TWR, XIRR, drawdown, volatility and comparison against indices.
 - **Yearly summary** (under Planning): the assets bought each year with their average price, what was sold and how they have performed, the split by asset type, the best and worst assets, and the days and daily candles with the portfolio's biggest gains and losses, in € and %.
+- **Seasonality** (under Planning): how much your money gained or lost each year and month with the positions you actually held at each moment (sold ones included): calendar years overlaid from January to December, a month-by-month table with the average of each month and a comparison by asset, in euros or %, for everything, one or several types (crypto, stocks, ETFs, commodities) or any assets you pick.
 - **Crypto**: stablecoins, trades, conversions, staking and earn. Read-only wallet linking (Bitcoin by address —Legacy, SegWit or Taproot—, xpub/ypub/zpub —including Taproot accounts— or single public key, with automatic format detection; Ethereum and BNB Smart Chain by address or public key; Solana and XRP) that imports on-chain movements into Transactions, plus a **Seguimiento** page with the balance, euro value and latest movements of your own wallets and of third-party ones you follow, with optional Telegram alerts on every new movement; addresses and xpubs are stored encrypted and never shown in full.
 - **Alerts**: per-asset price alerts and sharp-drop and sharp-rise, position return, price vs. average cost, missing quote, portfolio value, portfolio drop and asset weight alerts (on one asset or the whole portfolio) sent by Telegram, watched by the server even with the web app closed.
 - **Operations**: automatic backups, Telegram alerts and commands, optional two-step login with a code sent by Telegram, HTTPS enabled from the app itself, and an iOS Shortcut to log expenses from your phone.

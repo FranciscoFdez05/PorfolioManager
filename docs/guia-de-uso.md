@@ -8,6 +8,7 @@ Cómo se usa cada parte de la aplicación. La instalación y la configuración d
 - [Módulos del menú](#módulos-del-menú)
 - [Gráfico de un activo](#gráfico-de-un-activo)
 - [Mercado de un activo](#mercado-de-un-activo)
+- [Estacionales de la cartera](#estacionales-de-la-cartera)
 - [Mi dinero](#mi-dinero)
 - [Cripto: wallets enlazadas](#cripto-wallets-enlazadas)
   - [Enlazar una wallet](#enlazar-una-wallet)
@@ -85,6 +86,20 @@ La pestaña **Mercado** de la ficha enseña cómo está el activo, no tu posici�
 - Hace falta que el activo tenga un ticker de TradingView con mercado (`MERCADO:TICKER`); se asigna en **Editar activo**. Si no lo tiene, la pestaña lo avisa.
 - Lo que un proveedor no publica se muestra como «—» o se omite: nada se estima. Si Binance no tiene un perpetuo USDT de esa moneda (o bloquea tu región), el bloque de derivados lo dice.
 - La capitalización y el volumen de una cripto son de la moneda, en dólares, no del par concreto en el que cotiza tu activo.
+
+## Estacionales de la cartera
+
+**Planificación › Estacionales** enseña cuánto ha ganado o perdido tu dinero cada año y cada mes, con lo que tenías de verdad en cada momento: si compraste en marzo, ese año cuenta desde marzo y con lo que tenías; los activos que ya vendiste cuentan en los años en que los tuviste. Va con el módulo Planes.
+
+- **Todo / Cripto / Acciones / ETFs / Comoditis…**: botones por tipo de activo (salen los tipos que tienes). Con todo elegido, pulsar un tipo deja solo ese tipo; pulsar otro lo añade y pulsar uno ya elegido lo quita. Un tipo con solo algunos activos elegidos se ve con borde discontinuo.
+- **Activos**: desplegable con casillas agrupadas por tipo para elegir uno, varios o todos (con **Todos** y **Ninguno**). Los vendidos llevan la marca «vendido». La elección se recuerda.
+- **Euros / %**: en euros, lo ganado o perdido; en %, la rentabilidad de tu dinero, que encadena la de cada día sobre lo que tenías invertido, así que no pesa cuánto metiste o sacaste. **Lineal / Log** (solo en %) cambia la escala del gráfico.
+- **Cifras de arriba**: desde el principio (desde la primera compra), año en curso, media de los años cerrados (sin el año en curso), cuántos acabaron al alza y el mejor y el peor mes de media.
+- **Bloques plegables**: pulsa el título de **Resultado acumulado de cada año**, **Resultado mensual por años** o **Comparativa por activo** para cerrarlo o abrirlo; se recuerda cómo lo dejaste.
+- **Gráfico**: una línea por año con lo acumulado desde el 1 de enero; el primer año empieza el día de tu primera compra y salen todos los años en que tuviste activos. Los años se eligen en el desplegable **Años** (cerrado por defecto): al abrirlo muestra un botón por año con su resultado, en una caja que crece según los años que tengas. Por defecto se ven todos. Un año con `*` es uno en que empezaste a invertir después de la primera semana de enero.
+- **Tabla**: el resultado de cada mes y de cada año, con una fila **Media** y otra con cuántos años subió y cayó cada mes. Un mes en que no tenías nada invertido sale con «—».
+- **Comparativa por activo**: una fila para lo elegido y una por activo, en el mismo orden que la Vista general, con su valor hoy, el resultado de cada año y el total, para ver qué ha ido mejor.
+- Cada día cuenta lo que tenías el día anterior por lo que se movió el precio, más lo que ganaste o perdiste al comprar o vender por encima o por debajo del cierre de ese día. Comprar o vender no es ganancia. Los precios son los del gráfico de la ficha (velas diarias de TradingView en euros o, sin ticker, el histórico propio). No incluye comisiones ni dividendos, así que el total puede diferir unos euros del rendimiento de la ficha.
 
 ## Mi dinero
 

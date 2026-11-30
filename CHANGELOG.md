@@ -22,6 +22,32 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.2.0] — 2026-11-30
+
+Planificación estrena **Estacionales**: lo que ha ganado o perdido tu dinero
+cada año y cada mes con las posiciones que tenías de verdad en cada momento.
+
+**Esquema de base de datos:** no lo toca (sigue en el **43**).
+
+**Al actualizar:** nada que hacer.
+
+### Añadido
+
+- **Planificación › Estacionales.** Página nueva con lo que ha ganado o
+  perdido tu dinero cada año y cada mes, con las posiciones que tenías de verdad
+  en cada momento (también las ya vendidas): gráfico de años superpuestos,
+  tabla mensual por años con fila de media y comparativa por activo. Se
+  elige todo, uno o varios tipos (Cripto, Acciones, ETFs, Comoditis…) o los
+  activos sueltos que quieras, en euros o en %. Comprar o vender no cuenta como
+  ganancia; sí lo que pagaste de más o de menos respecto al cierre del día.
+  Cifras de cabecera: desde el principio, año en curso, media anual, años al
+  alza y mejor y peor mes. Empieza el día de la primera compra y solo muestra
+  los años en que tuviste activos; los años se eligen en un desplegable y el
+  gráfico, la tabla y la comparativa se pueden plegar. La comparativa sigue el
+  orden de la Vista general.
+
+---
+
 ## [6.1.0] — 2026-11-29
 
 El resumen anual de activos pasa a tener página propia, con los días y velas

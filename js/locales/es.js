@@ -63,6 +63,7 @@ window.i18nDiccionarios.es = {
         alertas: "Alertas",
         ultimosAvisos: "Últimos avisos",
         resumenAnual: "Resumen anual",
+        estacionales: "Estacionales",
         herramientas: "Herramientas",
         metricas: "Métricas",
         ocultarValores: "Ocultar valores",

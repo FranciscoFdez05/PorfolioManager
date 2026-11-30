@@ -60,6 +60,7 @@ window.i18nDiccionarios.en = {
         alertas: "Alerts",
         ultimosAvisos: "Recent alerts",
         resumenAnual: "Yearly summary",
+        estacionales: "Seasonality",
         herramientas: "Tools",
         metricas: "Metrics",
         ocultarValores: "Hide values",

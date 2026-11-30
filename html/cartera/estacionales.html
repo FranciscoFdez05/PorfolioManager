@@ -1,0 +1,107 @@
+<div class="metricasPage estacionalesPage">
+
+    <div class="metricasHeader">
+        <h2 class="metricasTitle">Estacionales</h2>
+        <div id="estLoading" class="metricasLoading">Cargando posiciones...</div>
+    </div>
+
+    <div class="raVacio hidden" id="estVacio">
+        <strong id="estVacioTitulo">Todavía no hay posiciones</strong>
+        <span id="estVacioTexto">Cuando compres algún activo, aquí verás cuánto ha ganado o perdido tu dinero cada año y cada mes, junto o activo por activo.</span>
+    </div>
+
+    <!-- -- Controles y cifras -- -->
+    <div class="metricasSection hidden" id="estSeccion">
+        <div class="metricasSectionHeader">
+            <div class="mGastosHeaderLeft estControles">
+                <div class="mToggleGroup estTipos" id="estTipos" role="group" aria-label="Tipos de activo"></div>
+                <div class="estActivosMenu" id="estActivosMenu">
+                    <button type="button" class="mToggleBtn estActivosBoton" id="estActivosBoton" aria-haspopup="true" aria-expanded="false" aria-controls="estActivosPanel">Activos</button>
+                    <div class="estActivosPanel hidden" id="estActivosPanel" role="dialog" aria-label="Elegir activos">
+                        <div class="mToggleGroup estActivosAcciones">
+                            <button type="button" class="mToggleBtn" data-est-todos="1">Todos</button>
+                            <button type="button" class="mToggleBtn" data-est-todos="0">Ninguno</button>
+                        </div>
+                        <div class="estActivosLista" id="estActivosLista"></div>
+                    </div>
+                </div>
+                <div class="mToggleGroup" id="estModo" role="group" aria-label="Unidad">
+                    <button type="button" class="mToggleBtn active" data-est-modo="eur" title="Euros ganados o perdidos">Euros</button>
+                    <button type="button" class="mToggleBtn" data-est-modo="pct" title="Rentabilidad de tu dinero, sin que pese lo que metiste o sacaste">%</button>
+                </div>
+                <div class="mToggleGroup" id="estEscala" role="group" aria-label="Escala del gráfico">
+                    <button type="button" class="mToggleBtn active" data-est-escala="lineal">Lineal</button>
+                    <button type="button" class="mToggleBtn" data-est-escala="log">Log</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="metricasKpiRow">
+            <div class="metricasKpiGroup mkpiGroupPortfolio">
+                <span class="metricasKpiGroupLabel" id="estKpiEtiqueta">Toda la cartera</span>
+                <div class="metricasKpiCards">
+                    <div class="metricasKpiCard" data-mhelp="Lo que ha ganado o perdido tu dinero desde la primera compra.">
+                        <div class="mkpiLabel">Desde el principio</div>
+                        <div class="mkpiValue" id="estKpiTotal">---</div>
+                        <div class="mkpiSubValue" id="estKpiTotalSub">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Lo que lleva ganado o perdido tu dinero este año.">
+                        <div class="mkpiLabel">Año en curso</div>
+                        <div class="mkpiValue" id="estKpiYtd">---</div>
+                        <div class="mkpiSubValue" id="estKpiYtdSub">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Media de los años cerrados, sin el año en curso.">
+                        <div class="mkpiLabel">Media anual</div>
+                        <div class="mkpiValue" id="estKpiMedia">---</div>
+                        <div class="mkpiSubValue" id="estKpiMediaSub">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Años cerrados que acabaron en positivo.">
+                        <div class="mkpiLabel">Años al alza</div>
+                        <div class="mkpiValue" id="estKpiAlza">---</div>
+                        <div class="mkpiSubValue" id="estKpiAlzaSub">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Mes con el mejor resultado medio de todos los años.">
+                        <div class="mkpiLabel">Mejor mes</div>
+                        <div class="mkpiValue" id="estKpiMejor">---</div>
+                        <div class="mkpiSubValue" id="estKpiMejorSub">---</div>
+                    </div>
+                    <div class="metricasKpiCard" data-mhelp="Mes con el peor resultado medio de todos los años.">
+                        <div class="mkpiLabel">Peor mes</div>
+                        <div class="mkpiValue" id="estKpiPeor">---</div>
+                        <div class="mkpiSubValue" id="estKpiPeorSub">---</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- -- Bloques plegables: cada uno recuerda si está abierto (estacionalesPlegados) -- -->
+
+        <!-- -- Gráfico de años superpuestos -- -->
+        <details class="metricasChartCard estTarjeta estBloque" data-est-bloque="grafico" open>
+            <summary class="metricasChartTitle" id="estGraficoTitulo">Resultado acumulado de cada año</summary>
+            <details class="estAniosDesplegable" id="estAniosDesplegable">
+                <summary class="mToggleBtn" id="estAniosResumen">Años</summary>
+                <div class="estAniosCuerpo">
+                    <div class="mToggleGroup estAnios" id="estAnios" role="group" aria-label="Años a comparar"></div>
+                </div>
+            </details>
+            <div class="estLienzo" id="estLienzo"><canvas id="estCanvas"></canvas></div>
+            <p class="detMkEmpty hidden" id="estGraficoVacio"></p>
+        </details>
+
+        <!-- -- Tabla mensual -- -->
+        <details class="metricasChartCard estTarjeta estBloque" data-est-bloque="tabla" open>
+            <summary class="metricasChartTitle">Resultado mensual por años</summary>
+            <div id="estTabla"></div>
+        </details>
+
+        <!-- -- Comparativa por activo -- -->
+        <details class="metricasChartCard metricasTableCard estTarjeta estBloque" data-est-bloque="comparativa" id="estComparativaTarjeta" open>
+            <summary class="metricasChartTitle mFinTablaTitulo">Comparativa por activo</summary>
+            <div class="estComparativaScroll" id="estComparativa"></div>
+        </details>
+
+        <div class="mChartNota" id="estNota"></div>
+    </div>
+
+</div>

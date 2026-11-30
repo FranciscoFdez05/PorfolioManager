@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.1.0-blue" alt="Versión"></a>
+  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.2.0-blue" alt="Versión"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -27,6 +27,7 @@ Las cotizaciones externas son opcionales: sin claves de API, los precios los int
 - **Fiscalidad española**: ventas con FIFO, regla de los dos meses y compensación de pérdidas; fusiones y canjes de valores a mano, conservando el coste y la fecha de cada lote; informe anual en CSV y HTML.
 - **Métricas**: TWR, XIRR, drawdown, volatilidad y comparación con índices.
 - **Resumen anual** (en Planificación): los activos comprados cada año con su precio medio, lo vendido y su rendimiento, el reparto por tipo, los mejores y peores activos, y los días y velas diarias en que más ganó y perdió la cartera, en € y en %.
+- **Estacionales** (en Planificación): cuánto ha ganado o perdido tu dinero cada año y cada mes con las posiciones que tenías de verdad en cada momento (vendidas incluidas): años naturales superpuestos de enero a diciembre, tabla mes a mes con la media de cada mes y comparativa por activo, en euros o en %, de todo, uno o varios tipos (cripto, acciones, ETFs, comoditis) o los activos que elijas.
 - **Cripto**: stablecoins, operaciones, conversiones, staking y earn. Enlace de wallets en solo lectura (Bitcoin por dirección —Legacy, SegWit o Taproot—, xpub/ypub/zpub —también de cuentas Taproot— o clave pública suelta, con detección automática del formato; Ethereum y BNB Smart Chain por dirección o clave pública; Solana y XRP) que importa los movimientos on-chain a Transacciones, y un apartado **Seguimiento** con el saldo, el valor en euros y los últimos movimientos de tus wallets y de las ajenas que sigas, con avisos opcionales por Telegram de cada movimiento nuevo; las direcciones y xpub se guardan cifradas y nunca se muestran enteras.
 - **Alertas**: alertas de precio por activo y avisos de caídas y subidas bruscas, rentabilidad de la posición, precio frente al precio medio, activos sin cotización, valor y caída de la cartera y peso de un activo (sobre un activo o sobre toda la cartera) por Telegram, vigiladas por el servidor aunque la web esté cerrada.
 - **Operación**: backups automáticos, avisos y comandos por Telegram, verificación en dos pasos opcional con código por Telegram, HTTPS desde la propia aplicación y Atajo de iOS para apuntar gastos desde el móvil.
