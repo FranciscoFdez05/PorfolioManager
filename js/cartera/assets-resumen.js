@@ -21,6 +21,44 @@ async function fetchDivisaBatch({ forzar = false } = {}) {
     return _divisaBatchCache
 }
 
+// La respuesta cambia al guardar un activo o una venta: quien sepa que la base
+// ha cambiado la descarta para que la siguiente lectura sea fresca.
+function invalidarRendimientoBatch() {
+    _divisaBatchCache = null
+}
+
+/**
+ * Texto del aviso de salidas que pedían más participaciones de las que había.
+ *
+ * La posición ya descuenta solo lo disponible (como en el servidor); el aviso
+ * explica por qué la cantidad puede no ser la esperada. Ventas marca esas
+ * mismas ventas con incidencia.
+ *
+ * @param {Array<{fecha: string, cantidad: number, faltan: number, comision: boolean}>} salidas
+ *     `salidasSinExistencias` de /api/activos/rendimiento-batch.
+ * @returns {string} Texto para el `title` del aviso; vacío si no hay ninguna.
+ */
+function textoAvisoExistencias(salidas) {
+    if (!Array.isArray(salidas) || !salidas.length) return ""
+    const primera = salidas[0]
+    const [anio, mes, dia] = String(primera.fecha || "").split("-")
+    const cuando = dia ? `el ${dia}-${mes}-${anio}` : "con fecha ilegible"
+    const faltan = Number(primera.faltan || 0).toLocaleString("es-ES", { maximumFractionDigits: 10 })
+    const cuantas = salidas.length === 1 ? "Una venta o salida pide" : `${salidas.length} ventas o salidas piden`
+    return (
+        `${cuantas} más participaciones de las que había (la primera ${cuando}: faltan ${faltan}). ` +
+        "La cantidad solo descuenta lo disponible. Revisa las compras o la cantidad vendida."
+    )
+}
+
+async function renderAssetAvisoExistencias(assetId) {
+    const marca = document.getElementById("assetStatAvisoExistencias")
+    if (!marca) return
+    const texto = textoAvisoExistencias((await fetchDivisaBatch())[assetId]?.salidasSinExistencias)
+    marca.classList.toggle("hidden", !texto)
+    marca.title = texto
+}
+
 async function renderAssetDivisaBreakdown(assetId) {
     const contenedor = document.getElementById("assetStatDivisa")
     if (!contenedor) return
@@ -1504,7 +1542,11 @@ function renderOverviewRows(rows) {
 
         tr.innerHTML = `
             <td class="mTdRank">${idx + 1}</td>
-            <td class="mTdName">${escapeHtml(row.nombre)}</td>
+            <td class="mTdName">${escapeHtml(row.nombre)}${
+                row._avisoExistencias
+                    ? ` <span class="ventasIncidenciaMarca" title="${escapeAttr(row._avisoExistencias)}">!</span>`
+                    : ""
+            }</td>
             <td>${typeBadge}</td>
             <td>${formatAssetParticipationValue(row.participaciones, row.assetType)}</td>
             <td>${formatMoney(row.promedioCompra, row.currency)}</td>
@@ -1566,10 +1608,14 @@ async function renderVistaGeneralTable() {
             .forEach((r) => console.error("Error procesando activo en vista general:", r.reason))
         const allRows = results.filter((r) => r.status === "fulfilled").map((r) => r.value)
 
+        // Fresco en cada carga de la tabla: una venta guardada desde Ventas no
+        // pasa por la ficha y dejaría el aviso desfasado.
+        const batch = await fetchDivisaBatch({ forzar: true })
         const rows = allRows
             .map((r) => ({
                 ...r,
-                _isOculto: r.hidden || (r.participaciones === 0 && r.invertidoBruto === 0)
+                _isOculto: r.hidden || (r.participaciones === 0 && r.invertidoBruto === 0),
+                _avisoExistencias: textoAvisoExistencias(batch[r.id]?.salidasSinExistencias)
             }))
             .filter((r) => _ovShowHidden || !r._isOculto)
 

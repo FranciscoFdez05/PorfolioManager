@@ -6,6 +6,7 @@ Cómo se usa cada parte de la aplicación. La instalación y la configuración d
 
 - [Primeros pasos](#primeros-pasos)
 - [Módulos del menú](#módulos-del-menú)
+- [Ventas sin existencias en la Cartera](#ventas-sin-existencias-en-la-cartera)
 - [Gráfico de un activo](#gráfico-de-un-activo)
 - [Mercado de un activo](#mercado-de-un-activo)
 - [Estacionales de la cartera](#estacionales-de-la-cartera)
@@ -44,6 +45,14 @@ Cómo se usa cada parte de la aplicación. La instalación y la configuración d
 
 - El módulo principal no se puede ocultar hasta elegir otro.
 - La barra de métricas superior tiene su propio interruptor en la misma pantalla.
+
+## Ventas sin existencias en la Cartera
+
+Si una venta, un envío o una comisión pide más participaciones de las que había en esa fecha, la Cartera lo marca con un círculo rojo con **«!»**, el mismo de Ventas: junto a la etiqueta **Cantidad** en la ficha del activo y junto al nombre en la **Vista general**. Al pasar el cursor se ve la fecha de la primera y cuántas participaciones faltan.
+
+- La cantidad no cambia: solo se descuenta lo que había disponible.
+- En **Ventas** esas mismas ventas salen con incidencia.
+- Suele deberse a una compra que falta o a una cantidad vendida mal escrita. Al corregirla, el aviso desaparece.
 
 ## Gráfico de un activo
 

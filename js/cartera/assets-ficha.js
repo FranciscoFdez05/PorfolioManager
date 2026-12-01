@@ -47,7 +47,7 @@ function renderAssetTablePage(asset) {
                         <span class="assetStatValue" id="assetStatNetoActual">—</span>
                     </div>
                     <div class="assetStatCard">
-                        <span class="assetStatLabel">Cantidad</span>
+                        <span class="assetStatLabel">Cantidad<span class="ventasIncidenciaMarca assetStatAvisoExistencias hidden" id="assetStatAvisoExistencias">!</span></span>
                         <span class="assetStatValue" id="assetStatCantidad">—</span>
                     </div>
                     <div class="assetStatCard">
@@ -425,6 +425,8 @@ function syncAssetSpotEmptyState() {
 document.addEventListener("activo-guardado", (evento) => {
     const { id, revision, fusionado } = evento.detail || {}
     if (!id || id !== currentAssetId) return
+    // Lo guardado cambia el rendimiento y el aviso de existencias del servidor.
+    invalidarRendimientoBatch()
 
     if (Number.isInteger(revision)) currentAssetRevision = revision
     if (fusionado && document.getElementById("assetOperationsBody")) {
@@ -1410,6 +1412,9 @@ function initAssetTableLogic(asset) {
         })
     })
 
+    // Al abrir la ficha, lo del servidor puede haber cambiado desde otra
+    // pantalla (una venta guardada en Ventas, por ejemplo).
+    invalidarRendimientoBatch()
     refreshAssetHeaderStats(asset)
 
     if (assetOperationsBody) {
@@ -1560,6 +1565,7 @@ function refreshAssetHeaderStats(asset) {
             pnlPctEl.classList.toggle("assetStatNegative", pnlPct < 0)
         }
         renderAssetDivisaBreakdown(asset.id)
+        renderAssetAvisoExistencias(asset.id)
     })
 }
 

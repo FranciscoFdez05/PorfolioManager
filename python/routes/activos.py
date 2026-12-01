@@ -171,6 +171,15 @@ def getRendimientoBatch():
             "moneda": moneda,
             **descomposicion.comoDict(),
         }
+        # Ventas o salidas que pedían más de lo que había. La posición ya se llevó
+        # lo disponible; esto es para que la Cartera lo avise como hace Ventas,
+        # donde esas mismas ventas salen con incidencia.
+        result[assetId]["salidasSinExistencias"] = [
+            salida.paraJson() for salida in rendimiento_activo.salidasSinExistencias(
+                rows, opsDelActivo, esCriptoActivo, datos.get("ventas", []), datos.get("transacciones", []),
+                datos.get("conversiones", []), conn=conn, assetId=assetId,
+            )
+        ]
 
     return jsonify(result)
 

@@ -628,7 +628,7 @@ Lo calcula el servidor. Las compras salen de `stores/compras_anuales.py` (`GET /
 
 - El coste es el bruto del lote (comisiones incluidas): el rendimiento de cada año ya va neto de ellas. El precio medio es el coste de todo lo comprado ese año entre las participaciones compradas.
 - Lo vendido solo aparece como % y coste vendido; su ganancia o pérdida está en Ventas.
-- Lo que el FIFO descuenta por comisiones (la comisión en cripto de una venta y la de red de una transferencia enviada o entre wallets) va en la columna **Comisiones** y no cuenta como vendido. `rendimiento_activo._eventosConComision` emite esas comisiones como eventos aparte, lo que no cambia los lotes vivos.
+- Lo que el FIFO descuenta por comisiones (la comisión en cripto de una venta y la de red de una transferencia enviada o entre wallets) va en la columna **Comisiones** y no cuenta como vendido. `stores/eventos_posicion.py` emite esas comisiones como eventos aparte (`esComision`), lo que no cambia los lotes vivos.
 - Los títulos recibidos en un canje neutral cuentan en el año de los entregados.
 - Los importes en otra divisa se pasan a euros con el cambio de hoy; si falta, se suman sin convertir y la página lo avisa.
 - En días y velas se quita el dinero que entró o salió: una compra no cuenta como ganancia. El porcentaje es sobre el valor al empezar. En cada tramo entre snapshots se usa, entre el flujo guardado y el cambio del invertido, el que mejor explica el cambio de valor; si hubo que estimarlo y aun así queda más de un 5 % sin explicar, el tramo se toma como un salto de datos y no cuenta (`core/dias_extremos.py`, `UMBRAL_SALTO_ESTIMADO`). Las filas con algún tramo estimado salen con `*`; un tramo que cubre varios días por falta de snapshots indica cuántos.
@@ -1404,9 +1404,10 @@ python/
   server.py          arranque de Flask y rutas estáticas
   core/              infraestructura: paths, db, errors, validation, secret_store,
                      seguridad_app, csp, rate_limit; y el cálculo puro:
-                     fifo, fiscal_es, canjes, informe_renta, rentabilidad, pnl_divisa
+                     fifo, fiscal_es, canjes, informe_renta, rentabilidad, pnl_divisa, posicion
   stores/            acceso a datos y sanitización por dominio; además
-                     ventas_fifo, canjes_store, valoracion, market_data, fx_historico, benchmark
+                     ventas_fifo, canjes_store, valoracion, market_data, fx_historico, benchmark,
+                     rendimiento_activo, eventos_posicion
   providers/         clientes de cotizaciones + http/text comunes + api_stats
   admin/             portfolios, backups, credenciales, snapshot_scheduler y los
                      hilos de Telegram (telegram_listener, telegram_comandos, avisos_scheduler)
@@ -1455,6 +1456,7 @@ css/                 variables (maquetación), base, components, responsive
 | `core/estaticos.py` | Versión automática en las URLs de los JS/CSS propios: `index.html` sale con un `?v=` sacado de la fecha y el tamaño de cada fichero, y la URL con la versión vigente se sirve `immutable` un año. La plantilla versionada se guarda en memoria y un hilo la rehace si en el último segundo ha cambiado `index.html` o alguno de esos ficheros. Una URL con un `v` que ya no es el actual se sirve con `no-cache`, así que nunca sale un fichero viejo. Las de `js/vendor/` llevan su `?v=` a mano y no se tocan. |
 | `stores/historico_tipos.py` | Agregado de `asset_snapshots` por fecha y tipo de activo para `/api/portfolio/history/by-type`, en caché por proceso. Se amplía con las filas nuevas y se recalcula entero si cambia otra cosa (purga, tipo o borrado de un activo, restauración o cambio de portfolio). |
 | `core/fifo.py` + `core/fiscal_es.py` + `core/informe_renta.py` | Aritmética de lotes, normativa española y salidas CSV/HTML del ejercicio. La aritmética no caduca y la normativa cambia con cada reforma: por eso están separadas. Ver [Ventas y fiscalidad](#ventas-y-fiscalidad-españa). |
+| `core/posicion.py` + `stores/eventos_posicion.py` + `stores/rendimiento_activo.py` | Posición de cartera: participaciones vivas, coste e invertido de cada activo (tabla principal, ficha, gráficos, valoración, resumen anual). `eventos_posicion` convierte cada fuente (ficha, operaciones, ventas, transacciones, conversiones, canjes) en eventos; `core/posicion` los ordena y los aplica a los lotes, puro como `core/fifo`; `rendimiento_activo` es la fachada que usan rutas y stores, con las cachés y los totales. Dentro de un día sigue la regla del FIFO fiscal (entradas antes que salidas), pero **no es el FIFO fiscal**: una venta mayor que lo disponible se lleva lo que hay en vez de quedarse en incidencia (`tests/test_posicion_contrato_fiscal.py`). Ese hueco no se calla: `rendimiento_activo.salidasSinExistencias` lo lista, `GET /api/activos/rendimiento-batch` lo devuelve en `salidasSinExistencias` y la Cartera pone un «!» junto a la Cantidad de la ficha y al nombre en la Vista general. El `orden` de los eventos sale de cómo se encadenan las fuentes en `construirEventos`; cambiarlo mueve cifras, y `tests/test_posicion_caracterizacion.py` lo detecta. |
 | `core/rentabilidad.py` + `core/pnl_divisa.py` | TWR, XIRR, drawdown y volatilidad sobre los snapshots; y el reparto del resultado entre efecto activo y efecto divisa. Módulos puros: reciben listas y devuelven números, sin Flask ni SQLite. |
 | `stores/market_data.py` | Punto único de despacho de cotizaciones por proveedor. El `if provider ==` vivía dentro de `/api/market/quote`, así que añadir un proveedor arreglaba la pantalla y dejaba el histórico valorando con precios viejos. |
 | `providers/` | Capa común de los cuatro clientes de cotizaciones: `http.py` (reintentos con backoff, `Retry-After`, tope de tamaño de respuesta, JSON malformado tratado como error de red) y `text.py` (formato numérico y normalización de símbolos). |

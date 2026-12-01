@@ -11,6 +11,10 @@ Aquí queda una sola versión, en `Decimal` y con el lector de `core.dinero`. Lo
 importes están en la divisa del activo; el desglose entre efecto activo y efecto
 divisa (con el tipo de cambio de cada compra) lo añade la ruta batch encima de
 estos totales.
+
+Es la fachada del motor de posición: lee las posiciones de la base, incorpora
+los canjes, memoriza y calcula totales. Las filas se convierten en eventos en
+`stores.eventos_posicion` y los lotes se ordenan y consumen en `core.posicion`.
 """
 
 from collections.abc import Callable
@@ -18,23 +22,17 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from core import canjes as canjesFiscal, dinero
+from core import canjes as canjesFiscal, dinero, posicion
 from core.cache_foto import CachePorFoto
 from core.centimos import importeSql
-from core.fifo import FifoError, parseFecha
-from stores import canjes_store
+from core.posicion import EventoPosicion
+from stores import canjes_store, eventos_posicion
+
+# `numero` es parte de la API de este módulo (la usan rutas y stores); vive en
+# `eventos_posicion` junto con el resto de lectores de filas.
+from stores.eventos_posicion import campo, convertir, fechaOrden, monedaDeFila, numero
 
 CERO = Decimal("0")
-
-# Índice a partir del cual van los movimientos de un canje dentro de su día: un
-# canje se ejecuta al cierre, detrás de lo que se compró o vendió ese día (la
-# misma regla que `core.canjes.ORDEN_BASE` en el cálculo fiscal).
-_INDICE_CANJE = 10**9
-
-
-def numero(valor) -> Decimal:
-    """Importe de una columna TEXT; vacío o ilegible cuenta como cero."""
-    return dinero.aDecimalONulo(valor) or CERO
 
 
 @dataclass(frozen=True)
@@ -59,53 +57,6 @@ class Totales:
         }
 
 
-def _campo(fila, nombre: str):
-    """Valor de una columna que puede no venir en la fila (dict o `sqlite3.Row`)."""
-    try:
-        return fila[nombre]
-    except (IndexError, KeyError):
-        return None
-
-
-def _esConversionDeSalida(tipo) -> bool:
-    normalizado = str(tipo or "").strip().lower()
-    return " convertidos" in normalizado or normalizado == "convertidos"
-
-
-def _esConversion(tipo) -> bool:
-    normalizado = str(tipo or "").strip().lower()
-    return _esConversionDeSalida(normalizado) or "convertidos a" in normalizado
-
-
-def _convertir(importe, desde, hacia, tipo):
-    """`importe` pasado de `desde` a `hacia` con el cambio de hoy; igual si no se sabe."""
-    if tipo is None or desde == hacia:
-        return importe
-    cambio = tipo(desde, hacia)
-    return importe * cambio if cambio is not None else importe
-
-
-def _monedaDeFila(fila, moneda) -> str:
-    """Divisa de una compra de cripto; el navegador solo distingue USD de EUR."""
-    return "USD" if str(_campo(fila, "currency") or moneda).strip().upper() == "USD" else "EUR"
-
-
-def _costeDeOperacion(op, cantidad, moneda, tipo):
-    """Coste del lote de una compra de Operaciones, como lo calcula el navegador.
-
-    Precio de la orden por cantidad (el Total se teclea a mano y a veces lleva la
-    comisión dentro, así que solo se usa si no hay precio), más la comisión en
-    euros: esa comisión se descuenta luego del invertido neto.
-    """
-    divisaOrden = str(_campo(op, "precio_currency") or _campo(op, "currency") or moneda).strip().upper()
-    precio = _convertir(numero(_campo(op, "precio_orden")), divisaOrden, moneda, tipo)
-    if precio > 0:
-        base = precio * cantidad
-    else:
-        divisaTotal = str(_campo(op, "currency") or _campo(op, "precio_currency") or moneda).strip().upper()
-        base = _convertir(numero(_campo(op, "total")), divisaTotal, moneda, tipo)
-    comision = _convertir(max(CERO, numero(_campo(op, "comisiones_fiat"))), "EUR", moneda, tipo)
-    return base + comision
 
 
 def comisionesFiat(filas, operaciones, esCripto: bool, moneda: str = "EUR", tipo=None) -> Decimal:
@@ -119,24 +70,16 @@ def comisionesFiat(filas, operaciones, esCripto: bool, moneda: str = "EUR", tipo
     """
     if esCripto:
         total = sum(
-            (_convertir(numero(_campo(fila, "comisiones_fiat")), _monedaDeFila(fila, moneda), moneda, tipo)
+            (convertir(numero(campo(fila, "comisiones_fiat")), monedaDeFila(fila, moneda), moneda, tipo)
              for fila in filas),
             CERO,
         )
     else:
-        total = sum((numero(_campo(fila, "comisiones")) for fila in filas), CERO)
+        total = sum((numero(campo(fila, "comisiones")) for fila in filas), CERO)
     for op in operaciones:
         if str(op["orden"] or "").strip().lower() == "compra":
-            total += _convertir(max(CERO, numero(_campo(op, "comisiones_fiat"))), "EUR", moneda, tipo)
+            total += convertir(max(CERO, numero(campo(op, "comisiones_fiat"))), "EUR", moneda, tipo)
     return total
-
-
-def _fechaOrden(texto) -> date:
-    """Fecha de una operación; las ilegibles van al final de la línea temporal."""
-    try:
-        return parseFecha(texto)
-    except FifoError:
-        return date.max
 
 
 _CONSULTAS_DE_POSICION = (
@@ -202,11 +145,11 @@ def _incorporarCanjes(conn, posiciones: dict) -> None:
     if not filas:
         return
     activos = {fila["id"]: fila for fila in conn.execute("SELECT id, type, currency FROM activos")}
-    ordenados = sorted(filas, key=lambda fila: (_fechaOrden(fila["fecha"]), fila["seq"]))
+    ordenados = sorted(filas, key=lambda fila: (fechaOrden(fila["fecha"]), fila["seq"]))
     for canje in ordenados:
         origen = activos.get(canje["activo_origen"])
         destino = activos.get(canje["activo_destino"])
-        fecha = _fechaOrden(canje["fecha"])
+        fecha = fechaOrden(canje["fecha"])
         entregadas = numero(canje["cantidad_entregada"])
         if origen is None or destino is None or fecha == date.max or entregadas <= 0:
             continue
@@ -268,7 +211,7 @@ def _filaCanje(canje, assetId: str, tipo: str, cantidad: Decimal, *, coste: Deci
 
     `descuento` es la parte de compensación en dinero que rebaja el coste del
     lote, en la moneda del canje; se convierte junto con el coste en
-    `_eventosOrdenados`, que es donde está el tipo de cambio.
+    `eventos_posicion.eventoDeCanje`, que es donde está el tipo de cambio.
     """
     return {
         "asset_id": assetId,
@@ -287,205 +230,6 @@ def _filaCanje(canje, assetId: str, tipo: str, cantidad: Decimal, *, coste: Deci
         "canje_descuento": descuento,
         "canje_moneda": str(canje["moneda"] or "EUR").strip().upper() or "EUR",
     }
-
-
-def _eventosOrdenados(filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
-                      moneda: str, tipo) -> list:
-    """Compras y ventas de un activo como eventos ordenados.
-
-    Cada evento es `(fecha, orden, esVenta, cantidad, coste, fx, antiguedad,
-    heredado)`. `antiguedad` es la fecha de adquisición del lote que crea (la
-    del evento salvo en los lotes heredados de un canje neutral, que conservan
-    la de los títulos entregados) y `heredado` dice si es uno de esos.
-
-    Los une de todas las fuentes (ficha, operaciones, ventas, transacciones,
-    conversiones y canjes) y los deja en el orden en que se aplican a los lotes.
-    """
-    return [evento for evento, _esComision in _eventosConComision(
-        filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo,
-    )]
-
-
-def _eventosConComision(filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
-                        moneda: str, tipo) -> list[tuple[tuple, bool]]:
-    """Los eventos de `_eventosOrdenados`, cada uno con si es una comisión.
-
-    La comisión en cripto de una venta y la de red de una transferencia van en
-    un evento aparte, justo detrás del suyo y con su misma fecha y orden. Para
-    los lotes da igual: consumir la venta y luego la comisión deja lo mismo que
-    consumir las dos juntas. Sirve para que el resumen anual no cuente como
-    vendido lo que se fue en comisiones.
-    """
-    eventos = []
-    comisiones = set()  # posiciones en `eventos` que son comisiones
-    conversionesAntiguas = []
-    for indice, fila in enumerate(filas):
-        tipoFila = str(fila["tipo_operacion"] or "").strip()
-        if _esConversion(tipoFila):
-            # Las conversiones antiguas vivían en la ficha como filas con un tipo
-            # «X convertidos» o «Convertidos a X»: no son compras ni ventas.
-            conversionesAntiguas.append({
-                "fecha": _campo(fila, "fecha_operacion"), "par": _campo(fila, "par") or "",
-                "tipo": tipoFila, "cantidad": fila["participaciones"],
-            })
-            continue
-        cantidad = numero(fila["participaciones"])
-        comisionCripto = numero(_campo(fila, "comisiones_cripto")) if esCripto else CERO
-        esVenta = tipoFila.lower() == "venta"
-        coste = numero(fila["capital_invertido_bruto"])
-        if coste <= 0:
-            coste = numero(_campo(fila, "precio_participacion")) * cantidad
-        if esCripto:
-            coste = _convertir(coste, _monedaDeFila(fila, moneda), moneda, tipo)
-        fechaFila = _fechaOrden(_campo(fila, "fecha_operacion"))
-        if _campo(fila, "canje"):
-            eventos.append(_eventoDeCanje(fila, indice, fechaFila, esVenta, cantidad, moneda, tipo))
-            continue
-        if esVenta and comisionCripto > 0:
-            eventos.append((fechaFila, indice, True, cantidad, coste, _campo(fila, "fx_rate") or ""))
-            comisiones.add(len(eventos))
-            eventos.append((fechaFila, indice, True, comisionCripto, CERO, _campo(fila, "fx_rate") or ""))
-            continue
-        eventos.append((
-            fechaFila, indice, esVenta,
-            cantidad + comisionCripto if esVenta else max(CERO, cantidad - comisionCripto),
-            coste, _campo(fila, "fx_rate") or "",
-        ))
-    for indice, op in enumerate(operaciones, start=len(eventos)):
-        cantidad = numero(op["cantidad"])
-        comisionCripto = numero(op["comisiones_cripto"])
-        esVenta = str(op["orden"] or "").strip().lower() == "venta"
-        fechaOp = _fechaOrden(_campo(op, "fecha_apertura"))
-        if esVenta and comisionCripto > 0:
-            eventos.append((fechaOp, indice, True, cantidad, CERO, _campo(op, "fx_rate") or ""))
-            comisiones.add(len(eventos))
-            eventos.append((fechaOp, indice, True, comisionCripto, CERO, _campo(op, "fx_rate") or ""))
-            continue
-        eventos.append((
-            fechaOp, indice, esVenta,
-            cantidad + comisionCripto if esVenta else max(CERO, cantidad - comisionCripto),
-            CERO if esVenta else _costeDeOperacion(op, cantidad, moneda, tipo), _campo(op, "fx_rate") or "",
-        ))
-
-    for indice, venta in enumerate(ventas, start=len(eventos)):
-        eventos.append((
-            _fechaOrden(_campo(venta, "fecha")), indice, True,
-            numero(venta["cantidad"]), CERO, "",
-        ))
-
-    for indice, fila in enumerate(transacciones, start=len(eventos)):
-        cantidad = numero(fila["total"])
-        comisionRed = max(CERO, numero(_campo(fila, "comision_red")))
-        movimiento = str(fila["wallet_tipo"] or "").strip().lower()
-        if cantidad <= 0 or movimiento not in ("entre_wallet", "enviada", "recibida"):
-            continue
-        fechaTransaccion = _fechaOrden(_campo(fila, "fecha_operacion"))
-        if movimiento == "entre_wallet":
-            comisiones.add(len(eventos))
-            eventos.append((fechaTransaccion, indice, True, comisionRed, CERO, ""))
-        elif movimiento == "enviada":
-            eventos.append((fechaTransaccion, indice, True, cantidad, CERO, ""))
-            if comisionRed > 0:
-                comisiones.add(len(eventos))
-                eventos.append((fechaTransaccion, indice, True, comisionRed, CERO, ""))
-        else:
-            eventos.append((fechaTransaccion, indice, False, cantidad, CERO, ""))
-
-    vistas = set()
-    for fila in [*conversiones, *conversionesAntiguas]:
-        esSalida = _esConversionDeSalida(fila["tipo"])
-        clave = (str(fila["fecha"] or "").strip(), str(fila["par"] or "").strip(), esSalida,
-                 str(fila["cantidad"] or "").strip())
-        if clave in vistas:
-            continue
-        vistas.add(clave)
-        eventos.append((
-            _fechaOrden(fila["fecha"]), len(eventos), esSalida, numero(fila["cantidad"]), CERO, "",
-        ))
-
-    # Solo los eventos de canje traen antigüedad propia; el resto la toma de su
-    # fecha y no es heredado.
-    completos = [evento if len(evento) == 8 else (*evento, evento[0], False) for evento in eventos]
-    # `sorted` es estable: una comisión queda justo detrás del evento con el
-    # que comparte fecha y orden.
-    return sorted(
-        ((evento, posicion in comisiones) for posicion, evento in enumerate(completos)),
-        key=_claveOrdenEvento,
-    )
-
-
-def _claveOrdenEvento(par: tuple[tuple, bool]) -> tuple:
-    """Orden de aplicación de un evento a los lotes.
-
-    Dentro de un mismo día, las entradas van antes que las salidas, como en el
-    FIFO fiscal (`core.fifo.Operacion.claveOrden`): no se puede vender por la
-    mañana lo que se compra por la tarde, pero sí al revés. Antes mandaba el
-    origen de la fila (ficha, operaciones, ventas, transacciones…), y una venta
-    apuntada en la ficha antes que la compra del mismo día dejaba en Cartera
-    una posición distinta de la de Ventas (`tests-js/lotes-mismo-dia.json`).
-    Los canjes siguen al cierre del día, entre ellos en su orden.
-
-    Args:
-        par: `(evento, esComision)` de `_eventosConComision`.
-
-    Returns:
-        Clave de ordenación.
-    """
-    fecha, orden, esVenta = par[0][0], par[0][1], par[0][2]
-    esCanje = orden >= _INDICE_CANJE
-    return (fecha, esCanje, esVenta and not esCanje, orden)
-
-
-def _eventoDeCanje(fila, indice: int, fecha: date, esVenta: bool, cantidad: Decimal, moneda: str, tipo) -> tuple:
-    """Evento de una fila generada por `_incorporarCanjes`.
-
-    Va detrás de todo lo demás de su día (`_INDICE_CANJE`). El coste del lote,
-    en la moneda en que se generó, y la compensación que lo rebaja, en la del
-    canje, se pasan a la del activo con el cambio de hoy, como las compras de
-    cripto en otra divisa.
-    """
-    antiguedad = _campo(fila, "fecha_antiguedad")
-    coste = CERO
-    if not esVenta:
-        coste = _convertir(numero(fila["capital_invertido_bruto"]), _campo(fila, "currency") or moneda, moneda, tipo)
-        descuento = _convertir(_campo(fila, "canje_descuento") or CERO, _campo(fila, "canje_moneda") or moneda,
-                               moneda, tipo)
-        coste = max(CERO, coste - descuento)
-    return (
-        fecha, _INDICE_CANJE + indice, esVenta, cantidad, coste, _campo(fila, "fx_rate") or "",
-        antiguedad or fecha, antiguedad is not None,
-    )
-
-
-def _aplicarEvento(lotes: list, esVenta: bool, cantidad: Decimal, coste: Decimal, fx,
-                   antiguedad: date | None = None, heredado: bool = False) -> None:
-    """Añade una compra a los lotes o consume de los más antiguos una venta (FIFO).
-
-    Un lote heredado de un canje neutral se coloca por su antigüedad, delante de
-    los adquiridos después, igual que en el FIFO fiscal (`core.fifo`).
-    """
-    if not esVenta:
-        if cantidad > 0:
-            lote = {"cantidad": cantidad, "coste": coste, "fx": fx, "fecha": antiguedad}
-            posicion = len(lotes)
-            if heredado:
-                posicion = next(
-                    (i for i, existente in enumerate(lotes)
-                     if existente.get("fecha") is not None and existente["fecha"] > antiguedad),
-                    len(lotes),
-                )
-            lotes.insert(posicion, lote)
-        return
-    pendiente = cantidad
-    for lote in lotes:
-        if pendiente <= 0:
-            break
-        tomado = min(lote["cantidad"], pendiente)
-        if tomado <= 0:
-            continue
-        lote["coste"] -= lote["coste"] * tomado / lote["cantidad"]
-        lote["cantidad"] -= tomado
-        pendiente -= tomado
 
 
 def lotesVivos(filas, operaciones, esCripto: bool, ventas=(), hasta=None, transacciones=(), conversiones=(),
@@ -522,12 +266,12 @@ def lotesVivos(filas, operaciones, esCripto: bool, ventas=(), hasta=None, transa
         Lista de lotes vivos, de más antiguo a más reciente.
     """
     lotes = []
-    for fecha, _indice, *evento in _eventosOrdenados(
+    for evento in eventos_posicion.construirEventos(
         filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo
     ):
-        if hasta is not None and fecha > hasta:
+        if hasta is not None and evento.fecha > hasta:
             continue
-        _aplicarEvento(lotes, *evento)
+        posicion.aplicarEvento(lotes, evento)
 
     return [lote for lote in lotes if lote["cantidad"] > 0]
 
@@ -541,8 +285,8 @@ _cacheEventos = CachePorFoto(maxEntradas=5000)
 
 
 def _eventosCacheados(conn, assetId, filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
-                      moneda: str, tipo) -> list[tuple[tuple, bool]]:
-    """`_eventosConComision` de la posición completa de un activo, memorizado por foto de la base.
+                      moneda: str, tipo) -> list[EventoPosicion]:
+    """`eventos_posicion.construirEventos` de la posición completa de un activo, memorizado por foto de la base.
 
     Args:
         conn: Conexión de la que salieron las filas; sin ella (o sin `assetId`) se calcula siempre.
@@ -559,8 +303,35 @@ def _eventosCacheados(conn, assetId, filas, operaciones, esCripto: bool, ventas,
     Returns:
         La lista de eventos; es la misma en cada acierto, no debe modificarse.
     """
+    def construir(tipoUsado):
+        return eventos_posicion.construirEventos(
+            filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipoUsado
+        )
+
     if conn is None or assetId is None:
-        return _eventosConComision(filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo)
+        return construir(tipo)
+    return _memorizarConTipos(_cacheEventos, conn, (assetId, esCripto, moneda, tipo is None), tipo, construir)
+
+
+def _memorizarConTipos(cache: CachePorFoto, conn, clave: tuple, tipo: Callable | None,
+                       calculo: Callable[[Callable | None], object]):
+    """Resultado de `calculo`, memorizado por foto de la base y por los tipos de cambio que usó.
+
+    Los tipos de cambio no están en la base que huella la caché (vienen de otra
+    caché y del proveedor), así que cada entrada recuerda los pares que consultó
+    y con qué valor; solo se reutiliza si `tipo` sigue dando lo mismo.
+
+    Args:
+        cache: Caché por foto donde se guarda.
+        conn: Conexión cuya foto valida la entrada.
+        clave: Clave de la entrada dentro de la caché.
+        tipo: Función `(desde, hacia) -> Decimal | None`, o None si no se convierte.
+        calculo: Recibe la función de cambio que debe usar (la de `tipo`,
+            vigilada, o None) y devuelve el resultado.
+
+    Returns:
+        El resultado memorizado; el mismo objeto en cada acierto.
+    """
 
     def calcular() -> tuple:
         cambios: dict = {}
@@ -570,14 +341,12 @@ def _eventosCacheados(conn, assetId, filas, operaciones, esCripto: bool, ventas,
             cambios[(desde, hacia)] = cambio
             return cambio
 
-        eventos = _eventosConComision(filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda,
-                                      None if tipo is None else tipoRegistrado)
-        return eventos, cambios
+        return calculo(None if tipo is None else tipoRegistrado), cambios
 
     def sigueVigente(cambios: dict) -> bool:
         return all(tipo(*par) == cambio for par, cambio in cambios.items())
 
-    return _cacheEventos.obtener(conn, (assetId, esCripto, moneda, tipo is None), calcular, sigueVigente)
+    return cache.obtener(conn, clave, calcular, sigueVigente)
 
 
 def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, transacciones=(),
@@ -607,9 +376,9 @@ def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, tran
     Returns:
         `{dia: (cantidad, coste)}` con la suma de los lotes vivos ese día.
     """
-    eventos = [evento for evento, _esComision in _eventosCacheados(
+    eventos = _eventosCacheados(
         conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo,
-    )]
+    )
     lotes: list = []
     resultado = {}
     siguiente = 0
@@ -619,15 +388,77 @@ def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, tran
         return sum((lote["cantidad"] for lote in vivos), CERO), sum((lote["coste"] for lote in vivos), CERO)
 
     for dia in sorted({d for d in dias if d is not None}):
-        while siguiente < len(eventos) and eventos[siguiente][0] <= dia:
-            _aplicarEvento(lotes, *eventos[siguiente][2:])
+        while siguiente < len(eventos) and eventos[siguiente].fecha <= dia:
+            posicion.aplicarEvento(lotes, eventos[siguiente])
             siguiente += 1
         resultado[dia] = resumen()
     if None in dias:
         for evento in eventos[siguiente:]:
-            _aplicarEvento(lotes, *evento[2:])
+            posicion.aplicarEvento(lotes, evento)
         resultado[None] = resumen()
     return resultado
+
+
+@dataclass(frozen=True)
+class SalidaSinExistencias:
+    """Una salida que pedía más participaciones de las que quedaban.
+
+    La posición de cartera se lleva lo que hay (no se puede tener menos de
+    cero); el FIFO fiscal, en cambio, no consume nada y marca la venta con
+    incidencia. Esto deja constancia del hueco para avisar en la Cartera.
+
+    Attributes:
+        fecha: Día de la salida; `date.max` si su fecha es ilegible.
+        cantidad: Participaciones que pedía.
+        faltan: Las que no había.
+        esComision: Si la salida era una comisión (en cripto o de red).
+    """
+
+    fecha: date
+    cantidad: Decimal
+    faltan: Decimal
+    esComision: bool
+
+    def paraJson(self) -> dict:
+        """Forma de la respuesta HTTP; fecha ISO o vacía si es ilegible."""
+        return {
+            "fecha": "" if self.fecha == date.max else self.fecha.isoformat(),
+            "cantidad": float(dinero.redondear(self.cantidad, 10)),
+            "faltan": float(dinero.redondear(self.faltan, 10)),
+            "comision": self.esComision,
+        }
+
+
+def salidasSinExistencias(filas, operaciones, esCripto: bool, ventas=(), transacciones=(), conversiones=(),
+                          conn=None, assetId=None) -> list[SalidaSinExistencias]:
+    """Salidas de un activo que no se pudieron cubrir enteras con sus lotes.
+
+    Las cantidades no dependen del tipo de cambio, así que los eventos se
+    construyen sin él (y sin consultarlo).
+
+    Args:
+        filas: Filas de `activo_rows` del activo.
+        operaciones: Filas de `activo_operation_rows` en estado Completado.
+        esCripto: Si el activo es de tipo cripto.
+        ventas: Filas de `ventas` del activo.
+        transacciones: Filas de `transacciones` del activo.
+        conversiones: Filas de `activo_conversion_rows` del activo.
+        conn: Conexión de la que salieron las filas; con `assetId`, los eventos
+            salen de la caché por activo.
+        assetId: Id del activo, solo si las filas son su posición completa.
+
+    Returns:
+        Las salidas descubiertas, en el orden en que se aplican; vacía si todo cuadra.
+    """
+    eventos = _eventosCacheados(conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones,
+                                "EUR", None)
+    lotes: list = []
+    descubiertas = []
+    for evento in eventos:
+        faltan = posicion.aplicarEvento(lotes, evento)
+        if faltan > 0:
+            descubiertas.append(SalidaSinExistencias(evento.fecha, evento.cantidad, faltan, evento.esComision))
+    return descubiertas
 
 
 # Lotes vivos por activo, para no recalcular el FIFO de todos los activos en cada
@@ -662,22 +493,12 @@ def lotesVivosCacheados(conn, assetId: str, filas, operaciones, esCripto: bool, 
         Los lotes vivos; son copias, el llamador puede modificarlos.
     """
 
-    def calcular() -> tuple:
-        cambios: dict = {}
+    def calcular(tipoUsado):
+        # Por el nombre del módulo y no por una referencia guardada: los tests
+        # sustituyen `lotesVivos` para contar cuántas veces se recalcula.
+        return lotesVivos(filas, operaciones, esCripto, ventas, None, transacciones, conversiones, moneda, tipoUsado)
 
-        def tipoRegistrado(desde, hacia):
-            cambio = tipo(desde, hacia)
-            cambios[(desde, hacia)] = cambio
-            return cambio
-
-        lotes = lotesVivos(filas, operaciones, esCripto, ventas, None, transacciones, conversiones, moneda,
-                           None if tipo is None else tipoRegistrado)
-        return lotes, cambios
-
-    def sigueVigente(cambios: dict) -> bool:
-        return all(tipo(*par) == cambio for par, cambio in cambios.items())
-
-    lotes = _cacheLotes.obtener(conn, (assetId, esCripto, moneda, tipo is None), calcular, sigueVigente)
+    lotes = _memorizarConTipos(_cacheLotes, conn, (assetId, esCripto, moneda, tipo is None), tipo, calcular)
     return [dict(lote) for lote in lotes]
 
 
@@ -767,14 +588,14 @@ def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=
         FIFO (consumen y son consumidas) pero no aparecen: no tienen año.
     """
     lotes: list = []
-    for (_fecha, _indice, *evento), esComision in _eventosCacheados(
+    for evento in _eventosCacheados(
         conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo
     ):
-        if esComision:
-            _aplicarComision(lotes, evento)
+        if evento.esComision:
+            posicion.aplicarComision(lotes, evento)
             continue
-        _aplicarEvento(lotes, *evento)
-        # `_aplicarEvento` puede colocar el lote nuevo en cualquier posición (los
+        posicion.aplicarEvento(lotes, evento)
+        # `posicion.aplicarEvento` puede colocar el lote nuevo en cualquier posición (los
         # heredados van por antigüedad), así que se reconoce por no tener aún la
         # marca de lo comprado en lugar de por su índice.
         for lote in lotes:
@@ -796,14 +617,3 @@ def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=
         anio.cantidadComisiones += lote.get("cantidadComisiones", CERO)
         anio.costeComisiones += lote.get("costeComisiones", CERO)
     return porAnio
-
-
-def _aplicarComision(lotes: list, evento: list) -> None:
-    """Consume una comisión por FIFO y apunta en cada lote lo que se llevó."""
-    antes = [(lote["cantidad"], lote["coste"]) for lote in lotes]
-    _aplicarEvento(lotes, *evento)
-    for lote, (cantidad, coste) in zip(lotes, antes, strict=True):
-        if lote["cantidad"] == cantidad:
-            continue
-        lote["cantidadComisiones"] = lote.get("cantidadComisiones", CERO) + cantidad - lote["cantidad"]
-        lote["costeComisiones"] = lote.get("costeComisiones", CERO) + coste - lote["coste"]

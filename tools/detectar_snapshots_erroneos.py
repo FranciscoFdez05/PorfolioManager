@@ -49,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "python"))
 
 from stores import rendimiento_activo as posiciones_
+from stores.eventos_posicion import fechaOrden
 
 
 def _abrir(ruta: Path):
@@ -142,7 +143,7 @@ def _hasta(filas: list, columna: str, dia: date) -> list:
     las cuenta al final de la línea temporal y por tanto están en el
     `total_invested` guardado: dejarlas fuera haría discrepar a todos los puntos.
     """
-    return [f for f in filas if posiciones_._fechaOrden(f[columna]) <= dia or posiciones_._fechaOrden(f[columna]) == date.max]
+    return [f for f in filas if fechaOrden(f[columna]) <= dia or fechaOrden(f[columna]) == date.max]
 
 
 def invertidoReconstruido(posiciones: dict, activos: dict, dia: date, tipo) -> float:

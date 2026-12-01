@@ -23,7 +23,7 @@ adquisición inventados.
 import threading
 from decimal import Decimal
 
-from core import canjes as canjesFiscal, dinero, fifo, fiscal_es, settings
+from core import canjes as canjesFiscal, dinero, fifo, fiscal_es, posicion, settings
 from core.centimos import importeSql
 from core.db import getDb
 from core.fifo import ADQUISICION, TRANSMISION, Operacion
@@ -192,7 +192,7 @@ def _operacionesDeFichas(convertir=True):
             continue
 
         tipoOperacion = str(fila["tipo_operacion"] or "").strip().lower()
-        if rendimiento_activo._esConversion(tipoOperacion):
+        if posicion.esConversion(tipoOperacion):
             continue  # es una permuta: la lee `_añadirMovimientosPropios`
         precio = _num(fila["precio_participacion"])
         bruto = _num(fila["capital_invertido_bruto"])
@@ -352,7 +352,7 @@ def _leerConversiones(conn):
 
     Las conversiones antiguas vivían en la ficha como filas «X convertidos» o
     «Convertidos a X»; las que ya están también en la tabla cuentan una vez, con
-    la misma clave que usa `rendimiento_activo.lotesVivos`.
+    la misma clave que usa `eventos_posicion.eventosDeConversiones`.
     """
     filas = [dict(f) for f in conn.execute(
         "SELECT rowid AS seq, id, asset_id, fecha, par, tipo, cantidad, cantidad_contraparte, "
@@ -362,7 +362,7 @@ def _leerConversiones(conn):
     for fila in conn.execute(
         "SELECT id, asset_id, fecha_operacion, tipo_operacion, participaciones FROM activo_rows ORDER BY id"
     ):
-        if rendimiento_activo._esConversion(fila["tipo_operacion"]):
+        if posicion.esConversion(fila["tipo_operacion"]):
             filas.append({
                 "seq": int(fila["id"]), "id": f"ficha{fila['id']}", "asset_id": fila["asset_id"],
                 "fecha": fila["fecha_operacion"], "par": "", "tipo": fila["tipo_operacion"],
@@ -372,7 +372,7 @@ def _leerConversiones(conn):
     vistas = set()
     for fila in filas:
         clave = (fila["asset_id"], str(fila["fecha"] or "").strip(), str(fila["par"] or "").strip(),
-                 rendimiento_activo._esConversionDeSalida(fila["tipo"]), str(fila["cantidad"] or "").strip())
+                 posicion.esConversionDeSalida(fila["tipo"]), str(fila["cantidad"] or "").strip())
         if clave not in vistas:
             vistas.add(clave)
             yield fila
@@ -416,7 +416,7 @@ def _añadirMovimientosPropios(porActivo, activos):
             fecha = fifo.parseFecha(fila["fecha"])
         except fifo.FifoError:
             continue
-        salida = rendimiento_activo._esConversionDeSalida(fila["tipo"])
+        salida = posicion.esConversionDeSalida(fila["tipo"])
         valor = _valorMercadoEur(fila)
         ref = f"permuta:{fila['asset_id']}:{fila['id']}"
         permutas[ref] = {"par": str(fila["par"] or ""), "activo": activo["name"]}

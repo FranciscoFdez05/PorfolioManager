@@ -22,7 +22,7 @@ decide cómo se deshace la actualización:
 
 ---
 
-## [Sin publicar]
+## [6.3.0] — 2026-12-02
 
 Correcciones de la auditoría del 2026-12-01 en los cálculos fiscales y de
 rentabilidad, y réplica de las copias fuera del disco de datos.
@@ -69,6 +69,22 @@ como pendientes de tipo de cambio. Los tipos escritos a mano no se tocan.
   (`[fiscal] antiaplicacion_cripto_meses`: 0, 2, 12 o `12-posterior`, que
   solo cuenta las recompras del año siguiente a la venta como la letra e del
   art. 33.5; por defecto 12, como hasta ahora). El criterio aplicado sale en el informe de la Renta.
+- **Aviso de ventas sin existencias en la Cartera.** Si una venta, envío o
+  comisión pide más participaciones de las que había, la ficha del activo
+  marca la Cantidad con un «!» y la Vista general, el nombre; el texto dice la
+  fecha de la primera y cuántas faltan. La cantidad no cambia: se sigue
+  descontando solo lo disponible, que es lo que ya tenías en pantalla. Ventas
+  ya marcaba esas ventas con incidencia. `GET /api/activos/rendimiento-batch`
+  añade `salidasSinExistencias` a cada activo.
+
+### Cambiado
+
+- **Motor de posición de cartera reorganizado, sin cambiar ninguna cifra.** El
+  FIFO de cartera pasa a `core/posicion.py` (puro), la lectura de cada fuente
+  de movimientos a `stores/eventos_posicion.py` (una función por fuente) y
+  `stores/rendimiento_activo.py` queda como fachada con la misma API. Lo fija
+  un test de caracterización con 300 carteras ficticias e igualdad exacta
+  (`tests/test_posicion_caracterizacion.py`).
 
 ---
 
