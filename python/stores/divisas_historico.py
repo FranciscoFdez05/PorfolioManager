@@ -15,9 +15,9 @@ import logging
 import re
 import threading
 import time
-from datetime import UTC, datetime
 
 from providers.yahoo_finance_client import fetchPriceSeries
+from stores.fx_historico import diaDeLaVela
 
 log = logging.getLogger(__name__)
 
@@ -91,8 +91,10 @@ def _referencia(serie, dias):
     if dias == 1:
         # «Ayer» es el cierre de la sesión anterior, no hace 24 horas exactas:
         # el lunes por la mañana, hace 24 horas es domingo.
-        diaUltimo = datetime.fromtimestamp(ultimo["ts"], UTC).date()
-        previos = [p for p in serie if datetime.fromtimestamp(p["ts"], UTC).date() < diaUltimo]
+        # Día de sesión y no fecha UTC: en verano la vela del martes llega
+        # fechada el lunes a las 23:00 UTC y pasaba por la de «ayer».
+        diaUltimo = diaDeLaVela(ultimo["ts"])
+        previos = [p for p in serie if diaDeLaVela(p["ts"]) < diaUltimo]
         return previos[-1] if previos else None
 
     objetivo = ultimo["ts"] - dias * _DIA

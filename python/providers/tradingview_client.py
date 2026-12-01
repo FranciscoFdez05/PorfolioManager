@@ -78,6 +78,44 @@ _FUNDAMENTAL_COLUMNS = [
     # por qué ser la de cotización (BITVAVO:BTCEUR cotiza en EUR y reporta en USD).
     "fundamental_currency_code",
     "beta_1_year",
+    # Moneda real de un par cripto (BITVAVO:BTCEUR -> BTC): el par no tiene
+    # capitalización, la moneda sí (ver `fetchCoinData`).
+    "base_currency",
+]
+
+# Resultados trimestrales y consenso de analistas para la página de
+# Fundamentales. `_fq` es el último trimestre presentado y `_next_fq` el
+# siguiente; `revenue_fq` es la cifra con la que se compara la estimación
+# (`total_revenue_fq` puede incluir partidas que el consenso no cubre, como en
+# la banca). Las cifras van en `fundamental_currency_code`.
+_RESULTADOS_COLUMNS = [
+    "close",
+    "currency",
+    "fundamental_currency_code",
+    "earnings_release_date",
+    "earnings_per_share_fq",
+    "earnings_per_share_forecast_fq",
+    "eps_surprise_percent_fq",
+    "revenue_fq",
+    "revenue_forecast_fq",
+    "revenue_surprise_percent_fq",
+    "earnings_release_next_date",
+    "earnings_per_share_forecast_next_fq",
+    "revenue_forecast_next_fq",
+    "total_revenue_yoy_growth_ttm",
+    "net_income_yoy_growth_ttm",
+    "price_target_average",
+    "price_target_high",
+    "price_target_low",
+    # Dividendos: el último anunciado (`_recent`, cuyo pago puede ser aún
+    # futuro) y el siguiente si ya está anunciado (`_upcoming`). Las fechas
+    # llegan a las 11:59 UTC del día; el importe va en la divisa de cotización.
+    "dividend_ex_date_recent",
+    "dividend_payment_date_recent",
+    "dividend_amount_recent",
+    "dividend_ex_date_upcoming",
+    "dividend_payment_date_upcoming",
+    "dividend_amount_upcoming",
 ]
 
 # Rendimiento, rango de precios, volatilidad y volumen: valen para cualquier
@@ -166,7 +204,8 @@ _FICHA_EXTRA_COLUMNS = [
     "average_volume_30d_calc",
     "total_shares_outstanding",
 ]
-_FICHA_COLUMNS = _STATS_COLUMNS + _FICHA_EXTRA_COLUMNS
+# Sin repetidas: `base_currency` también la pide ya `_STATS_COLUMNS`.
+_FICHA_COLUMNS = _STATS_COLUMNS + [c for c in _FICHA_EXTRA_COLUMNS if c not in _STATS_COLUMNS]
 
 # El screener `coin` tiene una fila por moneda (no por par de exchange): es el
 # único sitio donde el scanner publica suministro, FDV y volumen agregado.
@@ -349,6 +388,40 @@ def fetchStats(tickers, timeout=None):
     return stats
 
 
+def fetchResultados(tickers: list[str], timeout: float | None = None) -> dict[str, dict]:
+    """Último trimestre presentado, el siguiente y precio objetivo, para varios tickers.
+
+    Una sola petición al scanner, como `fetchStats`. Cada campo sale tal cual
+    lo publica el scanner, con None donde no aplica (una cripto o un índice no
+    presentan resultados).
+
+    Args:
+        tickers: Tickers con mercado (`NASDAQ:AAPL`).
+        timeout: Segundos máximos de la petición; None usa config.ini.
+
+    Returns:
+        `{ticker: {columna: valor}}` de los tickers que el scanner conoce.
+
+    Raises:
+        HTTPError, URLError: Quien llama decide si eso es un error que enseñar.
+    """
+    if not tickers:
+        return {}
+
+    payload = _fetchJson(
+        TRADINGVIEW_SCAN_URL,
+        jsonBody={"symbols": {"tickers": list(tickers), "query": {"types": []}}, "columns": _RESULTADOS_COLUMNS},
+        timeout=timeout,
+    )
+
+    resultados = {}
+    for row in payload.get("data") or []:
+        symbol = row.get("s")
+        if symbol:
+            resultados[symbol] = dict(zip(_RESULTADOS_COLUMNS, row.get("d") or [], strict=False))
+    return resultados
+
+
 def fetchFichaStats(ticker: str, timeout: float | None = None) -> dict | None:
     """Estadísticas de un único ticker para la pestaña "Mercado" de la ficha.
 
@@ -399,6 +472,46 @@ def fetchCoin(baseCurrency: str, timeout: float | None = None) -> dict | None:
     if not rows:
         return None
     return dict(zip(_COIN_COLUMNS, rows[0].get("d") or [], strict=False))
+
+
+def fetchCoinData(baseCurrencies: list[str], timeout: float | None = None) -> dict[str, dict]:
+    """Capitalización y categorías de varias criptos en una sola petición al screener `coin`.
+
+    Args:
+        baseCurrencies: Monedas base tal cual las da el scanner (`BTC`, `XRP`).
+        timeout: Segundos máximos de la petición; None usa config.ini.
+
+    Returns:
+        `{moneda: {"cap", "currency", "categories"}}` de las que el screener
+        tiene; `cap` es None si no publica capitalización y `categories` una
+        lista (vacía si no tiene ninguna).
+
+    Raises:
+        HTTPError, URLError: Igual que `fetchScreener`.
+    """
+    bases = sorted({str(base).strip().upper() for base in baseCurrencies if str(base or "").strip()})
+    if not bases:
+        return {}
+    columns = ["base_currency", "market_cap_calc", "currency", "crypto_common_categories"]
+    payload = fetchScreener(
+        [{"left": "base_currency", "operation": "in_range", "right": bases}],
+        columns, sortBy="market_cap_calc", limit=len(bases) * 2, market="coin", timeout=timeout,
+    )
+    monedas: dict[str, dict] = {}
+    for row in payload.get("data") or []:
+        datos = dict(zip(columns, row.get("d") or [], strict=False))
+        base = str(datos.get("base_currency") or "").upper()
+        # Ordenado de mayor a menor: si una moneda base sale repetida, manda la primera.
+        if not base or base in monedas:
+            continue
+        cap = datos.get("market_cap_calc")
+        categorias = datos.get("crypto_common_categories")
+        monedas[base] = {
+            "cap": float(cap) if cap else None,
+            "currency": str(datos.get("currency") or "USD").upper(),
+            "categories": [str(c) for c in categorias] if isinstance(categorias, list) else [],
+        }
+    return monedas
 
 
 def fetchCapitalizacion(tickers, timeout=None):

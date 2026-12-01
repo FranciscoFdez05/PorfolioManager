@@ -87,6 +87,8 @@ Secrets live in `.env` (copy `.env.example`; `./docker-setup` does it for you). 
 | `TZ` | Container time zone (logs and backups) | No | `Europe/Madrid` |
 | `PORT` | HTTP port; overrides `config.ini` | No | `5080` |
 | `PUID` / `PGID` | User and group the container writes as (Linux) | No | Set by `docker-setup` |
+| `PORTFOLIO_HOST_REPLICA_DIR` | Host folder, ideally on another disk or a NAS, where every automatic backup is copied and verified (ZIP check and `integrity_check` of each portfolio); a failed copy is reported on Telegram. Without Docker, use `[backups] replica_dir` in `config.ini` | No | empty (no replica) |
+| `FISCAL_ANTIAPLICACION_CRIPTO_MESES` | Window, in months, of the two-month rule (art. 33.5 LIRPF) applied to crypto: `0` (not applied), `2`, `12` (a year before and after the sale) or `12-posterior` (only repurchases in the year after the sale, art. 33.5.e). The criterion is not settled, so check it with your tax advisor; the one applied is printed in the tax report | No | `12` |
 
 ## 📋 Usage guide 🕹️
 
@@ -105,6 +107,8 @@ Secrets live in `.env` (copy `.env.example`; `./docker-setup` does it for you). 
 | --- | --- |
 | Asset page › **Gráfico** | Dropdown with three charts: price or return of your position with your buys and sells, yearly return bars, and comparison against indices (S&P 500, Nasdaq 100...) |
 | Asset page › **Mercado** | Market cap, supply, FDV and volume; futures (open interest, funding) for crypto; trend and fundamentals for the rest |
+| **Activos › Fundamentales** | Table of your assets in the same format as Técnicos: last quarterly results against consensus (EPS and revenue surprise), next release date, year-over-year growth, analyst price target and next ex-dividend date; each row expands to show results, estimates, dividends and the latest headlines in the app language (click one for its summary). Three more views: a merged news feed, a monthly calendar with earnings, ex-dividend and dividend payment dates of the assets you hold, and **Macro**, an economic calendar like Investing's (CPI, GDP, jobs, rate decisions...) with importance, actual, forecast and previous, filterable by day or week, importance and country. Data from TradingView, no API key |
+| **Activos › Técnicos** | Screener of your assets: technical rating, ratios (P/E, P/B, EPS, ROE...) and, per row, moving averages, oscillators, pivots and performance. Each asset uses its own market provider (TradingView by default): when TradingView's scanner lacks a ticker, or the asset is priced with Yahoo Finance, the technical data is calculated from that provider's daily candles; providers without this data (Finnhub, EODHD, Alpha Vantage) show "Sin datos en <provider>" |
 | **Mi dinero › Cuentas / Movimientos / Cuenta remunerada** | Balance and history of each account, transfers and interest earned |
 | **Mi dinero › Hipotecas / Compras financiadas** | Amortization schedule and metrics of each mortgage (fixed or variable with Euribor reviews and early repayments) and your instalment purchases (charged monthly as labelled recurring payments from the account you choose, with early repayments and a schedule of instalments) |
 | **Mi dinero › Patrimonio** | Net worth: investments, accounts and unmatured fixed income minus mortgages, instalment purchases and micro-loans, with the breakdown of each side |

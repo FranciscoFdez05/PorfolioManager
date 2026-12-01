@@ -121,6 +121,19 @@ for directorio in "$LOGS_DIR" "$API_DIR"; do
     fi
 done
 
+# Réplica de las copias automáticas fuera del volumen de datos (opcional). Solo
+# se avisa: sin réplica la aplicación funciona igual, y la propia copia avisa
+# por Telegram cada vez que no puede replicar.
+REPLICA_DIR="${BACKUPS_REPLICA_DIR:-}"
+if [ -n "$REPLICA_DIR" ]; then
+    mkdir -p "$REPLICA_DIR" 2>/dev/null || true
+    chown "$PUID:$PGID" "$REPLICA_DIR" 2>/dev/null || true
+    if ! puede_escribir "$REPLICA_DIR"; then
+        echo "AVISO: no se puede escribir en la réplica de copias $REPLICA_DIR." >&2
+        echo "       Las copias se seguirán haciendo, pero solo en $DATA_DIR/backups." >&2
+    fi
+fi
+
 # Los parámetros de gunicorn salen de la sección [gunicorn] de config.ini (o de
 # sus variables de entorno), igual que el resto de ajustes. leer_ajuste.py ya
 # aplica prioridad y rangos; si algo falla, se usa el valor de reserva de la

@@ -2,7 +2,7 @@ from datetime import date
 
 from flask import Blueprint, Response, g, jsonify
 
-from core import csp, informe_renta
+from core import csp, fiscal_es, informe_renta, settings
 from core.validation import jsonBody
 from stores import revisiones, ventas_fifo
 from stores.gastos_store import normalizeYear
@@ -124,9 +124,12 @@ def _prepararInforme(year):
     if data is None:
         return None, (jsonify({"ok": False, "error": "Año no encontrado"}), 404)
 
+    criterioCripto = fiscal_es.descripcionCriterioCripto(
+        settings.fiscalAntiaplicacionCriptoMeses(), settings.fiscalAntiaplicacionCriptoSoloPosteriores(),
+    )
     return informe_renta.construir(
         normalizedYear, data["rows"], data["resumen"], data.get("permutas", ()),
-        data.get("canjes", ()),
+        data.get("canjes", ()), criterios=(criterioCripto,),
     ), None
 
 

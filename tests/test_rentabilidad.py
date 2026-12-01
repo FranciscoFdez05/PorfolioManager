@@ -107,6 +107,74 @@ class TestTwr:
         ))
 
         assert datos["total"] == pytest.approx(0.20)
+        assert datos["descartados"] == 0
+
+    def testAportacionGrandeConCaidaElMismoDiaNoDesaparece(self):
+        # 100 € a los que se suman 1.000 € y el conjunto cae un 20 % (880 €).
+        # Con el flujo al final, (880 - 1000) / 100 = -1,2 y el tramo se
+        # descartaba: TWR 0 % y drawdown 0 % con 220 € perdidos.
+        datos = rentabilidad.twr(rentabilidad.serieDiaria(
+            serie((1, 100, 100), (2, 880, 1100))
+        ))
+
+        assert datos["total"] == pytest.approx(-0.20)
+        assert datos["estimado"] is True
+        assert datos["descartados"] == 0
+
+    def testLaCaidaTambienLlegaAlDrawdown(self):
+        indice = rentabilidad.indiceTwr(rentabilidad.serieDiaria(
+            serie((1, 100, 100), (2, 880, 1100), (3, 880, 1100))
+        ))
+
+        assert rentabilidad.drawdown(indice)["maximo"] == pytest.approx(-0.20)
+
+    def testUnTramoImposibleSeCuentaYMarcaLaTwr(self):
+        # Valor a cero sin retirada: ninguna convención da un factor positivo.
+        datos = rentabilidad.twr(rentabilidad.serieDiaria(
+            serie((1, 1000, 1000), (2, 1100, 1000), (3, 0, 1000))
+        ))
+
+        assert datos["descartados"] == 1
+        assert datos["estimado"] is True
+
+
+class TestDineroEnElPeriodo:
+    def testPerdidaEnPocosDiasDondeLaXirrNoTieneSolucion(self):
+        # 100 € + 1.000 € aportados el segundo día; el conjunto acaba en 880 €.
+        serieDiaria = rentabilidad.serieDiaria(serie((1, 100, 100), (2, 880, 1100), (3, 880, 1100)))
+
+        assert rentabilidad.xirr(rentabilidad.flujosDeCaja(serieDiaria)) is None
+        # Pérdida 220 sobre un capital medio de 100 + 1000·½ = 600.
+        assert rentabilidad.rentabilidadDelDineroEnElPeriodo(serieDiaria) == pytest.approx(-220 / 600)
+
+    def testSinAportacionesCoincideConLaVariacion(self):
+        serieDiaria = rentabilidad.serieDiaria(serie((1, 1000, 1000), (10, 1100, 1000)))
+        assert rentabilidad.rentabilidadDelDineroEnElPeriodo(serieDiaria) == pytest.approx(0.10)
+
+    def testSinDatosNoInventaUnaCifra(self):
+        assert rentabilidad.rentabilidadDelDineroEnElPeriodo([]) is None
+        assert rentabilidad.rentabilidadDelDineroEnElPeriodo(
+            rentabilidad.serieDiaria(serie((1, 0, 0), (2, 0, 0)))
+        ) is None
+
+    def testElResumenLaIncluye(self):
+        datos = rentabilidad.resumen(serie((1, 100, 100), (2, 880, 1100), (3, 880, 1100)))
+        assert datos["xirr"] is None
+        assert datos["dineroPeriodo"] == pytest.approx(-220 / 600)
+
+
+class TestFactorDelTramo:
+    def testConvencionHabitualFlujoAlFinal(self):
+        assert rentabilidad.factorDelTramo(1000.0, 2000.0, 900.0) == (pytest.approx(1.1), False)
+
+    def testFlujoAlInicioCuandoLaHabitualDaNegativo(self):
+        assert rentabilidad.factorDelTramo(100.0, 880.0, 1000.0) == (pytest.approx(0.8), True)
+
+    def testSinBaseNoHayFactor(self):
+        assert rentabilidad.factorDelTramo(0.0, 100.0, 100.0) == (None, False)
+
+    def testCarteraACeroNoTieneFactor(self):
+        assert rentabilidad.factorDelTramo(1000.0, 0.0, 0.0) == (None, False)
 
 
 class TestXirr:

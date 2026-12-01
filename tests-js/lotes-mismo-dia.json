@@ -1,0 +1,44 @@
+{
+    "comentario": "Contrato de lotes entre las tres implementaciones: el FIFO fiscal (core/fifo.py vía stores/ventas_fifo.py), la posición del servidor (stores/rendimiento_activo.py) y la del navegador (buildRemainingAssetLots en js/cartera/assets-resumen.js). El mismo día se apunta en la ficha una venta antes que una compra: las tres tienen que aplicar primero la compra (no se puede vender por la mañana lo que se compra por la tarde, pero sí al revés). Sin comisiones, porque cada cálculo las trata a propósito de forma distinta (el fiscal las suma al coste; la cartera las separa para el neto). Lo leen pytest (tests/test_contrato_lotes.py) y Vitest (tests-js/contrato-lotes.test.js).",
+    "cantidadEsperada": "5",
+    "costeEsperado": "1000",
+    "asset": {
+        "id": "acme",
+        "name": "ACME",
+        "symbol": "ACME",
+        "type": "accion",
+        "currency": "EUR",
+        "price": "200,00",
+        "rows": [
+            {
+                "fechaOperacion": "01-01-2025",
+                "tipoOperacion": "Compra",
+                "participaciones": "10",
+                "precioParticipacion": "100",
+                "capitalInvertidoBruto": "1000",
+                "comisiones": "0",
+                "currency": "EUR"
+            },
+            {
+                "fechaOperacion": "01-03-2025",
+                "tipoOperacion": "Venta",
+                "participaciones": "15",
+                "precioParticipacion": "150",
+                "capitalInvertidoBruto": "2250",
+                "comisiones": "0",
+                "currency": "EUR"
+            },
+            {
+                "fechaOperacion": "01-03-2025",
+                "tipoOperacion": "Compra",
+                "participaciones": "10",
+                "precioParticipacion": "200",
+                "capitalInvertidoBruto": "2000",
+                "comisiones": "0",
+                "currency": "EUR"
+            }
+        ],
+        "conversionRows": [],
+        "operationRows": []
+    }
+}

@@ -861,7 +861,16 @@ async function buildRemainingAssetLots(asset, targetCurrency = asset?.currency |
 
     // Un canje se ejecuta al cierre del día: va detrás de lo demás de su fecha,
     // igual que en el servidor (stores/rendimiento_activo.py).
-    timelineEvents.sort((left, right) => left.date - right.date || (left.kind === "canje") - (right.kind === "canje"))
+    // Dentro del día, las entradas antes que las salidas, como el FIFO fiscal:
+    // una venta apuntada antes que la compra del mismo día dejaba otra
+    // posición que la de Ventas (tests-js/lotes-mismo-dia.json). `sort` es
+    // estable, así que el resto conserva el orden de sus fuentes.
+    timelineEvents.sort(
+        (left, right) =>
+            left.date - right.date ||
+            (left.kind === "canje") - (right.kind === "canje") ||
+            esSalidaDeLotes(left) - esSalidaDeLotes(right)
+    )
 
     let fechaEventoAnterior = null
     for (const event of timelineEvents) {
@@ -1053,6 +1062,44 @@ async function buildRemainingAssetLots(asset, targetCurrency = asset?.currency |
     }
 
     return lots
+}
+
+/**
+ * Indica si un evento de la línea temporal saca participaciones de los lotes.
+ *
+ * Sirve para ordenar dentro de un mismo día: las entradas se aplican antes que
+ * las salidas. Los canjes no cuentan aquí porque ya van al cierre del día.
+ *
+ * @param {{kind: string, row: object}} event Evento de `buildRemainingAssetLots`.
+ * @returns {boolean} `true` si es una venta, un envío, una comisión entre wallets
+ *     o una conversión de salida.
+ */
+function esSalidaDeLotes(event) {
+    const row = event.row || {}
+    if (event.kind === "ventaExterna") return true
+    if (event.kind === "assetRow") {
+        return String(row.tipoOperacion || "")
+            .trim()
+            .toLowerCase()
+            .includes("venta")
+    }
+    if (event.kind === "operacion") {
+        return (
+            String(row.orden || "")
+                .trim()
+                .toLowerCase() === "venta"
+        )
+    }
+    if (event.kind === "transaccion") {
+        const walletType = String(row.walletTipo || "")
+            .trim()
+            .toLowerCase()
+        return walletType === "enviada" || walletType === "entre_wallet"
+    }
+    if (event.kind === "conversion") {
+        return isConvertedOutOperationType(String(row.tipo || "").trim())
+    }
+    return false
 }
 
 function marcarAntiguedadLotes(lots, fecha) {

@@ -874,7 +874,7 @@ CREATE TABLE IF NOT EXISTS muestras_cartera (
 # y sube ESQUEMA_VERSION. Los pasos deben seguir siendo idempotentes: una base
 # en la versión 0 puede tener ya aplicada parte de un paso posterior, porque
 # antes de existir este contador todos se ejecutaban en cada arranque.
-ESQUEMA_VERSION = 43
+ESQUEMA_VERSION = 44
 
 _MIGRACIONES: list = []  # [(version, funcion)], ordenadas al aplicarse
 
@@ -2263,6 +2263,35 @@ def _esquema43(conn):
         " fx_rate TEXT NOT NULL DEFAULT '',"
         " nota TEXT NOT NULL DEFAULT '')"
     )
+
+
+@_migracion(44)
+def _esquema44(conn):
+    """Descarta los tipos de cambio de Yahoo guardados con un día de desfase.
+
+    Las velas diarias de divisas de Yahoo llegan fechadas a las 23:00 UTC del
+    día anterior en horario de verano, y se guardaban con esa fecha: cada tipo
+    de verano quedaba un día antes y una operación acababa con el cierre del
+    día siguiente (ver `stores.fx_historico.diaDeLaVela`). Se borra la caché de
+    Yahoo y se vacía el tipo de las operaciones que lo tomaron de ella, para
+    que «Rellenar tipos de cambio» de Ajustes los vuelva a pedir con la fecha
+    buena. Mientras tanto esas operaciones salen como pendientes de tipo, no
+    con un valor equivocado.
+
+    Solo se tocan los de origen `yahoo`: los escritos a mano y los reescalados
+    al cambiar la divisa de un activo (`conversion`) no salen de esa caché.
+    """
+    tablas = {fila[0] for fila in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    for tabla in ("activo_rows", "activo_operation_rows", "operaciones", "ventas"):
+        if tabla not in tablas:
+            continue
+        columnas = {fila[1] for fila in conn.execute(f"PRAGMA table_info({tabla})")}
+        if "fx_origen" in columnas:
+            conn.execute(
+                f"UPDATE {tabla} SET fx_rate = '', fx_fecha = '', fx_origen = '' WHERE fx_origen = 'yahoo'"
+            )
+    if "fx_rates" in tablas:
+        conn.execute("DELETE FROM fx_rates WHERE origen = 'yahoo'")
 
 
 class _CerrarAlTerminarElHilo:

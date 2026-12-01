@@ -546,6 +546,10 @@ El cálculo de ganancias y pérdidas patrimoniales vive en el servidor, no en el
 
 El FIFO recorre **toda** la historia del activo, no solo las ventas del año abierto en pantalla — que era el error de fondo del cálculo anterior en el navegador: dos ejercicios distintos consumían los mismos lotes y el coste de adquisición salía duplicado. Las minusvalías ya no se recortan a cero, y vender más de lo que hay en cartera (o apuntar la misma venta en la ficha *y* en la tabla de ventas) sale como **incidencia** en vez de tragarse en silencio.
 
+**Escala del ahorro.** Va por ejercicio desde 2015. Desde 2025 la parte de la base que pasa de 300.000 € tributa al 30 % (Ley 7/2024); en 2023-2024 era el 28 %.
+
+**Regla de los dos meses en cripto.** No es un criterio asentado. Las criptomonedas no son valores negociados, así que la letra f) del art. 33.5 (dos meses) no les alcanza; hay quien aplica la e) (recompra del mismo elemento dentro del año siguiente) y quien no aplica ninguna. La aplicación usa por defecto una ventana de 12 meses alrededor de la venta, y se puede cambiar con `[fiscal] antiaplicacion_cripto_meses` (`0` = no se aplica, `2`, `12` o `12-posterior`, que solo cuenta las recompras del año siguiente a la venta, como la letra e). El criterio usado sale en las advertencias del informe de la Renta. Confírmalo con tu asesor.
+
 ### Fusiones y canjes de valores
 
 **Ficha del activo › ··· › Registrar fusión o canje** apunta a mano un canje (se listan, editan y borran en Ventas) (una empresa que absorbe a otra). El usuario elige el régimen, porque depende de datos que la aplicación no puede comprobar; que una fusión entre sociedades no residentes en la UE se acoja al especial depende de la doctrina de la DGT para cada operación.
@@ -565,7 +569,7 @@ La cuota que devuelve es **incremental**: liquida el ejercicio con la venta y si
 
 ### Compensar pérdidas
 
-**Herramientas › Fiscal › Compensar pérdidas** simula vender, al último precio guardado, cada posición que está en pérdidas, primero una a una y luego todas juntas. Para cada una da la cuota del ahorro que te ahorrarías este año, la parte de la pérdida que pasaría a los cuatro ejercicios siguientes y la primera fecha en que podrías recomprar sin que la regla de los dos meses bloquee la pérdida (un año en cripto). No guarda nada. `GET /api/herramientas/compensacion?fecha=dd-mm-aaaa` (por defecto, hoy) llama a `stores/ventas_fifo.simularVariasVentas()`, que hace el FIFO de cada activo una sola vez y solo rehace el del activo que se vende.
+**Herramientas › Fiscal › Compensar pérdidas** simula vender, al último precio guardado, cada posición que está en pérdidas, primero una a una y luego todas juntas. Para cada una da la cuota del ahorro que te ahorrarías este año, la parte de la pérdida que pasaría a los cuatro ejercicios siguientes y la primera fecha en que podrías recomprar sin que la regla de los dos meses bloquee la pérdida (en cripto, la ventana de `[fiscal] antiaplicacion_cripto_meses`). No guarda nada. `GET /api/herramientas/compensacion?fecha=dd-mm-aaaa` (por defecto, hoy) llama a `stores/ventas_fifo.simularVariasVentas()`, que hace el FIFO de cada activo una sola vez y solo rehace el del activo que se vende.
 
 Las posiciones sin cotización guardada, o con una incidencia de FIFO (venden más de lo que hay, o les falta un tipo de cambio), salen aparte como «sin evaluar».
 
@@ -761,6 +765,7 @@ Los avisos se activan o apagan por tipo en Ajustes › Avisos.
 
 - **BD activa:** `data/portfolios/<id>.db` (una por portfolio; `data/portfolio.db` es solo el fichero heredado de versiones anteriores)
 - **Backups:** `data/backups/` — ZIP con todos los portfolios, ajustes y preferencias. Los del botón se llaman `backup_<fecha>.zip`; los de la frecuencia de **Auto-backup** llevan `_auto` y salen en la misma lista de Ajustes, desde donde se restauran. **Límite de backups** rota unos y otros
+- **Réplica fuera del disco de datos:** con `PORTFOLIO_HOST_REPLICA_DIR` en `.env` (Docker) o `[backups] replica_dir` en `config.ini` (sin Docker), cada copia automática se copia también a esa carpeta, pensada para otro disco o un NAS. La réplica se verifica al escribirla (ZIP íntegro e `integrity_check` de cada portfolio) y rota sola según `[backups] replica_max_copias` (30 por defecto). Si falla, la copia local sigue valiendo y llega un aviso por Telegram; si la carpeta está en el mismo disco que los datos, lo avisa el log
 - **Copias previas a una migración de esquema:** `data/backups/auto/` — exentas de rotación (ver más abajo). Ahí quedan también los `.db` diarios que hacía el auto-backup hasta la 2.1.0; siguen valiendo como último recurso si la BD activa aparece dañada
 - **Qué lleva una copia:** la base de datos y las preferencias de cada portfolio (paneles, métricas del panel superior, módulos y la lista de Análisis › Seguimiento), los ajustes generales y, cifradas, las wallets de Cripto › Seguimiento, la libreta y el catálogo. Las claves de API solo entran con «Incluir las claves de API en las copias». Se quedan fuera las preferencias de vista del navegador (filtros, orden de tablas, tema)
 - **Qué comprueba restaurar:** cada base se valida antes de escribirla y, ya escrita, se compara tabla a tabla con la copia. Los perfiles y preferencias que no estaban en la copia se mueven a `data/deleted/`. Lo que no se ha podido recuperar sale en el aviso de «restauración parcial»

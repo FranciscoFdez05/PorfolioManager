@@ -53,6 +53,9 @@ class Totales:
             "invertidoNeto": float(dinero.redondear(self.invertidoNeto)),
             "rendimientoPct": float(dinero.redondear(self.rendimientoPct)),
             "netoActual": float(dinero.redondear(self.netoActual)),
+            # A 10 decimales y no a céntimos: una cripto puede quedarse en
+            # 0,00000493 y eso sigue siendo una posición abierta.
+            "participaciones": float(dinero.redondear(self.participaciones, 10)),
         }
 
 
@@ -407,8 +410,30 @@ def _eventosConComision(filas, operaciones, esCripto: bool, ventas, transaccione
     # que comparte fecha y orden.
     return sorted(
         ((evento, posicion in comisiones) for posicion, evento in enumerate(completos)),
-        key=lambda par: (par[0][0], par[0][1]),
+        key=_claveOrdenEvento,
     )
+
+
+def _claveOrdenEvento(par: tuple[tuple, bool]) -> tuple:
+    """Orden de aplicación de un evento a los lotes.
+
+    Dentro de un mismo día, las entradas van antes que las salidas, como en el
+    FIFO fiscal (`core.fifo.Operacion.claveOrden`): no se puede vender por la
+    mañana lo que se compra por la tarde, pero sí al revés. Antes mandaba el
+    origen de la fila (ficha, operaciones, ventas, transacciones…), y una venta
+    apuntada en la ficha antes que la compra del mismo día dejaba en Cartera
+    una posición distinta de la de Ventas (`tests-js/lotes-mismo-dia.json`).
+    Los canjes siguen al cierre del día, entre ellos en su orden.
+
+    Args:
+        par: `(evento, esComision)` de `_eventosConComision`.
+
+    Returns:
+        Clave de ordenación.
+    """
+    fecha, orden, esVenta = par[0][0], par[0][1], par[0][2]
+    esCanje = orden >= _INDICE_CANJE
+    return (fecha, esCanje, esVenta and not esCanje, orden)
 
 
 def _eventoDeCanje(fila, indice: int, fecha: date, esVenta: bool, cantidad: Decimal, moneda: str, tipo) -> tuple:

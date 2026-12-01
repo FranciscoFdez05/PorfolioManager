@@ -24,11 +24,13 @@ from providers.tradingview_client import (
     fetchStats as fetchTradingviewStats,
     searchSymbol as searchTradingviewSymbol,
 )
+from providers.tradingview_noticias import NoticiaInvalida
 from providers.yahoo_finance_client import searchSymbol as buscarSimboloYahoo
-from stores import benchmark, rendimiento_activo, series_tradingview
+from stores import benchmark, calendario_macro, fundamentales_activos, rendimiento_activo, series_tradingview
 from stores.asset_store import listAssets
 from stores.asset_utils import SUPPORTED_ASSET_CURRENCIES
 from stores.divisas_historico import HistoricoInvalido, historicoPar
+from stores.fundamentales_proveedor import fundamentalesPorProveedor
 from stores.helpers import (
     callAlphaVantageWithFallbacks,
     callEodhdWithFallbacks,
@@ -467,6 +469,25 @@ def getTradingViewStats():
     return jsonify({"ok": True, "data": stats})
 
 
+@marketBp.route("/api/market/fundamentales", methods=["GET"])
+def getMarketFundamentales():
+    """Fundamentales y técnico de cada activo, de la API que usa ese activo.
+
+    Cada activo llega como `activo=proveedor|SIMBOLO` (repetible). El símbolo
+    de TradingView viene ya resuelto por el frontend (`buildTVSymbol`).
+    """
+    activos = [tuple(valor.split("|", 1)) for valor in request.args.getlist("activo") if "|" in valor]
+    if not activos:
+        return jsonify({"ok": False, "error": "activo requerido (proveedor|SIMBOLO)"}), 400
+
+    try:
+        data = fundamentalesPorProveedor(activos)
+    except ValueError as error:
+        return jsonify({"ok": False, "error": str(error)}), 400
+
+    return jsonify({"ok": True, "data": data})
+
+
 @marketBp.route("/api/market/ficha", methods=["GET"])
 def getMarketFicha():
     """Información de mercado de un activo (pestaña "Mercado" de su ficha).
@@ -486,6 +507,79 @@ def getMarketFicha():
         return jsonify({"ok": False, "error": f"No se pudo conectar con TradingView: {motivoConexion(error, 'TradingView')}"}), 503
 
     return jsonify({"ok": True, **data})
+
+
+@marketBp.route("/api/market/noticias", methods=["GET"])
+def getMarketNoticias():
+    """Resultados trimestrales y titulares de los activos (página de Fundamentales).
+
+    `?symbols=BME:SAN,NASDAQ:AAPL&lang=es[&refresh=1]` ->
+    `{"ok": true, "lang", "data": {ticker: {resultados, noticias, errorResultados, errorNoticias}}}`.
+    Los tickers llegan ya resueltos por el frontend (`buildTVSymbol`); los que
+    no tienen forma de ticker se descartan. Un fallo de TradingView no es un
+    error de la petición: cada parte lleva su propio mensaje.
+    """
+    try:
+        simbolos = series_tradingview.normalizarSimbolos(str(request.args.get("symbols", "")).split(","))
+    except series_tradingview.SimbolosInvalidos as error:
+        return jsonify({"ok": False, "error": str(error)}), 400
+    simbolos = [s for s in simbolos if ":" in s]
+    if not simbolos:
+        return jsonify({"ok": False, "error": "symbols requerido con mercado (MERCADO:TICKER)"}), 400
+
+    lang = fundamentales_activos.normalizarIdioma(request.args.get("lang"))
+    if request.args.get("refresh") == "1":
+        fundamentales_activos.vaciarCache()
+    data = fundamentales_activos.fundamentalesDeActivos(simbolos, lang)
+    return jsonify({"ok": True, "lang": lang, "data": data})
+
+
+@marketBp.route("/api/market/macro", methods=["GET"])
+def getMarketMacro():
+    """Calendario económico: publicaciones macro de un intervalo de días.
+
+    `?desde=2026-12-01&hasta=2026-12-07[&paises=US,EU][&refresh=1]` ->
+    `{"ok": true, "paises": [...], "paisesDisponibles": [...], "eventos": [...]}`.
+    Los eventos traen un día de margen a cada lado (ver
+    `calendario_macro._limitesUtc`): la página filtra por su fecha local.
+    """
+    try:
+        desde, hasta, paises = calendario_macro.normalizarPeticion(
+            request.args.get("desde", ""), request.args.get("hasta", ""), request.args.get("paises")
+        )
+    except calendario_macro.PeticionMacroInvalida as error:
+        return jsonify({"ok": False, "error": str(error)}), 400
+
+    if request.args.get("refresh") == "1":
+        calendario_macro.vaciarCache()
+    try:
+        eventos = calendario_macro.eventosMacro(desde, hasta, paises)
+    except HTTPError as error:
+        return jsonify({"ok": False, "error": f"TradingView devolvió HTTP {error.code}"}), 503
+    except URLError as error:
+        return jsonify({"ok": False, "error": f"No se pudo conectar con TradingView: {motivoConexion(error, 'TradingView')}"}), 503
+    return jsonify({
+        "ok": True,
+        "paises": list(paises),
+        "paisesDisponibles": list(calendario_macro.PAISES_DISPONIBLES),
+        "eventos": eventos,
+    })
+
+
+@marketBp.route("/api/market/noticia", methods=["GET"])
+def getMarketNoticia():
+    """Resumen corto de una noticia: `?id=...&lang=es` -> `{"ok": true, "resumen"}`."""
+    noticiaId = str(request.args.get("id", "")).strip()
+    lang = fundamentales_activos.normalizarIdioma(request.args.get("lang"))
+    try:
+        resumen = fundamentales_activos.resumenNoticia(noticiaId, lang)
+    except NoticiaInvalida as error:
+        return jsonify({"ok": False, "error": str(error)}), 400
+    except HTTPError as error:
+        return jsonify({"ok": False, "error": f"TradingView devolvió HTTP {error.code}"}), 503
+    except URLError as error:
+        return jsonify({"ok": False, "error": f"No se pudo conectar con TradingView: {motivoConexion(error, 'TradingView')}"}), 503
+    return jsonify({"ok": True, "resumen": resumen})
 
 
 @marketBp.route("/api/market/quote", methods=["GET"])

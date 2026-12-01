@@ -45,6 +45,7 @@ window.i18nDiccionarios.es = {
         activos: "Activos",
         mapas: "Mapas",
         fundamentales: "Fundamentales",
+        tecnicos: "Técnicos",
         sentimiento: "Sentimiento",
         paneles: "Paneles",
         bolsaInversion: "Bolsa e Inversión",

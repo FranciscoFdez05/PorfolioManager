@@ -249,6 +249,11 @@ CATALOGO: tuple[Ajuste, ...] = (
     Ajuste("backups", "sqlite_timeout_segundos", ENTERO, 15, env="BACKUPS_SQLITE_TIMEOUT",
            minimo=1, maximo=600,
            descripcion="Espera máxima por el lock de SQLite al copiar o reparar una BD."),
+    Ajuste("backups", "replica_dir", TEXTO, "", env="BACKUPS_REPLICA_DIR",
+           descripcion="Carpeta, en otro disco, donde se replica cada copia automática. Vacío: sin réplica."),
+    Ajuste("backups", "replica_max_copias", ENTERO, 30, env="BACKUPS_REPLICA_MAX_COPIAS",
+           minimo=1, maximo=3650,
+           descripcion="Réplicas que se conservan; las más antiguas se borran."),
 
     # [base_datos]
     Ajuste("base_datos", "timeout_segundos", ENTERO, 10, env="DB_TIMEOUT", minimo=1, maximo=600,
@@ -435,6 +440,12 @@ CATALOGO: tuple[Ajuste, ...] = (
            descripcion="Listas públicas de tokens cuyos contratos salen verificados de entrada. Vacío: ninguna."),
     Ajuste("wallets", "listas_tokens_horas", ENTERO, 24, env="WALLETS_LISTAS_TOKENS_HORAS", minimo=1, maximo=720,
            descripcion="Cada cuántas horas se vuelven a descargar las listas públicas de tokens."),
+
+    # [fiscal] — criterios que la normativa no deja cerrados.
+    Ajuste("fiscal", "antiaplicacion_cripto_meses", OPCION, "12", env="FISCAL_ANTIAPLICACION_CRIPTO_MESES",
+           permitidos=("0", "2", "12", "12-posterior"),
+           descripcion="Regla de los dos meses para cripto: 0 (no se aplica), 2, 12 (antes y después de la "
+                       "venta) o 12-posterior (solo recompras del año siguiente, art. 33.5.e)."),
 
     # [rutas] — las lee core.paths. Relativas a la raíz del proyecto, o
     # absolutas si se quiere sacar los datos fuera del directorio del código.
@@ -680,6 +691,24 @@ def walletsAjenasCadaMinutos() -> int:
     return obtener("wallets.ajenas_cada_minutos")
 
 
+def backupsReplicaDir() -> str:
+    return obtener("backups.replica_dir")
+
+
+def backupsReplicaMaxCopias() -> int:
+    return obtener("backups.replica_max_copias")
+
+
+def fiscalAntiaplicacionCriptoMeses() -> int:
+    """Meses de la regla de antiaplicación para criptomonedas; 0 la desactiva."""
+    return int(str(obtener("fiscal.antiaplicacion_cripto_meses")).split("-", 1)[0])
+
+
+def fiscalAntiaplicacionCriptoSoloPosteriores() -> bool:
+    """¿Solo cuentan las recompras posteriores a la venta (art. 33.5.e)?"""
+    return str(obtener("fiscal.antiaplicacion_cripto_meses")).endswith("-posterior")
+
+
 def walletsSolanaRpcUrl() -> str:
     return obtener("wallets.solana_rpc_url")
 
@@ -843,6 +872,9 @@ FIJADAS_POR_EL_DESPLIEGUE = frozenset({
     "VIGILANTE_URL",
     # Con el servicio worker, la web no arranca los hilos de fondo.
     "PORTFOLIO_TAREAS_EN_WEB",
+    # La réplica de copias vive en /app/replica dentro del contenedor; en el
+    # host se elige con PORTFOLIO_HOST_REPLICA_DIR.
+    "BACKUPS_REPLICA_DIR",
 })
 
 

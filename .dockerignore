@@ -18,6 +18,8 @@ venv/
 
 logs/
 data/
+# Réplica de copias por defecto (PORTFOLIO_HOST_REPLICA_DIR sin definir).
+replica-copias/
 
 # Solo de desarrollo: ni las dependencias de Node ni las pruebas ni la carpeta
 # de la auditoría tienen que entrar en la imagen (node_modules solo, cientos

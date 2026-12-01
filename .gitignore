@@ -5,6 +5,9 @@ data/*
 data/backups/*
 data/JSON/*
 !data/.gitkeep
+# Réplica de las copias que monta docker-compose.yml si no se indica otra
+# carpeta: son copias completas de los datos y el repo es público.
+replica-copias/
 
 # Bases, credenciales y copias fuera de data/ (p. ej. un sqlite3 lanzado desde
 # la raíz o un export descargado a la carpeta del repo): el repo es público.

@@ -302,6 +302,60 @@ def fetchPriceSeries(symbol, fromTs, toTs, timeout=None, interval="1d"):
     return serie, None
 
 
+def fetchOhlcSeries(
+    symbol: str, fromTs: int, toTs: int, timeout: float | None = None
+) -> tuple[list[tuple[int, float, float, float, float]], str | None]:
+    """Velas diarias completas de un ticker, para calcular su técnico.
+
+    Args:
+        symbol: Ticker de Yahoo (`AEME.PA`).
+        fromTs: Inicio del periodo en segundos Unix.
+        toTs: Fin del periodo en segundos Unix.
+        timeout: Segundos máximos de la petición; None usa config.ini.
+
+    Returns:
+        `([(ts, apertura, máximo, mínimo, cierre)], error)` ordenadas por `ts`.
+        Las velas sin los cuatro precios se descartan: un indicador con una
+        vela a medias daría un valor que no es de ningún día.
+    """
+    normalizedSymbol = str(symbol or "").strip().upper()
+    if not normalizedSymbol:
+        return [], "El ticker de Yahoo Finance es obligatorio"
+
+    recordApiCall("Yahoo Finance")
+
+    try:
+        payload = _fetchJson(
+            f"{YAHOO_CHART_URL}/{quote(normalizedSymbol, safe='=^')}",
+            {"period1": int(fromTs), "period2": int(toTs), "interval": "1d"},
+            timeout=timeout,
+        )
+    except HTTPError as error:
+        return [], f"Yahoo Finance devolvió HTTP {error.code}"
+    except URLError as error:
+        return [], f"No se pudo conectar con Yahoo Finance: {motivoConexion(error, 'Yahoo Finance')}"
+
+    try:
+        resultado = payload["chart"]["result"][0]
+        marcas = resultado["timestamp"]
+        precios = resultado["indicators"]["quote"][0]
+        columnas = [precios["open"], precios["high"], precios["low"], precios["close"]]
+    except (KeyError, IndexError, TypeError):
+        return [], "Yahoo Finance no devolvió histórico para ese ticker"
+
+    velas = []
+    for ts, *valores in zip(marcas, *columnas, strict=False):
+        if any(valor is None or valor <= 0 for valor in valores):
+            continue
+        velas.append((int(ts), *(float(valor) for valor in valores)))
+
+    if not velas:
+        return [], "Yahoo Finance no devolvió velas para ese periodo"
+
+    velas.sort(key=lambda vela: vela[0])
+    return velas, None
+
+
 def fetchQuote(symbol, timeout=None):
     normalizedSymbol = str(symbol or "").strip().upper()
 

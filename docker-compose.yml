@@ -67,6 +67,10 @@ services:
       # Copias, snapshots, Telegram y avisos los lleva el servicio worker de
       # abajo: así esos hilos no ocupan los de gunicorn que atienden la web.
       - PORTFOLIO_TAREAS_EN_WEB=false
+      # Réplica de las copias automáticas en otro disco. Solo se activa si en
+      # .env se indica la carpeta del host (PORTFOLIO_HOST_REPLICA_DIR); vacía,
+      # las copias quedan solo en data/backups, en el mismo disco que los datos.
+      - BACKUPS_REPLICA_DIR=${PORTFOLIO_HOST_REPLICA_DIR:+/app/replica}
     # Sin `ports`: a la aplicación solo se llega a través de Caddy, que publica
     # el mismo puerto en el host. Publicarlo también aquí sería una segunda
     # puerta en claro por la que saltarse el TLS escribiendo el puerto en la
@@ -86,6 +90,9 @@ services:
       # API/ va montado (y en escritura) porque las claves que se guardan desde
       # Ajustes acaban en API/*.key: sin volumen se perderían en cada rebuild.
       - ${PORTFOLIO_HOST_API_DIR:-./API}:/app/API
+      # Carpeta de réplica de las copias (ver BACKUPS_REPLICA_DIR arriba). Sin
+      # PORTFOLIO_HOST_REPLICA_DIR se monta una carpeta vacía que no se usa.
+      - ${PORTFOLIO_HOST_REPLICA_DIR:-./replica-copias}:/app/replica
     # Docker no reinicia un contenedor «unhealthy»: el reinicio lo provoca el
     # supervisor de entrypoint.sh, que termina el proceso cuando /api/health
     # lleva varios minutos fallando, y entonces actúa esta política.
@@ -144,11 +151,18 @@ services:
       - PUID=${PUID:-}
       - PGID=${PGID:-}
       - PORTFOLIO_TAREAS_EN_WEB=false
+      # Réplica de las copias automáticas en otro disco. Solo se activa si en
+      # .env se indica la carpeta del host (PORTFOLIO_HOST_REPLICA_DIR); vacía,
+      # las copias quedan solo en data/backups, en el mismo disco que los datos.
+      - BACKUPS_REPLICA_DIR=${PORTFOLIO_HOST_REPLICA_DIR:+/app/replica}
     volumes:
       - ./config.ini:/app/config.ini:ro
       - ${PORTFOLIO_HOST_DATA_DIR:-./data}:/app/data
       - ${PORTFOLIO_HOST_LOGS_DIR:-./logs}:/app/logs
       - ${PORTFOLIO_HOST_API_DIR:-./API}:/app/API
+      # Carpeta de réplica de las copias (ver BACKUPS_REPLICA_DIR arriba). Sin
+      # PORTFOLIO_HOST_REPLICA_DIR se monta una carpeta vacía que no se usa.
+      - ${PORTFOLIO_HOST_REPLICA_DIR:-./replica-copias}:/app/replica
     # Después de que la web esté sana: es ella quien comprueba y, si hace falta,
     # repara las bases de datos al arrancar.
     depends_on:

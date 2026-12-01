@@ -23,14 +23,29 @@ para adquisiciones anteriores a 31-12-1994. Todo eso queda fuera y el resumen
 lo advierte.
 """
 
+import logging
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
 from core.fifo import ADQUISICION, aplicarFifo
 
+log = logging.getLogger(__name__)
+
 # Escala del ahorro por ejercicio. Cada entrada es (límite superior del tramo,
 # tipo). El último tramo es abierto.
+#
+# Ley 7/2024, de 20 de diciembre: desde el 1-1-2025 la base liquidable del
+# ahorro que excede de 300.000 € tributa al 30 % (15 % estatal + 15 %
+# autonómico), dos puntos más que en 2023-2024.
+_ESCALA_2025 = (
+    (Decimal("6000"), Decimal("0.19")),
+    (Decimal("50000"), Decimal("0.21")),
+    (Decimal("200000"), Decimal("0.23")),
+    (Decimal("300000"), Decimal("0.27")),
+    (None, Decimal("0.30")),
+)
+
 _ESCALA_2023 = (
     (Decimal("6000"), Decimal("0.19")),
     (Decimal("50000"), Decimal("0.21")),
@@ -52,13 +67,25 @@ _ESCALA_2016 = (
     (None, Decimal("0.23")),
 )
 
+_ESCALA_2015 = (
+    (Decimal("6000"), Decimal("0.20")),
+    (Decimal("50000"), Decimal("0.22")),
+    (None, Decimal("0.24")),
+)
+
 # La tabla se consulta por ejercicio para que un año antiguo no se recalcule
 # con la escala vigente hoy. Ordenada de más reciente a más antigua.
 _ESCALAS_POR_ANIO = (
+    (2025, _ESCALA_2025),
     (2023, _ESCALA_2023),
     (2021, _ESCALA_2021),
     (2016, _ESCALA_2016),
+    (2015, _ESCALA_2015),
 )
+
+# Primer ejercicio con escala en la tabla. Antes de 2015 la base del ahorro
+# tenía otra estructura (gravamen complementario de 2012-2014) que no se modela.
+PRIMER_EJERCICIO_CON_ESCALA = _ESCALAS_POR_ANIO[-1][0]
 
 # Nombres de las columnas de la tabla de ventas. La escala vigente tiene cinco
 # tramos; las antiguas rellenan solo los primeros.
@@ -74,30 +101,96 @@ CLAVES_TRAMOS = ("tramo1", "tramo2", "tramo3", "tramo4", "tramo5")
 VENTANA_COTIZADOS = 2
 VENTANA_NO_COTIZADOS = 12
 
-_TIPOS_NO_COTIZADOS = {"cripto", "criptomoneda", "crypto", "no cotizado", "private"}
+_TIPOS_NO_COTIZADOS = {"no cotizado", "private"}
+
+# Cripto va aparte de los no cotizados porque el criterio no está asentado: hay
+# lecturas según las cuales la regla, pensada para "valores o participaciones
+# homogéneos", no alcanza a las monedas virtuales. Quien llama decide la
+# ventana (ajuste `[fiscal] antiaplicacion_cripto_meses`); 0 la desactiva.
+_TIPOS_CRIPTO = {"cripto", "criptomoneda", "crypto"}
+VENTANA_CRIPTO_POR_DEFECTO = VENTANA_NO_COTIZADOS
+VENTANAS_CRIPTO_PERMITIDAS = (0, VENTANA_COTIZADOS, VENTANA_NO_COTIZADOS)
+
+# Variante de la letra e) del art. 33.5, la que parte de la doctrina aplica a
+# las monedas virtuales: solo bloquea la recompra del mismo elemento dentro del
+# año *siguiente* a la venta, no la del año anterior. Se elige con el valor
+# `12-posterior` del ajuste.
+SUFIJO_SOLO_POSTERIORES = "-posterior"
 
 # Años durante los que un saldo negativo puede compensarse (art. 49.1.b).
 EJERCICIOS_ARRASTRE = 4
 
 
 def escalaDelEjercicio(anio):
-    """Escala de la base del ahorro aplicable a un ejercicio."""
+    """Escala de la base del ahorro aplicable a un ejercicio.
+
+    Args:
+        anio: Ejercicio, como entero o texto.
+
+    Returns:
+        Tupla de tramos `(límite superior o None, tipo)`.
+
+    Un ejercicio ilegible o anterior a la tabla no lanza, porque tumbaría la
+    pantalla de Ventas entera por una fila, pero deja un aviso en el log: antes
+    se sustituía en silencio por el año en curso o por la escala de 2016.
+    """
     try:
-        anio = int(anio)
+        anioNumero = int(anio)
     except (TypeError, ValueError):
-        anio = date.today().year
+        anioNumero = date.today().year
+        log.warning("[fiscal] Ejercicio ilegible %r: se usa la escala de %s", anio, anioNumero)
+    if anioNumero < PRIMER_EJERCICIO_CON_ESCALA:
+        log.warning(
+            "[fiscal] Sin escala del ahorro para %s: se usa la de %s, la más antigua disponible",
+            anioNumero, PRIMER_EJERCICIO_CON_ESCALA,
+        )
     for desde, escala in _ESCALAS_POR_ANIO:
-        if anio >= desde:
+        if anioNumero >= desde:
             return escala
-    return _ESCALA_2016
+    return _ESCALAS_POR_ANIO[-1][1]
 
 
-def ventanaAntiaplicacion(tipoActivo):
-    """Plazo de recompra, en meses naturales, que bloquea la pérdida según el tipo de activo."""
+def ventanaAntiaplicacion(tipoActivo, ventanaCripto: int = VENTANA_CRIPTO_POR_DEFECTO) -> int:
+    """Plazo de recompra, en meses naturales, que bloquea la pérdida según el tipo de activo.
+
+    Args:
+        tipoActivo: Tipo del activo tal como se guarda (`cripto`, `accion`…).
+        ventanaCripto: Meses que se aplican a las criptomonedas. 0 desactiva
+            la regla para ellas.
+
+    Returns:
+        Meses de la ventana; 0 si la regla no se aplica.
+    """
     normalizado = str(tipoActivo or "").strip().lower()
+    if normalizado in _TIPOS_CRIPTO:
+        return ventanaCripto
     if normalizado in _TIPOS_NO_COTIZADOS:
         return VENTANA_NO_COTIZADOS
     return VENTANA_COTIZADOS
+
+
+def descripcionCriterioCripto(ventanaCripto: int, soloPosteriores: bool = False) -> str:
+    """Frase para el informe con el criterio de antiaplicación aplicado a cripto.
+
+    Args:
+        ventanaCripto: Meses configurados; 0 si la regla no se aplica.
+        soloPosteriores: Si solo cuentan las recompras posteriores a la venta
+            (variante de la letra e).
+
+    Returns:
+        Texto listo para mostrarse entre las advertencias del informe.
+    """
+    if ventanaCripto <= 0:
+        return ("Criptomonedas: no se ha aplicado la regla de los dos meses "
+                "(art. 33.5 LIRPF) a sus pérdidas. Es un criterio configurable; "
+                "confírmalo con tu asesor.")
+    if soloPosteriores:
+        return (f"Criptomonedas: una pérdida no se computa si se recompra dentro de "
+                f"los {ventanaCripto} meses siguientes a la venta (art. 33.5.e LIRPF). "
+                f"Es un criterio configurable; confírmalo con tu asesor.")
+    return (f"Criptomonedas: la regla de los dos meses (art. 33.5 LIRPF) se ha "
+            f"aplicado con una ventana de {ventanaCripto} meses. Es un criterio "
+            f"configurable; confírmalo con tu asesor.")
 
 
 def sumarMeses(fecha: date, meses: int) -> date:
@@ -152,8 +245,13 @@ class Liquidacion:
     compensacionesAplicadas: list = field(default_factory=list)
 
 
-def calcularConNormativa(operaciones, tipoActivo=""):
+def calcularConNormativa(operaciones, tipoActivo="", ventanaCripto: int = VENTANA_CRIPTO_POR_DEFECTO,
+                         criptoSoloPosteriores: bool = False):
     """FIFO + regla de los dos meses sobre el histórico de **un** activo.
+
+    `ventanaCripto` son los meses de la regla para criptomonedas (0 = no se
+    aplica) y `criptoSoloPosteriores` si solo cuentan las recompras posteriores
+    a la venta (letra e); lo decide quien llama a partir del ajuste.
 
     Va en dos pasadas porque la regla mira hacia adelante: para saber si una
     pérdida está bloqueada hay que conocer las recompras posteriores, y para
@@ -162,8 +260,15 @@ def calcularConNormativa(operaciones, tipoActivo=""):
     hacer las dos cosas.
     """
     resultados, lotes = aplicarFifo(operaciones)
+    ventana = ventanaAntiaplicacion(tipoActivo, ventanaCripto)
+    # Con ventana 0 la regla no se aplica. Hay que cortar aquí: una ventana de
+    # cero meses sigue cubriendo el propio día de la venta y bloquearía la
+    # pérdida de quien recompra ese mismo día.
+    if ventana <= 0:
+        return resultados, lotes
+    esCripto = str(tipoActivo or "").strip().lower() in _TIPOS_CRIPTO
     bloqueos, diferidasPorLote = _detectarAntiaplicacion(
-        resultados, operaciones, ventanaAntiaplicacion(tipoActivo)
+        resultados, operaciones, ventana, soloPosteriores=esCripto and criptoSoloPosteriores,
     )
 
     if not diferidasPorLote:
@@ -178,10 +283,15 @@ def calcularConNormativa(operaciones, tipoActivo=""):
     return resultados, lotes
 
 
-def _detectarAntiaplicacion(resultados, operaciones, ventana):
+def _detectarAntiaplicacion(resultados, operaciones, ventana, soloPosteriores=False):
     """Marca las pérdidas bloqueadas por recompra y a qué lote se aplazan.
 
     Devuelve `(bloqueos_por_transmision, importe_diferido_por_lote)`.
+
+    Con `soloPosteriores` (letra e del art. 33.5) solo cuentan las recompras
+    "dentro del año siguiente a la fecha de dicha transmisión": desde el día
+    siguiente a la venta. Las del mismo día no, que el FIFO ya coloca delante
+    de la venta.
 
     Una recompra solo puede bloquear una vez: se lleva la cuenta de la
     capacidad ya gastada, para que dos minusvalías consecutivas no se apoyen en
@@ -218,7 +328,10 @@ def _detectarAntiaplicacion(resultados, operaciones, ventana):
             continue
 
         perdida = -resultado.ganancia
-        inicio = sumarMeses(resultado.fecha, -ventana)
+        if soloPosteriores:
+            inicio = resultado.fecha + timedelta(days=1)
+        else:
+            inicio = sumarMeses(resultado.fecha, -ventana)
         fin = sumarMeses(resultado.fecha, ventana)
 
         candidatas = [
@@ -241,8 +354,9 @@ def _detectarAntiaplicacion(resultados, operaciones, ventana):
             "importe": importeBloqueado,
             "nota": (
                 f"Pérdida no computable por recompra de {_num(bloqueable)} "
-                f"participaciones dentro de los {ventana} meses anteriores "
-                f"o posteriores a la venta (art. 33.5 LIRPF)."
+                f"participaciones dentro de los {ventana} meses "
+                + ("siguientes a la venta (art. 33.5.e LIRPF)." if soloPosteriores
+                   else "anteriores o posteriores a la venta (art. 33.5 LIRPF).")
             ),
         }
 

@@ -162,3 +162,18 @@ def testLaRutaDevuelveLosPuntos(clienteAutenticado):
     assert datos["ok"] is True
     assert (datos["base"], datos["quote"], datos["rango"]) == ("EUR", "USD", "3M")
     assert datos["puntos"] and datos["referencias"]
+
+
+def testAyerEsLaSesionAnteriorTambienEnVerano():
+    # Marcas reales de Yahoo en verano: cada vela llega a las 23:00 UTC del día
+    # anterior a su sesión. La última (15-07) no puede usarse a sí misma, ni a
+    # la del 14-07 confundida con la misma sesión, como referencia de «ayer».
+    serie = [
+        {"ts": 1752447600, "close": 1.0},   # 2025-07-13T23:00Z → sesión 14-07
+        {"ts": 1752534000, "close": 1.1},   # 2025-07-14T23:00Z → sesión 15-07
+        {"ts": 1752589020, "close": 1.2},   # 2025-07-15T14:17Z → vela en curso del 15-07
+    ]
+
+    referencia = divisas_historico._referencia(serie, 1)
+
+    assert referencia["close"] == 1.0

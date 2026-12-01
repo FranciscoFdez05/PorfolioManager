@@ -15,7 +15,7 @@ import re
 from datetime import date, timedelta
 from decimal import Decimal
 
-from core import dinero, fiscal_es
+from core import dinero, fiscal_es, settings
 from core.db import getDb
 from core.ingresos_pasivos import leerFecha
 from stores import ventas_fifo
@@ -158,7 +158,7 @@ def _fechaRecompraLibre(fecha: date, tipoActivo: str) -> tuple[int, date]:
     La ventana de `fiscal_es` incluye su último día, así que el primero libre es
     el siguiente.
     """
-    meses = fiscal_es.ventanaAntiaplicacion(tipoActivo)
+    meses = fiscal_es.ventanaAntiaplicacion(tipoActivo, settings.fiscalAntiaplicacionCriptoMeses())
     return meses, fiscal_es.sumarMeses(fecha, meses) + timedelta(days=1)
 
 

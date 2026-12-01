@@ -993,6 +993,9 @@ function bindTableSort(table, storageKey) {
 const NUMERIC_TABLE_CELL_PATTERN =
     /^[\u2248~]?\s*[-+]?\s*[\u20ac$]?\s*\d[\d.\u00a0\u202f ]*(?:,\d+)?\s*(?:%|\u20ac|\$|[A-Z]{2,6})?$/
 
+// Marcadores de celda sin dato: guion, raya o semirraya sueltos.
+const EMPTY_TABLE_CELL_PATTERN = /^[-\u2013\u2014]$/
+
 function getNumericTableCellText(cell) {
     const field = cell.querySelector("input, textarea")
 
@@ -1005,7 +1008,11 @@ function getNumericTableCellText(cell) {
     }
 
     // Celdas con varias líneas (importe + detalle): decide la primera.
-    return (cell.firstElementChild || cell).textContent.trim()
+    const text = (cell.firstElementChild || cell).textContent.trim()
+
+    // Un guion solo es "sin valor": cuenta como vacía para que una columna de
+    // importes con huecos (p. ej. mensualidades pausadas) siga a la derecha.
+    return EMPTY_TABLE_CELL_PATTERN.test(text) ? "" : text
 }
 
 function refreshTableNumericAlignment(table) {

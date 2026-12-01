@@ -12,6 +12,7 @@ from pathlib import Path
 
 from flask import Blueprint, jsonify, request
 
+from admin import replica_copias
 from admin.backup_manager import (
     _removeWalSidecars,
     _rutaBloqueo,
@@ -497,8 +498,30 @@ def crearBackupAutomatico() -> str:
         except Exception as error:
             _avisarCopiaFallida(error, automatica=True)
             raise
+        _replicarCopia(nombre)
     _enviarCopiaATelegram(nombre)
     return nombre
+
+
+def _replicarCopia(nombre: str) -> None:
+    """Replica la copia fuera del volumen de datos, si está configurado. Nunca lanza.
+
+    La copia local ya está hecha y es válida: un fallo de la réplica no puede
+    deshacerla ni impedir el envío por Telegram. Se registra y se avisa, porque
+    una réplica que falla sin que nadie se entere es como no tenerla.
+    """
+    try:
+        replica_copias.replicarSegunAjustes(_BACKUP_DIR / nombre, _BACKUP_DIR)
+    except (replica_copias.ReplicaError, OSError) as error:
+        log.error("[backup] No se pudo replicar %s: %s", nombre, error)
+        telegram_notifier.notificar(
+            "sistema",
+            f"La copia {nombre} se ha hecho, pero no se ha podido replicar fuera del disco de datos.\n"
+            f"Motivo: {error}",
+            gravedad=telegram_notifier.AVISO,
+            clave="replica-copias",
+            cooldown=6 * 3600,
+        )
 
 
 def crearBackupManual(avisar=True) -> str:

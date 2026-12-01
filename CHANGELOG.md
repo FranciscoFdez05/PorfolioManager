@@ -22,6 +22,56 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [Sin publicar]
+
+Correcciones de la auditoría del 2026-12-01 en los cálculos fiscales y de
+rentabilidad, y réplica de las copias fuera del disco de datos.
+
+**Esquema de base de datos:** lo sube al **44**.
+
+**Al actualizar:** entra en Ajustes › General y pulsa «Rellenar tipos de
+cambio». La migración descarta los tipos de cambio que se descargaron de Yahoo
+con un día de desfase, y hasta que se vuelvan a pedir esas operaciones salen
+como pendientes de tipo de cambio. Los tipos escritos a mano no se tocan.
+
+### Corregido
+
+- **Cuota del ahorro de 2025 en adelante.** La parte de la base del ahorro que
+  pasa de 300.000 € tributaba al 28 %; desde 2025 es el 30 % (Ley 7/2024). Se
+  añade también la escala de 2015.
+- **TWR y drawdown optimistas.** Un día con una aportación grande y una caída
+  se descartaba del cálculo y la pérdida no aparecía. Ahora se mide suponiendo
+  el flujo al inicio del día y la TWR sale marcada como «aproximada».
+- **Tipos de cambio con un día de desfase.** En horario de verano se guardaba
+  el cierre de cada día con la fecha del anterior. Además se descartan los
+  cierres imposibles del proveedor (ceros o valores que se apartan más del
+  doble de la mediana).
+- **Ventas de otra cartera.** La caché de la liquidación podía devolver la de
+  otra cartera tras cambiar de una a otra.
+- **Cartera y Ventas cuadran con compras y ventas del mismo día.** La posición
+  de Cartera aplicaba los movimientos de un día en el orden en que estaban
+  apuntados, y una venta anotada antes que la compra de ese mismo día dejaba
+  otra cantidad y otro coste que el FIFO de Ventas. Ahora las dos aplican
+  primero las compras. Solo cambian las cifras de los activos con compras y
+  ventas el mismo día.
+- **XIRR en periodos cortos con pérdidas.** Donde salía «sin dato», ahora se
+  enseña la rentabilidad del dinero en el periodo, sin anualizar.
+- **Comparador de divisas.** La referencia de «ayer» tomaba en verano una vela
+  de la misma sesión.
+
+### Añadido
+
+- **Réplica de las copias automáticas** en otra carpeta
+  (`PORTFOLIO_HOST_REPLICA_DIR` en Docker, `[backups] replica_dir` sin él).
+  Cada réplica se verifica (ZIP íntegro e `integrity_check` de cada portfolio)
+  y, si falla, avisa por Telegram.
+- **Regla de los dos meses en cripto configurable**
+  (`[fiscal] antiaplicacion_cripto_meses`: 0, 2, 12 o `12-posterior`, que
+  solo cuenta las recompras del año siguiente a la venta como la letra e del
+  art. 33.5; por defecto 12, como hasta ahora). El criterio aplicado sale en el informe de la Renta.
+
+---
+
 ## [6.2.0] — 2026-11-30
 
 Planificación estrena **Estacionales**: lo que ha ganado o perdido tu dinero

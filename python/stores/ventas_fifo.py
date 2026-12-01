@@ -23,7 +23,7 @@ adquisición inventados.
 import threading
 from decimal import Decimal
 
-from core import canjes as canjesFiscal, dinero, fifo, fiscal_es
+from core import canjes as canjesFiscal, dinero, fifo, fiscal_es, settings
 from core.centimos import importeSql
 from core.db import getDb
 from core.fifo import ADQUISICION, TRANSMISION, Operacion
@@ -115,6 +115,19 @@ def mensajeIncidenciaCanje(codigo):
 
 def _esCripto(tipo):
     return str(tipo or "").strip().lower() == "cripto"
+
+
+def _calcularConNormativa(operaciones, tipo):
+    """`fiscal_es.calcularConNormativa` con la ventana de cripto del ajuste.
+
+    Único punto por el que este módulo aplica la normativa, para que las
+    cinco rutas de cálculo (ventas, simulaciones, canjes) usen el mismo
+    criterio. `fiscal_es` no lee ajustes: se le pasa.
+    """
+    return fiscal_es.calcularConNormativa(
+        operaciones, tipo, ventanaCripto=settings.fiscalAntiaplicacionCriptoMeses(),
+        criptoSoloPosteriores=settings.fiscalAntiaplicacionCriptoSoloPosteriores(),
+    )
 
 
 def _cargarActivos():
@@ -562,7 +575,7 @@ def _añadirCanjes(porActivo, activos, filas=None):
             op for op in porActivo.get(canje.origenId, [])
             if op.claveOrden() < entrega.claveOrden()
         ]
-        resultados, _lotes = fiscal_es.calcularConNormativa(
+        resultados, _lotes = _calcularConNormativa(
             [*previas, entrega], activos[canje.origenId].get("type", "")
         )
         resultadoEntrega = next(r for r in resultados if r.ref == entrega.ref)
@@ -677,7 +690,7 @@ def previsualizarCanje(valores, canjeId=None):
     resultadosPorRef = {}
     for activoId in (previa["canje"].origenId, previa["canje"].destinoId):
         tipo = activos.get(activoId, {}).get("type", "")
-        resultados, _lotes = fiscal_es.calcularConNormativa(porActivo.get(activoId, []), tipo)
+        resultados, _lotes = _calcularConNormativa(porActivo.get(activoId, []), tipo)
         resultadosPorRef.update({r.ref: r for r in resultados})
     return _filaCanje(previa, resultadosPorRef)
 
@@ -853,7 +866,16 @@ def calcularTodo():
     ese mismo objeto se reparte entre peticiones.
     """
     conn = getDb()
-    clave = (id(conn), conn.execute("PRAGMA data_version").fetchone()[0], conn.total_changes)
+    # `id(conn)` no basta: CPython reutiliza la dirección de una conexión
+    # cerrada, y dos conexiones recién abiertas parten de los mismos contadores.
+    # Al cambiar de cartera (o entre dos tests con bases temporales) la clave
+    # coincidía y se devolvía la liquidación de la otra base. La ruta del
+    # fichero lo distingue; la ventana de cripto, porque cambia el resultado.
+    rutaBase = conn.execute("PRAGMA database_list").fetchone()[2]
+    clave = (
+        id(conn), rutaBase, conn.execute("PRAGMA data_version").fetchone()[0], conn.total_changes,
+        settings.fiscalAntiaplicacionCriptoMeses(), settings.fiscalAntiaplicacionCriptoSoloPosteriores(),
+    )
     if getattr(_cacheHilo, "clave", None) == clave:
         return _cacheHilo.resultado
 
@@ -884,7 +906,7 @@ def _calcularTodoSinCache():
     lotesVivos = {}
     for activoId, operaciones in porActivo.items():
         tipo = activos.get(activoId, {}).get("type", "")
-        resultados, lotes = fiscal_es.calcularConNormativa(operaciones, tipo)
+        resultados, lotes = _calcularConNormativa(operaciones, tipo)
         lotesVivos[activoId] = lotes
         for resultado in resultados:
             resultadosPorRef[resultado.ref] = resultado
@@ -1001,7 +1023,7 @@ def _liquidarCon(porActivo, activos, ventas, invalidas, extra=None):
         if extra is not None and extra.activoId == activoId:
             operaciones.append(extra)
         tipo = activos.get(activoId, {}).get("type", "")
-        resultados, _lotes = fiscal_es.calcularConNormativa(operaciones, tipo)
+        resultados, _lotes = _calcularConNormativa(operaciones, tipo)
         for resultado in resultados:
             porRef[resultado.ref] = resultado
 
@@ -1172,7 +1194,7 @@ def _importeEnEuros(moneda, fecha, importe, comision):
 
 
 def _resultadosPorRef(operaciones, tipo):
-    resultados, lotes = fiscal_es.calcularConNormativa(operaciones, tipo)
+    resultados, lotes = _calcularConNormativa(operaciones, tipo)
     return {r.ref: r for r in resultados}, lotes
 
 

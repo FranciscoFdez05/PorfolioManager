@@ -34,12 +34,6 @@ from decimal import Decimal
 
 from core import dinero
 
-# Cantidades y precios se manejan con esta escala interna. Es holgada a
-# propósito: una fracción de bitcoin tiene 8 decimales y el coste unitario de
-# un lote parcialmente consumido añade unos cuantos más. El redondeo a dos
-# decimales se hace solo al presentar importes, nunca en cadena.
-_ESCALA = Decimal("0.00000001")
-
 ADQUISICION = "adquisicion"
 TRANSMISION = "transmision"
 
@@ -405,10 +399,3 @@ def _transmitir(lotes, op):
         incidencia=defecto,
         perdidaDiferidaLiberada=liberadaTotal,
     )
-
-
-def cuantizar(value, escala=Decimal("0.01")) -> Decimal:
-    """Redondea un importe para presentarlo, con redondeo bancario estándar."""
-    if value is None:
-        return Decimal("0")
-    return Decimal(value).quantize(escala)

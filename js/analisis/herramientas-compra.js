@@ -566,12 +566,7 @@ function hScPintar(r, { moneda, entrada }) {
         `${hScUds(r.unidadesDespues)} uds`,
         `antes ${hScUds(entrada.unidades)} uds`
     )
-    hScPintarTarjeta(
-        "hScInvRes",
-        "hScInvSub",
-        dinero(r.invertidoDespues),
-        `valor a mercado ${dinero(r.valorDespues)}`
-    )
+    hScPintarTarjeta("hScInvRes", "hScInvSub", dinero(r.invertidoDespues), `valor a mercado ${dinero(r.valorDespues)}`)
     hScPintarTarjeta(
         "hScRentRes",
         "hScRentSub",
@@ -580,7 +575,12 @@ function hScPintar(r, { moneda, entrada }) {
             (r.rentAntesPct === null ? "sin posición previa" : `antes ${hScPct(r.rentAntesPct, true)}`),
         tono(r.rentDespues)
     )
-    hScPintarTarjeta("hScTotalRes", "hScTotalSub", formatEuro(r.totalDespuesEur), `antes ${formatEuro(r.totalAntesEur)}`)
+    hScPintarTarjeta(
+        "hScTotalRes",
+        "hScTotalSub",
+        formatEuro(r.totalDespuesEur),
+        `antes ${formatEuro(r.totalAntesEur)}`
+    )
 
     hScPintarNota(r, entrada)
 }

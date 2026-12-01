@@ -44,16 +44,27 @@ function mRenderRiesgo(rent) {
     const signo = (v) => (v >= 0 ? "mPositive" : "mNegative")
 
     mSetKpi("mkpiTwrTotal", mFmtPctSigno(twr.total), signo(twr.total))
+    // El servidor marca la TWR como estimada si algún tramo usa un flujo
+    // deducido del invertido, tuvo que suponer el flujo al inicio del día o no
+    // se pudo medir. Sin la marca, una cifra aproximada parecía exacta.
+    const notaEstimada = twr.estimado ? " · aproximada" : ""
     mSetSub(
         "mkpiTwrAnual",
-        twr.anual !== null && twr.anual !== undefined
+        (twr.anual !== null && twr.anual !== undefined
             ? `${mFmtPctSigno(twr.anual)} anualizada`
             : // Anualizar dos meses de histórico da un número de fantasía; se
               // dice el periodo real en su lugar.
-              `en ${twr.dias} ${twr.dias === 1 ? "día" : "días"}`
+              `en ${twr.dias} ${twr.dias === 1 ? "día" : "días"}`) + notaEstimada
     )
 
-    if (xirr === null || xirr === undefined) {
+    const dineroPeriodo = rent.dineroPeriodo
+    if ((xirr === null || xirr === undefined) && dineroPeriodo !== null && dineroPeriodo !== undefined) {
+        // La XIRR no tiene solución (típico de una pérdida en pocos días, que
+        // anualizada cae por debajo del -100 %): se da la rentabilidad del
+        // dinero en el periodo, sin anualizar, en vez de un «sin dato».
+        mSetKpi("mkpiXirr", mFmtPctSigno(dineroPeriodo), signo(dineroPeriodo))
+        mSetSub("mkpiXirrNota", `En ${twr.dias} ${twr.dias === 1 ? "día" : "días"}, sin anualizar`)
+    } else if (xirr === null || xirr === undefined) {
         mSetKpi("mkpiXirr", "—")
         mSetSub("mkpiXirrNota", "Sin flujos suficientes")
     } else {

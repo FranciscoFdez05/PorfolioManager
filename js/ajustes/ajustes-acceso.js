@@ -2044,7 +2044,11 @@ function _initAjustesAtajoHttps() {
         try {
             const res = await fetch("/api/tls/gestion/codigo", { method: "POST" })
             const data = await res.json()
-            showMsg(msg, data.ok ? "Código enviado por Telegram" : data.error || "No se pudo enviar", data.ok ? "ok" : "error")
+            showMsg(
+                msg,
+                data.ok ? "Código enviado por Telegram" : data.error || "No se pudo enviar",
+                data.ok ? "ok" : "error"
+            )
         } catch {
             showMsg(msg, "Error de red", "error")
         } finally {

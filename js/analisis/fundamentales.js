@@ -65,6 +65,7 @@ async function initFundamentalesLogic() {
     const searchEl = document.getElementById("fnSearch")
     const refreshBtn = document.getElementById("fnRefreshBtn")
     const tbody = document.getElementById("fnTableBody")
+    fnBindHelp()
 
     // "change" y no "click": un <label> con <input> dentro dispara el click del
     // label Y el click sintético que el navegador reenvía al checkbox, así que
@@ -133,12 +134,28 @@ async function initFundamentalesLogic() {
         }
     })
 
-    await fnLoadData(false)
+    // Volviendo a la página con datos ya cargados: se enseñan al momento y se
+    // actualizan detrás, con el aviso abajo a la derecha (como Seguimiento),
+    // en vez de dejar la tabla vacía o con datos viejos sin decir nada.
+    if (_fnCache) {
+        _fnRows = _fnCache.rows
+        fnSetUpdatedLabel(_fnCache.ts)
+        fnRenderTable()
+        if (refreshBtn) refreshBtn.disabled = true
+        await fnLoadData(true)
+        if (refreshBtn) refreshBtn.disabled = false
+    } else {
+        await fnLoadData(false)
+    }
     fnRenderTable()
 }
 
 async function fnLoadData(forceRefresh) {
     const loadingEl = document.getElementById("fnLoading")
+    // El bloque de "Cargando" del HTML se ve por defecto: se oculta siempre de
+    // entrada. Si no, al volver a la página con datos en caché (que sale por el
+    // `return` de abajo) se quedaba fijo encima de la tabla.
+    if (loadingEl) loadingEl.style.display = "none"
 
     if (!forceRefresh && _fnCache && Date.now() - _fnCache.ts < _FN_CACHE_TTL) {
         _fnRows = _fnCache.rows
@@ -146,44 +163,39 @@ async function fnLoadData(forceRefresh) {
         return
     }
 
-    if (loadingEl) loadingEl.style.display = "flex"
+    // El aviso va en la barra flotante (abajo a la derecha, como Seguimiento),
+    // tanto al cargar como al actualizar: el bloque empujaba la tabla hacia
+    // abajo a mitad de lectura. Solo se usa si la barra no está disponible.
+    const title = _fnRows.length > 0 ? "Actualizando datos técnicos" : "Cargando datos técnicos"
+    const progress = typeof iniciarProgreso === "function" ? iniciarProgreso(title, 0) : null
+    if (loadingEl && !progress) loadingEl.style.display = "flex"
 
     try {
         const res = await fetch("/api/activos")
         const data = await res.json()
         const assets = (Array.isArray(data.assets) ? data.assets : []).filter(Boolean)
 
-        const rows = assets.map((asset) => {
-            const tvSymbolRaw = typeof buildTVSymbol === "function" ? String(buildTVSymbol(asset) || "") : ""
-            const hasTicker = tvSymbolRaw.includes(":")
-            return {
-                id: asset.id,
-                name: asset.name || asset.symbol || asset.id,
-                symbol: asset.symbol || asset.name || asset.id,
-                type: String(asset.type || "acciones").toLowerCase(),
-                price: asset.price ? parseEuroNumber(asset.price) : null,
-                currency: String(asset.currency || "EUR").toUpperCase(),
-                change: asset.change ? parseEuroNumber(asset.change) : null,
-                tvSymbol: hasTicker ? tvSymbolRaw.toUpperCase() : "",
-                hasTicker,
-                stats: null
-            }
-        })
+        const rows = assets.map(fnBuildRow)
 
-        const tickers = [...new Set(rows.filter((r) => r.hasTicker).map((r) => r.tvSymbol))]
-        let stats = {}
-        if (tickers.length) {
+        // Cada activo pide sus datos a la API con la que cotiza (TradingView
+        // por defecto): el backend decide qué da cada proveedor y, si no da
+        // nada, devuelve el motivo para enseñarlo en vez de un hueco mudo.
+        const requested = [...new Set(rows.filter((r) => r.hasTicker).map((r) => r.sourceKey))]
+        let sources = {}
+        if (requested.length) {
             try {
-                const statsRes = await fetch(`/api/tradingview/stats?symbols=${encodeURIComponent(tickers.join(","))}`)
+                const query = requested.map((key) => `activo=${encodeURIComponent(key)}`).join("&")
+                const statsRes = await fetch(`/api/market/fundamentales?${query}`)
                 const statsData = await statsRes.json()
-                if (statsData.ok) stats = statsData.data || {}
+                if (statsData.ok) sources = statsData.data || {}
             } catch {
                 /* Sin conexión: la tabla se enseña sin fundamentales, nunca con datos inventados. */
             }
         }
 
         rows.forEach((row) => {
-            row.stats = row.hasTicker ? stats[row.tvSymbol] || null : null
+            row.source = row.hasTicker ? sources[row.sourceKey] || null : null
+            row.stats = row.source?.stats || null
         })
 
         _fnRows = rows
@@ -194,7 +206,314 @@ async function fnLoadData(forceRefresh) {
         _fnRows = []
     }
 
+    progress?.terminar()
     if (loadingEl) loadingEl.style.display = "none"
+}
+
+/**
+ * Fila de la tabla para un activo, con la API y el ticker de los que salen sus datos.
+ *
+ * TradingView necesita el ticker con mercado que ya resuelve `buildTVSymbol`;
+ * el resto de proveedores, el mismo símbolo con el que cotiza el activo.
+ *
+ * @param {object} asset Activo tal cual lo devuelve /api/activos.
+ * @returns {object} Fila sin datos todavía (`stats` y `source` a null).
+ */
+function fnBuildRow(asset) {
+    const provider =
+        String(asset.marketProvider || "")
+            .trim()
+            .toLowerCase() || "tradingview"
+    const tvSymbolRaw =
+        provider === "tradingview" && typeof buildTVSymbol === "function" ? String(buildTVSymbol(asset) || "") : ""
+    const ticker =
+        provider === "tradingview"
+            ? tvSymbolRaw.includes(":")
+                ? tvSymbolRaw.toUpperCase()
+                : ""
+            : String(asset.marketSymbol || asset.finnhubSymbol || "")
+                  .trim()
+                  .toUpperCase()
+    return {
+        id: asset.id,
+        name: asset.name || asset.symbol || asset.id,
+        symbol: asset.symbol || asset.name || asset.id,
+        type: String(asset.type || "acciones").toLowerCase(),
+        price: asset.price ? parseEuroNumber(asset.price) : null,
+        currency: String(asset.currency || "EUR").toUpperCase(),
+        change: asset.change ? parseEuroNumber(asset.change) : null,
+        provider,
+        ticker,
+        tvSymbol: provider === "tradingview" ? ticker : "",
+        sourceKey: `${provider}|${ticker}`,
+        hasTicker: !!ticker,
+        source: null,
+        stats: null
+    }
+}
+
+// Celda del rating: el rating si hay técnico, y si no, qué API no lo da y por
+// qué. El técnico calculado con velas lo dice en el título del distintivo.
+function fnRatingCellHtml(row, rating) {
+    if (!row.hasTicker) {
+        const label = row.provider === "tradingview" ? "Sin ticker TradingView" : "Sin ticker"
+        return `<span class="fnNd">${label}</span>`
+    }
+    const source = row.source
+    if (!row.stats) {
+        const providerName = source?.proveedor || ""
+        const label = providerName ? `Sin datos en ${providerName}` : "Sin datos"
+        return `<span class="fnRatingBadge fnRatNd" title="${escapeHtml(source?.motivo || "")}">${escapeHtml(label)}</span>`
+    }
+    const title = source?.calculado
+        ? `Calculado con las velas diarias de ${source.proveedor}`
+        : `Dato de ${source?.proveedor || "TradingView"}`
+    return `<span class="fnRatingBadge ${rating.cls}" title="${escapeHtml(title)}">${rating.label}</span>`
+}
+
+// Celda de capitalización: una cripto no tiene `market_cap_basic` (el par de
+// exchange no la tiene, su moneda sí) y un ETF tampoco (lo que publica es el
+// patrimonio del fondo). Cada valor va con su divisa y el título dice cuál es.
+function fnMarketCapCellHtml(stats, rowCurrency) {
+    const options = [
+        [stats.market_cap_basic, rowCurrency, ""],
+        [stats.market_cap_calc, stats.market_cap_currency, "Capitalización de la moneda"],
+        [stats.aum, stats.fundamental_currency_code || rowCurrency, "Patrimonio del fondo (AUM)"]
+    ]
+    const [value, currency, title] = options.find(([v]) => fnToNumber(v) !== null) || [null, rowCurrency, ""]
+    return `<td class="fnColNum" title="${escapeHtml(title)}">${fnMoneyFull(value, currency || rowCurrency, 0)}</td>`
+}
+
+// Celda numérica de la tabla. Sin dato, el título explica que la API del
+// activo no lo publica (una cripto no tiene beneficios, patrimonio ni deuda,
+// así que PER, ROE o BPA no existen para ella).
+function fnNumCellHtml(valueHtml, row, title = "", extraCls = "") {
+    const providerName = row.source?.proveedor
+    const ndTitle = valueHtml === "—" && providerName ? `${providerName} no publica este dato para este activo` : ""
+    return `<td class="fnColNum ${extraCls}" title="${escapeHtml(title || ndTitle)}">${valueHtml}</td>`
+}
+
+function fnSignedCellHtml(value, row) {
+    const num = fnToNumber(value)
+    const cls = num > 0 ? "fnPos" : num < 0 ? "fnNeg" : ""
+    return fnNumCellHtml(fnPercentSigned(value), row, "", cls)
+}
+
+// Distancia del cierre al máximo de 52 semanas, en %: 0 en máximos, negativa por debajo.
+function fnFromHighValue(stats) {
+    const close = fnToNumber(stats.close)
+    const high = fnToNumber(stats.price_52_week_high)
+    return close === null || !high ? null : (close / high - 1) * 100
+}
+
+// Dos juegos de 8 columnas entre "Cap. mercado" y "RSI": los ratios de empresa
+// y, para criptos, ETF, materias primas e índices (que no tienen beneficios,
+// patrimonio ni deuda), los datos de mercado que sí publican. Mismo número de
+// columnas en los dos para que la ordenación (por índice de columna) siga valiendo.
+const FN_COLUMN_SETS = {
+    fundamental: [
+        {
+            label: "PER",
+            help: "Precio / beneficio por acción de los últimos 12 meses. Cuántos años de beneficios actuales pagas por la acción: más bajo es más barata, pero solo tiene sentido compararlo con empresas del mismo sector. Sin valor si la empresa tiene pérdidas.",
+            cell: (s, row) => fnNumCellHtml(fnRatio(s.price_earnings_ttm), row)
+        },
+        {
+            label: "P/VC",
+            help: "Precio / valor contable por acción (patrimonio neto en libros). Por debajo de 1 la empresa cotiza por menos de lo que vale su patrimonio contable; en empresas tecnológicas, con pocos activos físicos, suele ser alto.",
+            cell: (s, row) => fnNumCellHtml(fnRatio(s.price_book_ratio), row)
+        },
+        {
+            label: "P/Ventas",
+            help: "Capitalización / ventas de los últimos 12 meses. Sirve para valorar empresas que aún no ganan dinero, donde el PER no existe.",
+            cell: (s, row) => fnNumCellHtml(fnRatio(s.price_sales_ratio), row)
+        },
+        {
+            label: "BPA",
+            help: "Beneficio por acción: beneficio neto de los últimos 12 meses entre el número de acciones. Pasa el ratón por la celda para ver su crecimiento interanual.",
+            cell: (s, row) =>
+                fnNumCellHtml(
+                    fnMoneyFull(s.earnings_per_share_basic_ttm, row.currency, 2),
+                    row,
+                    fnGrowthTooltip(s.earnings_per_share_diluted_yoy_growth_ttm)
+                )
+        },
+        {
+            label: "Yield div.",
+            help: "Rentabilidad por dividendo: dividendos pagados en un año / precio. Lo que cobrarías al año en dividendos por cada 100 € invertidos.",
+            cell: (s, row) => fnNumCellHtml(fnPercentPlain(s.dividend_yield_recent), row)
+        },
+        {
+            label: "ROE",
+            help: "Rentabilidad sobre fondos propios: beneficio / patrimonio neto. Lo bien que la empresa rentabiliza el dinero de sus accionistas; por encima del 15 % suele considerarse bueno.",
+            cell: (s, row) => fnNumCellHtml(fnPercentPlain(s.return_on_equity), row)
+        },
+        {
+            label: "ROA",
+            help: "Rentabilidad sobre activos: beneficio / activos totales. Como el ROE pero contando todo lo que usa la empresa, también lo financiado con deuda.",
+            cell: (s, row) => fnNumCellHtml(fnPercentPlain(s.return_on_assets), row)
+        },
+        {
+            label: "Deuda/Patr.",
+            help: "Deuda total / patrimonio neto. Mide el apalancamiento: por encima de 1 la empresa debe más de lo que tiene en fondos propios. Sin valor si el patrimonio es negativo.",
+            cell: (s, row) => fnNumCellHtml(fnRatio(s.debt_to_equity), row)
+        }
+    ],
+    market: [
+        {
+            label: "1 sem.",
+            help: "Variación del precio en la última semana.",
+            cell: (s, row) => fnSignedCellHtml(s["Perf.W"], row)
+        },
+        {
+            label: "1 mes",
+            help: "Variación del precio en el último mes.",
+            cell: (s, row) => fnSignedCellHtml(s["Perf.1M"], row)
+        },
+        {
+            label: "6 meses",
+            help: "Variación del precio en los últimos seis meses.",
+            cell: (s, row) => fnSignedCellHtml(s["Perf.6M"], row)
+        },
+        {
+            label: "1 año",
+            help: "Variación del precio en el último año.",
+            cell: (s, row) => fnSignedCellHtml(s["Perf.Y"], row)
+        },
+        {
+            label: "En el año",
+            help: "Variación desde el último cierre del año anterior (YTD).",
+            cell: (s, row) => fnSignedCellHtml(s["Perf.YTD"], row)
+        },
+        {
+            label: "vs máx. 52 sem.",
+            help: "Distancia del precio actual al máximo del último año. 0 % es estar en máximos; −30 % es estar un 30 % por debajo.",
+            cell: (s, row) => fnSignedCellHtml(fnFromHighValue(s), row)
+        },
+        {
+            label: "Volat. mes",
+            help: "Cuánto se mueve el precio cada día de media durante el último mes, en %. Más alta significa más oscilación y más riesgo a corto plazo.",
+            cell: (s, row) => fnNumCellHtml(fnPercentPlain(s["Volatility.M"]), row)
+        },
+        {
+            label: "TER",
+            help: "Gastos corrientes anuales del ETF, que se descuentan de su valor. Solo existe en fondos; cuanto más bajo, menos te cuesta mantenerlo.",
+            cell: (s, row) => fnNumCellHtml(fnPercentPlain(s.expense_ratio), row)
+        }
+    ]
+}
+
+// Columnas de mercado solo si el filtro deja fuera las acciones: con "Todos"
+// o con acciones entre los tipos elegidos, los ratios de empresa.
+function fnColumnMode() {
+    return _fnActiveTypes.has("all") || _fnActiveTypes.has("acciones") ? "fundamental" : "market"
+}
+
+// Columnas fijas de la tabla que también explica el panel de ayuda.
+const FN_COMMON_HELP = [
+    {
+        label: "Rating técnico",
+        help: "Resumen de TradingView de 26 indicadores (medias móviles y osciladores), de Venta fuerte a Compra fuerte. Indica la tendencia a corto plazo según el gráfico, no es una recomendación de inversión."
+    },
+    {
+        label: "Cap. mercado",
+        help: "Valor total en bolsa: precio × número de acciones. En una cripto es la capitalización de la moneda en todos los mercados, y en un ETF, el patrimonio que gestiona el fondo (AUM). Pasa el ratón por la celda para ver cuál es."
+    }
+]
+const FN_RSI_HELP = {
+    label: "RSI (14)",
+    help: "Índice de fuerza relativa de las últimas 14 sesiones, de 0 a 100. Por encima de 70 el precio ha subido mucho y deprisa (sobrecompra); por debajo de 30, al revés (sobreventa)."
+}
+
+/**
+ * Panel de ayuda con lo que significa cada columna visible.
+ *
+ * Se genera al abrirlo, con el juego de columnas del filtro de ese momento:
+ * así nunca explica columnas que no se ven.
+ *
+ * @returns {string} HTML del panel.
+ */
+function fnHelpHtml() {
+    const mode = fnColumnMode()
+    const items = [...FN_COMMON_HELP, ...FN_COLUMN_SETS[mode], FN_RSI_HELP]
+    const title = mode === "market" ? "Columnas de mercado" : "Columnas de empresa"
+    const note =
+        mode === "market"
+            ? "Con este filtro la tabla enseña datos de mercado: criptos, ETF, materias primas e índices no tienen beneficios, patrimonio ni deuda."
+            : "Ratios de empresa: en criptos, ETF y materias primas no existen. Filtra por su tipo para ver sus datos de mercado."
+    const entries = items.map((item) => `<dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(item.help)}</dd>`).join("")
+    return `<h4>${title}</h4><p class="fnHelpNote">${escapeHtml(note)}</p><dl>${entries}</dl>`
+}
+
+function fnSetHelpOpen(open) {
+    const btn = document.getElementById("fnHelpBtn")
+    const panel = document.getElementById("fnHelpPanel")
+    if (!btn || !panel) return
+    if (open) panel.innerHTML = fnHelpHtml()
+    panel.classList.toggle("hidden", !open)
+    btn.setAttribute("aria-expanded", String(open))
+}
+
+// Los listeners de documento se ponen una sola vez: la página se vuelve a
+// montar al navegar y engancharlos en cada montaje los acumularía.
+let _fnHelpDocBound = false
+
+function fnBindHelp() {
+    const btn = document.getElementById("fnHelpBtn")
+    btn?.addEventListener("click", (e) => {
+        e.stopPropagation()
+        fnSetHelpOpen(btn.getAttribute("aria-expanded") !== "true")
+    })
+    if (_fnHelpDocBound) return
+    _fnHelpDocBound = true
+    document.addEventListener("click", (e) => {
+        const panel = document.getElementById("fnHelpPanel")
+        if (panel && !panel.classList.contains("hidden") && !e.target.closest(".fnHelpWrap")) fnSetHelpOpen(false)
+    })
+    document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return
+        const panel = document.getElementById("fnHelpPanel")
+        if (panel && !panel.classList.contains("hidden")) {
+            fnSetHelpOpen(false)
+            document.getElementById("fnHelpBtn")?.focus()
+        }
+    })
+}
+
+// Cambia el texto de las 8 cabeceras variables sin recrearlas: `bindTableSort`
+// engancha sus clics una sola vez a esos mismos nodos. La leyenda de siglas
+// enseña solo las del juego visible.
+function fnSyncColumnHeaders(table) {
+    const mode = fnColumnMode()
+    if (!table || table.dataset.columnMode === mode) return
+    table.dataset.columnMode = mode
+    const headers = [...table.querySelectorAll("thead th.mThSort")]
+    const firstVariable = headers.findIndex((th) => th.dataset.sortkey === "8")
+    FN_COLUMN_SETS[mode].forEach((column, i) => {
+        const th = headers[firstVariable + i]
+        const label = th?.firstChild
+        if (label && label.nodeType === Node.TEXT_NODE) label.textContent = column.label
+    })
+    document.querySelectorAll("[data-fn-legend]").forEach((el) => {
+        el.classList.toggle("hidden", el.dataset.fnLegend !== mode)
+    })
+    // Panel de ayuda abierto mientras se cambia el filtro: que explique las columnas nuevas.
+    if (document.getElementById("fnHelpBtn")?.getAttribute("aria-expanded") === "true") fnSetHelpOpen(true)
+}
+
+// Sector e industria del scanner; en una cripto, que no tiene, sus categorías
+// del screener de monedas ("layer-1"...): la primera como sector y el resto debajo.
+function fnSectorInfo(stats) {
+    if (stats.sector || stats.industry) return { main: stats.sector || "", sub: stats.industry || "" }
+    const categories = (Array.isArray(stats.crypto_categories) ? stats.crypto_categories : []).map(fnCategoryLabel)
+    return { main: categories[0] || "", sub: categories.slice(1).join(", ") }
+}
+
+// "smart-contract-platforms" -> "Smart contract platforms".
+function fnCategoryLabel(slug) {
+    const text = String(slug || "")
+        .replace(/[-_]+/g, " ")
+        .trim()
+    return text ? text[0].toUpperCase() + text.slice(1) : ""
 }
 
 function fnSetUpdatedLabel(ts) {
@@ -216,7 +535,7 @@ function fnRenderTable() {
         if (!_fnActiveTypes.has("all") && !_fnActiveTypes.has(row.type)) return false
         if (_fnSearch) {
             const haystack =
-                `${row.name} ${row.symbol} ${row.tvSymbol} ${row.stats?.sector || ""} ${row.stats?.industry || ""}`.toLowerCase()
+                `${row.name} ${row.symbol} ${row.ticker} ${row.stats?.sector || ""} ${row.stats?.industry || ""} ${(row.stats?.crypto_categories || []).join(" ")}`.toLowerCase()
             if (!haystack.includes(_fnSearch)) return false
         }
         return true
@@ -233,6 +552,7 @@ function fnRenderTable() {
 
     emptyEl?.classList.add("hidden")
     tableWrap?.classList.remove("hidden")
+    fnSyncColumnHeaders(table)
 
     tbody.innerHTML = filtered.map((row, idx) => fnBuildRowHtml(row, idx + 1)).join("")
 
@@ -246,8 +566,11 @@ function fnBuildRowHtml(row, rank) {
     const stats = row.stats || {}
     const expanded = _fnExpandedIds.has(row.id)
     const rating = fnRatingInfo(stats["Recommend.All"])
-    const sectorMain = stats.sector || "—"
-    const sectorSub = stats.industry ? `<span class="fnSectorSub">${escapeHtml(stats.industry)}</span>` : ""
+    const sector = fnSectorInfo(stats)
+    const sectorMain = sector.main || "—"
+    const sectorSub = sector.sub
+        ? `<span class="fnSectorSub" title="${escapeHtml(sector.sub)}">${escapeHtml(sector.sub)}</span>`
+        : ""
     const changeCls = row.change > 0 ? "fnPos" : row.change < 0 ? "fnNeg" : ""
     const hasTechnical = row.hasTicker && !!row.stats
 
@@ -256,29 +579,18 @@ function fnBuildRowHtml(row, rank) {
             <td class="mTdRank">${rank}</td>
             <td class="fnCellAsset">
                 <span class="fnAssetName">${escapeHtml(row.name)}</span>
-                <span class="fnAssetTicker">${escapeHtml(row.tvSymbol || row.symbol)}</span>
+                <span class="fnAssetTicker">${escapeHtml(row.ticker || row.symbol)}</span>
             </td>
             <td><span class="fnTypeBadge" data-type="${escapeHtml(row.type)}">${escapeHtml(fnTypeLabel(row.type))}</span></td>
             <td class="fnCellSector" title="${escapeHtml(stats.country || "")}">
-                <span class="fnSectorMain">${escapeHtml(sectorMain)}</span>
+                <span class="fnSectorMain" title="${escapeHtml(sector.main || "")}">${escapeHtml(sectorMain)}</span>
                 ${sectorSub}
             </td>
             <td class="fnColNum">${fnPrice(row.price, row.currency)}</td>
             <td class="fnColNum ${changeCls}">${fnPercentSigned(row.change)}</td>
-            <td>${
-                row.hasTicker
-                    ? `<span class="fnRatingBadge ${rating.cls}">${rating.label}</span>`
-                    : `<span class="fnNd">Sin ticker TradingView</span>`
-            }</td>
-            <td class="fnColNum">${fnMarketCap(stats.market_cap_basic, row.currency)}</td>
-            <td class="fnColNum">${fnRatio(stats.price_earnings_ttm)}</td>
-            <td class="fnColNum">${fnRatio(stats.price_book_ratio)}</td>
-            <td class="fnColNum">${fnRatio(stats.price_sales_ratio)}</td>
-            <td class="fnColNum" title="${escapeHtml(fnGrowthTooltip(stats.earnings_per_share_diluted_yoy_growth_ttm))}">${fnMoneyFull(stats.earnings_per_share_basic_ttm, row.currency, 2)}</td>
-            <td class="fnColNum">${fnPercentPlain(stats.dividend_yield_recent)}</td>
-            <td class="fnColNum">${fnPercentPlain(stats.return_on_equity)}</td>
-            <td class="fnColNum">${fnPercentPlain(stats.return_on_assets)}</td>
-            <td class="fnColNum">${fnRatio(stats.debt_to_equity)}</td>
+            <td>${fnRatingCellHtml(row, rating)}</td>
+            ${fnMarketCapCellHtml(stats, row.currency)}
+            ${FN_COLUMN_SETS[fnColumnMode()].map((column) => column.cell(stats, row)).join("")}
             <td class="fnColNum">${fnRatio(stats.RSI)}</td>
             <td class="fnColExpand">${
                 hasTechnical
@@ -299,8 +611,12 @@ function fnBuildRowHtml(row, rank) {
 function fnBuildDetailHtml(row) {
     const s = row.stats || {}
     const cur = row.currency
+    const calculatedNote = row.source?.calculado
+        ? `<span class="fnNd">Técnico calculado con las velas diarias de ${escapeHtml(row.source.proveedor)}: puede diferir ligeramente del publicado por TradingView. Sin volumen ni pivotes.</span>`
+        : ""
 
     return `
+        ${calculatedNote}
         <div class="fnDetailGrid">
             ${fnDetailMovingAverages(s, cur)}
             ${fnDetailOscillators(s)}

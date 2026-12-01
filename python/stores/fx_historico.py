@@ -43,6 +43,71 @@ _MARGEN_DIAS = 10
 # Formato de fecha en que se guardan las operaciones en esta aplicación.
 _FORMATOS_ENTRADA = ("%d-%m-%Y", "%Y-%m-%d", "%d/%m/%Y")
 
+# Una vela diaria se fecha con el instante en que empieza su sesión. Las de
+# divisas empiezan a medianoche de su plaza, que en UTC cae a las 00:00 en
+# invierno y a las 23:00 *del día anterior* en verano (capturado de Yahoo:
+# USDEUR=X del 15-07-2025 llega con 2025-07-14T23:00Z). Tomar la fecha UTC a
+# secas guardaba cada tipo de verano un día antes, y una operación de un
+# martes acababa con el cierre del miércoles. Una marca a menos de esta
+# distancia de una medianoche UTC pertenece al día que empieza en esa
+# medianoche; el resto (la vela del día en curso, fechada con la hora de la
+# última cotización) se queda en su fecha UTC.
+_TOLERANCIA_INICIO_SESION = timedelta(hours=1)
+
+# Un cierre que se aparta de la mediana de su propia serie más de este factor
+# (por arriba o por abajo) es un dato roto del proveedor —un cero, un tipo
+# invertido de una divisa exótica, una coma desplazada—, no un movimiento de
+# mercado de dos semanas. Se descarta: la operación queda sin tipo y sale con
+# incidencia, en vez de convertirse con un valor imposible.
+_FACTOR_MAXIMO_DESVIO = Decimal("2")
+
+
+def diaDeLaVela(ts: int) -> date:
+    """Día de sesión al que pertenece una vela diaria de divisas.
+
+    Args:
+        ts: Marca de tiempo Unix de la vela, tal como la devuelve el proveedor.
+
+    Returns:
+        La fecha de la sesión.
+
+    Example:
+        >>> diaDeLaVela(1752534000)  # 2025-07-14T23:00:00Z
+        datetime.date(2025, 7, 15)
+    """
+    instante = datetime.fromtimestamp(ts, UTC)
+    medianocheSiguiente = datetime.combine(instante.date() + timedelta(days=1), datetime.min.time(), UTC)
+    if medianocheSiguiente - instante <= _TOLERANCIA_INICIO_SESION:
+        return medianocheSiguiente.date()
+    return instante.date()
+
+
+def _descartarCierresAnomalos(puntos: list[tuple[str, Decimal]], par: str) -> list[tuple[str, Decimal]]:
+    """Quita los cierres no positivos o muy alejados de la mediana de la serie.
+
+    Args:
+        puntos: `(fecha ISO, cierre)` de una descarga.
+        par: Par de divisas, solo para el log.
+
+    Returns:
+        Los puntos válidos, en el mismo orden.
+    """
+    positivos = [(dia, cierre) for dia, cierre in puntos if cierre > 0]
+    if not positivos:
+        return []
+    ordenados = sorted(cierre for _dia, cierre in positivos)
+    mediana = ordenados[len(ordenados) // 2]
+    validos = []
+    for dia, cierre in positivos:
+        if cierre > mediana * _FACTOR_MAXIMO_DESVIO or cierre * _FACTOR_MAXIMO_DESVIO < mediana:
+            log.warning("[fx] Cierre anómalo descartado para %s el %s: %s (mediana %s)", par, dia, cierre, mediana)
+            continue
+        validos.append((dia, cierre))
+    descartados = len(puntos) - len(validos)
+    if descartados and len(validos) == len(positivos):
+        log.warning("[fx] %d cierres no positivos descartados para %s", descartados, par)
+    return validos
+
 
 def normalizarFecha(valor):
     """Convierte a `date` cualquiera de los formatos que guarda la aplicación."""
@@ -109,9 +174,14 @@ def _descargar(moneda, desde, hasta):
 
     puntos = []
     for punto in serie:
-        dia = datetime.fromtimestamp(punto["ts"], UTC).date().isoformat()
-        puntos.append((dia, f"{Decimal(str(punto['close'])):.8f}"))
-    return puntos, None
+        try:
+            cierre = Decimal(str(punto["close"]))
+        except (InvalidOperation, KeyError, TypeError):
+            continue
+        if cierre.is_finite():
+            puntos.append((diaDeLaVela(punto["ts"]).isoformat(), cierre))
+    validos = _descartarCierresAnomalos(puntos, simbolo)
+    return [(dia, f"{cierre:.8f}") for dia, cierre in validos], None
 
 
 def tasa(moneda, fecha, permitirDescarga=True):

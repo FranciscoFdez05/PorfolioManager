@@ -47,11 +47,92 @@
     color: var(--text-muted);
 }
 
+/* Botón "?" de la leyenda, con el aspecto del de ayuda del gráfico del activo. */
+.fnHelpWrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+.fnHelpBtn {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--btn-border);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+.fnHelpBtn:hover,
+.fnHelpBtn[aria-expanded="true"] {
+    color: var(--text-bright);
+    border-color: var(--btn-active-border);
+}
+.fnHelpBtn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+/* Sale hacia abajo y a la izquierda del botón: el botón está al final de la
+   línea y el panel no debe salirse por la derecha. Por encima de la cabecera
+   fija de la tabla (z-index 2). */
+.fnHelpPanel {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    width: 440px;
+    max-width: calc(100 * var(--vw) - 40px);
+    max-height: calc(60 * var(--vh));
+    overflow-y: auto;
+    padding: 12px 14px;
+    box-sizing: border-box;
+    background: var(--btn-bg);
+    border: 1px solid var(--btn-border);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+.fnHelpPanel.hidden {
+    display: none;
+}
+.fnHelpPanel h4 {
+    margin: 0 0 8px;
+    font-size: 0.8rem;
+    color: var(--text-bright);
+}
+.fnHelpNote {
+    margin: 0 0 4px;
+    color: var(--text-muted);
+}
+.fnHelpPanel dl {
+    margin: 0;
+}
+.fnHelpPanel dt {
+    margin-top: 8px;
+    font-weight: 700;
+    color: var(--text-bright);
+}
+.fnHelpPanel dd {
+    margin: 2px 0 0;
+    color: var(--text-muted);
+}
+
 .fnLoading {
     padding: 40px 0;
     text-align: center;
     color: var(--text-dim);
     font-size: 0.9rem;
+}
+/* La tabla avisa de la carga con la barra flotante (js/core/progreso.js);
+   este bloque solo lo enseña el JS si esa barra no está disponible. Por id y
+   no por clase: .fnLoading también lo usa la página de noticias. */
+#fnLoading {
+    display: none;
 }
 
 /* ── Tabla ── */
@@ -76,6 +157,17 @@
 }
 .fnTable thead th.fnColNum {
     text-align: right;
+}
+/* 18 columnas: con el relleno y las cabeceras en una línea de .metricasTable
+   la tabla no cabía por debajo de ~1600 px de ventana y las últimas columnas
+   quedaban fuera. Cabeceras en dos líneas y relleno lateral más corto. */
+.metricasTable.fnTable th,
+.metricasTable.fnTable td {
+    padding-left: 9px;
+    padding-right: 9px;
+}
+.fnTable thead th {
+    white-space: normal;
 }
 
 .fnColExpand {
@@ -122,6 +214,16 @@
 .fnSectorSub {
     font-size: 0.72rem;
     color: var(--text-dim);
+}
+/* Una línea cada uno: las categorías de una cripto son una lista larga y,
+   partidas en varias líneas, triplicaban el alto de la fila. El texto entero
+   va en el title. */
+.fnSectorMain,
+.fnSectorSub {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .fnPos {

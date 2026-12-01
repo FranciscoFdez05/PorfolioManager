@@ -87,6 +87,8 @@ Los secretos van en `.env` (copia `.env.example`; `./docker-setup` lo hace por t
 | `TZ` | Zona horaria del contenedor (logs y backups) | No | `Europe/Madrid` |
 | `PORT` | Puerto HTTP; sobrescribe `config.ini` | No | `5080` |
 | `PUID` / `PGID` | Usuario y grupo con los que escribe el contenedor (Linux) | No | Los fija `docker-setup` |
+| `PORTFOLIO_HOST_REPLICA_DIR` | Carpeta del host, mejor en otro disco o un NAS, donde se copia y se verifica cada copia automática (ZIP íntegro e `integrity_check` de cada portfolio); si falla, avisa por Telegram. Sin Docker, `[backups] replica_dir` en `config.ini` | No | vacío (sin réplica) |
+| `FISCAL_ANTIAPLICACION_CRIPTO_MESES` | Meses de la regla de los dos meses (art. 33.5 LIRPF) aplicada a cripto: `0` (no se aplica), `2`, `12` (un año antes y después de la venta) o `12-posterior` (solo las recompras del año siguiente, art. 33.5.e). El criterio no está asentado: consúltalo con tu asesor; el aplicado sale en el informe de la Renta | No | `12` |
 
 ## 📋 Guía de uso 🕹️
 
@@ -105,6 +107,8 @@ Los secretos van en `.env` (copia `.env.example`; `./docker-setup` lo hace por t
 | --- | --- |
 | Ficha de un activo › **Gráfico** | Precio o rendimiento de tu posición, con tus compras y ventas marcadas |
 | Ficha de un activo › **Mercado** | Capitalización, suministro, FDV y volumen; futuros (interés abierto, financiación) en cripto; tendencia y fundamentales en el resto |
+| **Activos › Fundamentales** | Tabla de tus activos con el mismo formato que Técnicos: último trimestre frente al consenso (sorpresa en BPA y ventas), próximos resultados, crecimiento interanual, precio objetivo de los analistas y próximo ex-dividendo; cada fila se despliega con resultados, estimaciones, dividendos y los últimos titulares en el idioma de la app (pulsa uno para ver su resumen). Tres vistas más: todas las noticias juntas, un calendario mensual con fechas de resultados, ex-dividendo y pago de dividendo de los activos que tienes, y **Macro**, un calendario económico como el de Investing (IPC, PIB, empleo, tipos de interés...) con importancia, dato real, previsión y anterior, filtrable por día o semana, importancia y país. Datos de TradingView, sin clave |
+| **Activos › Técnicos** | Screener de tus activos: rating técnico, ratios (PER, P/VC, BPA, ROE...) y, por fila, medias móviles, osciladores, pivotes y rendimiento. Cada activo usa su propio proveedor de mercado (TradingView por defecto): si el scanner de TradingView no tiene el ticker, o el activo cotiza con Yahoo Finance, el técnico se calcula con las velas diarias de ese proveedor; los proveedores sin estos datos (Finnhub, EODHD, Alpha Vantage) muestran "Sin datos en <proveedor>" |
 | **Mi dinero › Cuentas / Movimientos / Cuenta remunerada** | Saldo e histórico de cada cuenta, transferencias e intereses cobrados |
 | **Mi dinero › Hipotecas / Compras financiadas** | Cuadro de amortización y métricas de cada hipoteca (fija o variable con revisiones de Euríbor y amortizaciones anticipadas) y tus compras a plazos (se cobran cada mes como mensualidades etiquetadas desde la cuenta que elijas, con pagos anticipados y calendario de cuotas) |
 | **Mi dinero › Patrimonio** | Patrimonio neto: inversiones, cuentas y renta fija sin vencer menos hipotecas, compras financiadas y microcréditos, con el desglose de cada lado |

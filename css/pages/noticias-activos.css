@@ -1,0 +1,777 @@
+/* Fundamentales: resultados, dividendos y noticias de los activos
+   ─────────────────────────────────────────────────────────────────
+   Misma tabla y panel desplegable que la página de Técnicos
+   (fundamentales.css: .fnTable, .fnDetailGrid, .fnDetailCol, .fnPos,
+   .fnTypeBadge, .fnPivotChip...). Aquí solo va lo propio: el panel de
+   cuatro columnas con noticias, el feed y el calendario. */
+
+.noticiasActivosPage {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+}
+
+/* Tres botones de vista más que en Técnicos: con el hueco de 16 px de
+   .activosToolbar la barra se partía en dos líneas a 1600 px. */
+.noticiasActivosPage .activosToolbar {
+    gap: 10px;
+    /* Pegados a la izquierda y el bloque de vistas a la derecha (margin-left:
+       auto de .fnToolbarRight): repartidos, el hueco sobrante empujaba ese
+       bloque a una segunda línea al abrir la lupa. */
+    justify-content: flex-start;
+}
+
+/* Selector de vista segmentado, con el mismo marco que el de vistas de
+   Activos (.avViewToggle), pero con texto en vez de iconos. */
+.naVistas {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    background: var(--bg-header);
+}
+
+.naVistaBtn {
+    height: 28px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+.naVistaBtn:hover {
+    background: var(--btn-bg-hover);
+    color: var(--text-subtle);
+}
+.naVistaBtn.active {
+    background: var(--btn-active-bg);
+    color: var(--btn-active-text);
+    box-shadow: inset 0 0 0 1px var(--btn-active-border);
+}
+.naVistaBtn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+
+/* ── Buscador ── */
+.naBuscador {
+    position: relative;
+}
+
+.naBuscador .overviewSearchInput {
+    width: 240px;
+}
+
+.naSugerencias {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    width: 340px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid var(--border-mid);
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.naSugerenciasAviso {
+    padding: 6px 10px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+
+.naSugerencia {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.naSugerencia:hover,
+.naSugerencia:focus-visible {
+    background: var(--bg-hover);
+    outline: none;
+}
+
+.naSugerenciaNombre {
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.naSugerenciaTicker {
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+.naSugerenciaCartera {
+    margin-left: 4px;
+    color: var(--accent);
+}
+
+/* ── Activo buscado ── */
+.naExterno {
+    padding: 12px 18px 14px;
+    border: 1px solid var(--accent-tint-strong, var(--border-mid));
+    border-radius: 10px;
+    background: var(--bg-inset);
+}
+
+.naExternoHead {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.naExternoCerrar {
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--border-soft);
+    border-radius: 50%;
+    background: var(--bg-header);
+    color: var(--text-dim);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.naExternoCerrar:hover {
+    color: var(--text-primary);
+    border-color: var(--btn-border);
+}
+
+.naExterno .fnDetailGrid {
+    grid-template-columns: repeat(4, minmax(180px, 1fr));
+}
+
+.naSectionTitle {
+    margin: 4px 0 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+/* ── Panel desplegable ── */
+.naDetailRow .fnDetailGrid {
+    grid-template-columns: repeat(4, minmax(180px, 1fr));
+}
+
+.naDetalleNoticias {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-soft);
+}
+
+.naEstimado {
+    color: var(--text-dim);
+}
+
+.naSorpresa {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.naError {
+    margin: 8px 0 0;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+
+/* ── Noticias ── */
+.naNoticias {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.naNoticia {
+    border-bottom: 1px solid var(--border-soft);
+}
+.naNoticia:last-child {
+    border-bottom: none;
+}
+
+.naNoticiaToggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.naNoticiaToggle:hover .naNoticiaTitulo {
+    color: var(--accent);
+}
+
+.naNoticiaTitulo {
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    line-height: 1.3;
+}
+
+/* Importancia estimada de la noticia: verde baja, amarillo media, rojo crítica. */
+.naNivel {
+    flex: 0 0 auto;
+    width: 9px;
+    height: 9px;
+    margin-top: 4px;
+    border-radius: 50%;
+    background: #2ecc71;
+    box-shadow: 0 0 0 3px #2ecc7126;
+}
+.naNivel[data-nivel="2"] {
+    background: #f1c40f;
+    box-shadow: 0 0 0 3px #f1c40f2e;
+}
+.naNivel[data-nivel="3"] {
+    background: #e74c3c;
+    box-shadow: 0 0 0 3px #e74c3c33;
+}
+
+.naNoticiaTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.naNivelTexto {
+    margin-right: 6px;
+    font-weight: 600;
+}
+.naNivelTexto[data-nivel="2"] {
+    color: #d4ac0d;
+}
+.naNivelTexto[data-nivel="3"] {
+    color: #e74c3c;
+}
+.naNoticia[data-nivel="3"] .naNoticiaTitulo {
+    font-weight: 600;
+}
+
+.naNoticiaMeta {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+}
+
+.naNoticiaActivo {
+    margin-right: 6px;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.naResumen {
+    /* Alineado con el titular, a la derecha del punto de importancia. */
+    padding: 0 0 8px 19px;
+    font-size: 0.78rem;
+    color: var(--text-subtle);
+}
+.naResumenTexto {
+    margin: 0 0 4px;
+    line-height: 1.4;
+}
+.naNoticiaLink {
+    font-size: 0.74rem;
+    color: var(--accent);
+}
+
+.naSinNoticias {
+    margin: 0;
+}
+
+/* ── Vista "Últimas noticias" ── */
+.naFeed {
+    padding: 4px 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: var(--bg-panel);
+}
+
+/* ── Calendario ── */
+.naCalendario {
+    padding: 12px 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    background: var(--bg-panel);
+}
+
+.naCalHead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.naCalNav {
+    height: 30px !important;
+    min-width: 30px;
+    padding: 0 10px !important;
+    font-size: 0.8rem !important;
+}
+
+.naCalTitulo {
+    margin: 0;
+    min-width: 170px;
+    text-align: center;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+/* Solo la inicial: "capitalize" pondría también "De" en "Diciembre de 2026". */
+.naCalTitulo::first-letter {
+    text-transform: uppercase;
+}
+
+.naCalLeyenda {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+
+.naCalGrid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.naCalSemana {
+    padding: 2px 6px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    text-transform: capitalize;
+}
+
+.naCalDia {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 84px;
+    padding: 4px 6px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: var(--bg-surface);
+    min-width: 0;
+}
+.naCalVacio {
+    background: transparent;
+    border-color: transparent;
+}
+.naCalHoy {
+    border-color: var(--accent);
+}
+
+.naCalNum {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+}
+.naCalHoy .naCalNum {
+    color: var(--accent);
+    font-weight: 700;
+}
+
+/* Un color por tipo de evento; los mismos en la rejilla, la leyenda y la agenda. */
+.naEvento {
+    display: block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    font-size: 0.7rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.naCalLeyenda .naEvento,
+.naAgendaItem .naEvento {
+    display: inline-block;
+}
+.naEvento[data-tipo="resultados"] {
+    background: #3a7bd51f;
+    border-color: #3a7bd555;
+    color: #7aa8e8;
+}
+.naEvento[data-tipo="exDividendo"] {
+    background: #f7931a1f;
+    border-color: #f7931a55;
+    color: #f0b563;
+}
+.naEvento[data-tipo="pagoDividendo"] {
+    background: #2ecc711f;
+    border-color: #2ecc7155;
+    color: #6fd99a;
+}
+
+.naAgenda {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.naAgendaItem {
+    display: grid;
+    grid-template-columns: 130px 130px 1fr;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-soft);
+    font-size: 0.82rem;
+}
+.naAgendaItem:last-child {
+    border-bottom: none;
+}
+
+.naAgendaFecha {
+    color: var(--text-muted);
+}
+.naAgendaActivo {
+    color: var(--text-primary);
+}
+
+@media (max-width: 1100px) {
+    .naDetailRow .fnDetailGrid,
+    .naExterno .fnDetailGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .naDetailRow .fnDetailGrid,
+    .naExterno .fnDetailGrid {
+        grid-template-columns: 1fr;
+    }
+    .naCalDia {
+        min-height: 56px;
+    }
+    .naCalLeyenda {
+        margin-left: 0;
+    }
+    .naAgendaItem {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+}
+
+/* ── Vista Macro (calendario económico, noticias-macro.js) ── */
+.naMacro {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.naMacroFiltros {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px 18px;
+}
+
+.naMacroGrupo {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.naMacroEtiqueta {
+    padding-left: 2px;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.naMacroFiltros .naVistaBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Filtros de varias opciones a la vez (importancia, países): lo marcado va en
+   un tono suave del acento. El relleno sólido de .naVistaBtn.active queda para
+   los selectores de una sola opción (vista y periodo), que así se distinguen. */
+.naFiltroMultiple .naVistaBtn.active {
+    background: var(--accent-tint-strong);
+    color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.naFiltroMultiple .naVistaBtn:not(.active) .naImportancia {
+    opacity: 0.45;
+}
+
+.naMacroPaises {
+    flex-wrap: wrap;
+}
+
+.naPaisBtn {
+    min-width: 34px;
+    padding: 0 8px;
+    justify-content: center;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+}
+
+/* Importancia en tres barras, como las tres estrellas o toros de Investing:
+   tantas encendidas como el nivel. */
+.naImportancia {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 12px;
+}
+.naImportancia i {
+    display: block;
+    width: 4px;
+    border-radius: 1px;
+    background: var(--border-mid);
+}
+.naImportancia i:nth-child(1) {
+    height: 6px;
+}
+.naImportancia i:nth-child(2) {
+    height: 9px;
+}
+.naImportancia i:nth-child(3) {
+    height: 12px;
+}
+.naImportancia[data-nivel="1"] i:nth-child(-n + 1),
+.naImportancia[data-nivel="2"] i:nth-child(-n + 2),
+.naImportancia[data-nivel="3"] i {
+    background: #f0b563;
+}
+.naImportancia[data-nivel="3"] i {
+    background: var(--color-neg-bright);
+}
+
+.naMacroWrap {
+    max-height: calc(100 * var(--vh) - 330px);
+}
+
+.naMacroTabla td {
+    vertical-align: middle;
+}
+
+.naMacroDia td {
+    position: sticky;
+    top: 34px;
+    z-index: 1;
+    padding: 6px 12px !important;
+    background: var(--bg-inset);
+    color: var(--text-muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.naMacroHora {
+    width: 60px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.naMacroPais {
+    white-space: nowrap;
+}
+.naPaisCodigo {
+    display: inline-block;
+    min-width: 28px;
+    margin-right: 6px;
+    padding: 1px 5px;
+    border: 1px solid var(--border-soft);
+    border-radius: 4px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--text-subtle);
+    text-align: center;
+}
+.naPaisNombre {
+    font-size: 0.76rem;
+    color: var(--text-dim);
+}
+
+.naMacroEvento {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.naMacroTitulo {
+    color: var(--text-primary);
+}
+.naMacroFila[data-importancia="3"] .naMacroTitulo {
+    font-weight: 600;
+}
+
+/* Lo siguiente que se publica: una raya de acento encima, como la línea de
+   "ahora" de Investing. */
+.naMacroProximo td {
+    box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.naFuenteMacro {
+    margin: 0 2px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+
+/* Solo la inicial en mayúscula: "capitalize" daba "Lunes, 30 De Noviembre". */
+.naMacroDia td {
+    text-transform: none;
+}
+.naMacroDia td::first-letter {
+    text-transform: uppercase;
+}
+
+/* Filas bajas, como una agenda: la tabla de activos lleva dos líneas por fila. */
+.naMacroTabla tbody td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+
+/* Aire a los lados: "Anterior" quedaba pegada al borde y la barra de
+   desplazamiento la tapaba. El hueco de la barra se reserva siempre. */
+.naMacroWrap {
+    scrollbar-gutter: stable;
+}
+.naMacroTabla th:first-child,
+.naMacroTabla td:first-child {
+    padding-left: 16px;
+}
+.naMacroTabla th:last-child,
+.naMacroTabla td:last-child {
+    padding-right: 28px;
+}
+
+/* Filas del calendario macro que llevan a la página del indicador o a la fuente. */
+.naMacroConEnlace {
+    cursor: pointer;
+}
+.naMacroConEnlace:hover td {
+    background: var(--bg-hover);
+}
+a.naMacroTitulo {
+    color: var(--text-primary);
+    text-decoration: none;
+}
+.naMacroConEnlace:hover a.naMacroTitulo,
+a.naMacroTitulo:focus-visible {
+    color: var(--accent);
+}
+.naMacroIrIcono {
+    margin-left: 5px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.naMacroConEnlace:hover .naMacroIrIcono,
+a.naMacroTitulo:focus-visible .naMacroIrIcono {
+    opacity: 1;
+}
+
+/* ── Historial de noticias: días, tandas y filtro por activo ── */
+.naFeedDia {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -14px;
+    padding: 8px 14px 6px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-soft);
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--text-muted);
+}
+.naFeedDia:not(:first-child) {
+    margin-top: 6px;
+}
+
+.naFeedResumen {
+    margin: 8px 0 2px;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+}
+
+.naFeedFiltro {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    background: var(--accent-tint);
+    font-size: 0.8rem;
+    color: var(--text-subtle);
+}
+.naFeedFiltro strong {
+    color: var(--text-primary);
+}
+
+.naFeedQuitar {
+    margin-left: auto;
+    padding: 2px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: var(--bg-header);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.74rem;
+    cursor: pointer;
+}
+.naFeedQuitar:hover {
+    color: var(--text-primary);
+    border-color: var(--btn-border);
+}
+
+.naMasNoticias,
+.naVerTodas {
+    display: block;
+    margin: 10px auto;
+    height: 32px !important;
+    padding: 0 16px !important;
+    font-size: 0.8rem !important;
+}
+.naVerTodas {
+    margin-left: 0;
+}
+
+/* Activo buscado con la lupa: todas sus noticias, con scroll propio para que
+   el bloque no empuje la tabla cientos de líneas hacia abajo. */
+.naNoticiasScroll .naNoticias {
+    max-height: calc(45 * var(--vh));
+    overflow-y: auto;
+    padding-right: 6px;
+}

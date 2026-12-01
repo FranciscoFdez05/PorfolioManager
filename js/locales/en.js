@@ -42,6 +42,7 @@ window.i18nDiccionarios.en = {
         activos: "Assets",
         mapas: "Heatmaps",
         fundamentales: "Fundamentals",
+        tecnicos: "Technicals",
         sentimiento: "Sentiment",
         paneles: "Dashboards",
         bolsaInversion: "Investing",

@@ -47,6 +47,7 @@ const _PAGE_DIRS = {
     seguimiento: "analisis",
     heatmap: "analisis",
     fundamentales: "analisis",
+    noticiasActivos: "analisis",
     sentimiento: "analisis",
     herramientas: "analisis",
 
@@ -128,7 +129,7 @@ window.setChartPref = setChartPref
 const _MODULE_PAGES = {
     panelSuperior: [],
     vistaGeneral: ["vistaGeneral"],
-    activos: ["activos", "seguimiento", "heatmap", "fundamentales", "sentimiento", "paneles"],
+    activos: ["activos", "seguimiento", "heatmap", "noticiasActivos", "fundamentales", "sentimiento", "paneles"],
     gastos: [
         "patrimonio",
         "gastos",
@@ -140,15 +141,7 @@ const _MODULE_PAGES = {
         "metricasDinero",
         "calendario"
     ],
-    misFinanzas: [
-        "ahorro",
-        "cuentas",
-        "hipotecas",
-        "financiadas",
-        "microcreditos",
-        "cuentaAhorro",
-        "cuentaRemunerada"
-    ],
+    misFinanzas: ["ahorro", "cuentas", "hipotecas", "financiadas", "microcreditos", "cuentaAhorro", "cuentaRemunerada"],
     finanzas: ["intereses", "dividendos", "bonos", "ventas", "privateMarket", "operacionesBolsa"],
     cripto: [
         "stablecoins",
@@ -846,7 +839,7 @@ let confirmModalState = null
 let editAssetModalState = null
 let draggedAssetId = null
 /* eslint-enable prefer-const */
-const PAGE_HTML_VERSION = "20261114a"
+const PAGE_HTML_VERSION = "20261201c"
 
 window._viewAllPortfolios = localStorage.getItem("viewAllPortfolios") === "1"
 
@@ -1452,6 +1445,8 @@ async function loadPage(page, contentArea = document.getElementById("dynamicCont
             await initHeatmapLogic()
         } else if (page === "fundamentales") {
             await initFundamentalesLogic()
+        } else if (page === "noticiasActivos") {
+            await initNoticiasActivosLogic()
         } else if (page === "sentimiento") {
             await initSentimientoLogic()
         } else if (page === "paneles") {

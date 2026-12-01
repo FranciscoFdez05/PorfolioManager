@@ -105,35 +105,77 @@ def flujoDelTramo(previo, actual):
     return actual["i"] - previo["i"], True
 
 
+def factorDelTramo(v0, v1, flujo):
+    """Factor de crecimiento de un tramo sin el efecto del flujo.
+
+    Con granularidad diaria no se sabe a qué hora entró el dinero. Se supone
+    al final del tramo, que es lo que impide que una aportación cuente como
+    rendimiento del día en que se hizo:
+
+        factor = (V1 - F) / V0
+
+    Esa convención da un factor negativo cuando la aportación es grande frente
+    a V0 y el conjunto cae el mismo día (100 € + 1.000 € que acaban en 880 €:
+    -1,2). Ese tramo se descartaba como si fuera un dato corrupto, y la caída
+    desaparecía de la TWR y del drawdown. En ese caso el flujo se supone al
+    inicio, que es lo que de verdad ocurrió con el dinero que luego cayó:
+
+        factor = V1 / (V0 + F)
+
+    Args:
+        v0: Valor al cierre del tramo anterior.
+        v1: Valor al cierre de este tramo.
+        flujo: Dinero que entró (positivo) o salió (negativo) en el tramo.
+
+    Returns:
+        `(factor, aproximado)`. `factor` es None si ninguna de las dos
+        convenciones da un número positivo (cartera a cero o datos
+        incoherentes); `aproximado` dice si hubo que cambiar de convención.
+
+    Example:
+        >>> factorDelTramo(100.0, 880.0, 1000.0)
+        (0.8, True)
+    """
+    if v0 <= 0:
+        return None, False
+    alFinal = (v1 - flujo) / v0
+    if math.isfinite(alFinal) and alFinal > 0:
+        return alFinal, False
+    base = v0 + flujo
+    if base > 0:
+        alInicio = v1 / base
+        if math.isfinite(alInicio) and alInicio > 0:
+            return alInicio, True
+    return None, False
+
+
 def _subperiodos(serie):
     """Rendimiento de cada tramo entre dos días con datos, sin el flujo.
 
-    El flujo se supone al final del tramo: con granularidad diaria no se sabe
-    a qué hora entró el dinero, y suponerlo al final es lo que hace que una
-    aportación no cuente como rendimiento del día en que se hizo.
-
-        r = (V1 - Flujo) / V0 - 1
+    Devuelve `(tramos, descartados)`. Un tramo cuyo factor no se puede
+    calcular (ver `factorDelTramo`) no entra en el índice, pero se cuenta: la
+    TWR que se apoye en menos tramos de los que hay tiene que poder decirlo.
+    Los tramos con la cartera previa vacía no cuentan como descartados: no hay
+    base sobre la que medir un porcentaje y el siguiente tramo reengancha.
     """
     tramos = []
+    descartados = 0
     for previo, actual in pairwise(serie):
         flujo, estimado = flujoDelTramo(previo, actual)
         if previo["v"] <= 0:
-            # Cartera vacía (o histórico que empieza en cero): no hay base
-            # sobre la que medir un porcentaje. El siguiente tramo reengancha.
             continue
-        factor = (actual["v"] - flujo) / previo["v"]
-        # Una cartera no puede valer menos que cero; un factor negativo solo
-        # sale de datos corruptos y arrastraría el índice entero.
-        if not math.isfinite(factor) or factor <= 0:
+        factor, aproximado = factorDelTramo(previo["v"], actual["v"], flujo)
+        if factor is None:
+            descartados += 1
             continue
         tramos.append({
             "ts": actual["ts"],
             "dias": max((actual["dia"] - previo["dia"]).days, 1),
             "factor": factor,
             "flujo": flujo,
-            "estimado": estimado,
+            "estimado": estimado or aproximado,
         })
-    return tramos
+    return tramos, descartados
 
 
 def indiceTwr(serie):
@@ -146,25 +188,34 @@ def indiceTwr(serie):
         return []
     puntos = [{"ts": serie[0]["ts"], "idx": 100.0}]
     acumulado = 100.0
-    for tramo in _subperiodos(serie):
+    tramos, _descartados = _subperiodos(serie)
+    for tramo in tramos:
         acumulado *= tramo["factor"]
         puntos.append({"ts": tramo["ts"], "idx": acumulado})
     return puntos
 
 
 def twr(serie):
-    """Rentabilidad time-weighted total y anualizada, en tanto por uno."""
+    """Rentabilidad time-weighted total y anualizada, en tanto por uno.
+
+    `estimado` es cierto si algún tramo usa un flujo estimado, cambió de
+    convención de flujo o se descartó; `descartados` dice cuántos se
+    descartaron.
+    """
     puntos = indiceTwr(serie)
+    tramos, descartados = _subperiodos(serie)
     if len(puntos) < 2:
-        return {"total": None, "anual": None, "dias": 0, "estimado": False}
+        return {"total": None, "anual": None, "dias": 0, "estimado": descartados > 0,
+                "descartados": descartados}
 
     total = puntos[-1]["idx"] / 100.0 - 1
     dias = max((serie[-1]["dia"] - serie[0]["dia"]).days, 1)
     anual = None
     if dias >= MINIMO_DIAS_ANUALIZAR:
         anual = (1 + total) ** (DIAS_ANIO / dias) - 1
-    estimado = any(tramo["estimado"] for tramo in _subperiodos(serie))
-    return {"total": total, "anual": anual, "dias": dias, "estimado": estimado}
+    estimado = descartados > 0 or any(tramo["estimado"] for tramo in tramos)
+    return {"total": total, "anual": anual, "dias": dias, "estimado": estimado,
+            "descartados": descartados}
 
 
 # ── XIRR ───────────────────────────────────────────────────────────────────
@@ -240,6 +291,43 @@ def xirr(flujos):
     return tasa if math.isfinite(tasa) else None
 
 
+def rentabilidadDelDineroEnElPeriodo(serie):
+    """Rentabilidad del dinero en todo el periodo, sin anualizar (Dietz modificado).
+
+    Complementa a la XIRR cuando esta no tiene solución: una pérdida del 20 %
+    en dos días anualizada cae por debajo del -99,99 % y la bisección no
+    encuentra raíz, así que la pantalla decía «sin dato» justo cuando había
+    algo que contar. Usa los mismos flujos por tramo que TWR y XIRR, cada uno
+    ponderado por la fracción del periodo que estuvo invertido.
+
+        r = (V1 - V0 - ΣF) / (V0 + Σ wᵢ·Fᵢ),   wᵢ = (T - tᵢ) / (T - t0)
+
+    Args:
+        serie: Serie diaria de `serieDiaria`.
+
+    Returns:
+        La rentabilidad en tanto por uno, o None si no hay dos puntos o el
+        capital medio invertido no es positivo.
+    """
+    if len(serie) < 2:
+        return None
+    inicio, fin = serie[0]["ts"], serie[-1]["ts"]
+    duracion = fin - inicio
+    if duracion <= 0:
+        return None
+    sumaFlujos = 0.0
+    sumaPonderada = 0.0
+    for previo, actual in pairwise(serie):
+        flujo, _estimado = flujoDelTramo(previo, actual)
+        sumaFlujos += flujo
+        sumaPonderada += flujo * (fin - actual["ts"]) / duracion
+    capitalMedio = serie[0]["v"] + sumaPonderada
+    if capitalMedio <= 0:
+        return None
+    resultado = (serie[-1]["v"] - serie[0]["v"] - sumaFlujos) / capitalMedio
+    return resultado if math.isfinite(resultado) else None
+
+
 # ── riesgo ─────────────────────────────────────────────────────────────────
 
 def drawdown(puntosIndice):
@@ -280,7 +368,7 @@ def volatilidad(serie):
     por la raíz de sus días (la varianza escala con el tiempo) antes de
     promediar, que si no una temporada sin registrar infla la cifra.
     """
-    tramos = _subperiodos(serie)
+    tramos, _descartados = _subperiodos(serie)
     rendimientos = [math.log(t["factor"]) / math.sqrt(t["dias"]) for t in tramos]
     if len(rendimientos) < MINIMO_MUESTRAS_VOLATILIDAD:
         return {"diaria": None, "anual": None, "muestras": len(rendimientos)}
@@ -343,6 +431,8 @@ def resumen(snaps, hoy=None):
     return {
         "twr":          twr(serie),
         "xirr":         xirr(flujosDeCaja(serie)),
+        # Sin anualizar: es lo que se enseña cuando la XIRR no tiene solución.
+        "dineroPeriodo": rentabilidadDelDineroEnElPeriodo(serie),
         # Los mismos flujos por tramo que usan TWR y XIRR, para que Dietz los reutilice.
         "xirrEstimado": estimados > 0,
         "flujos": {

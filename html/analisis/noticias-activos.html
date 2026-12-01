@@ -1,0 +1,144 @@
+<div class="noticiasActivosPage">
+
+    <div class="activosToolbar">
+        <div class="overviewSearch naBuscador" id="naSearchBox">
+            <button class="overviewSearchBtn" id="naSearchBtn" type="button" aria-label="Buscar noticias de un activo" title="Buscar noticias de un activo">
+                <span class="icono iconoBuscar" aria-hidden="true"></span>
+            </button>
+            <input type="text" class="overviewSearchInput" id="naSearch" aria-label="Buscar activo, ticker o noticia" placeholder="Activo, ticker o noticia..." autocomplete="off" spellcheck="false" hidden>
+            <div class="naSugerencias hidden" id="naSugerencias" role="listbox" aria-label="Activos de TradingView"></div>
+        </div>
+        <div class="filtersDivider"></div>
+        <div class="activosFilters" id="naTypeFilters">
+            <label class="activosFilterBtn active" data-type="all"><input type="checkbox" checked><span>Todos</span></label>
+            <label class="activosFilterBtn active" data-type="acciones"><input type="checkbox" checked><span>Acciones</span></label>
+            <label class="activosFilterBtn active" data-type="etfs"><input type="checkbox" checked><span>ETFs</span></label>
+            <label class="activosFilterBtn active" data-type="cripto"><input type="checkbox" checked><span>Cripto</span></label>
+            <label class="activosFilterBtn active" data-type="comoditis"><input type="checkbox" checked><span>Comoditis</span></label>
+            <label class="activosFilterBtn active" data-type="indices"><input type="checkbox" checked><span>Índices</span></label>
+        </div>
+        <span class="activosCount" id="naCount"></span>
+        <div class="fnToolbarRight">
+            <div class="naVistas" id="naVistas" role="group" aria-label="Vista">
+                <button type="button" class="naVistaBtn active" data-vista="tabla" aria-pressed="true">Tabla</button>
+                <button type="button" class="naVistaBtn" data-vista="noticias" aria-pressed="false">Noticias</button>
+                <button type="button" class="naVistaBtn" data-vista="calendario" aria-pressed="false">Calendario</button>
+                <button type="button" class="naVistaBtn" data-vista="macro" aria-pressed="false">Macro</button>
+            </div>
+            <span class="fnUpdated" id="naUpdated"></span>
+            <button class="secondaryButton fnRefreshBtn" id="naRefreshBtn" type="button">↻ Actualizar</button>
+        </div>
+    </div>
+
+    <div class="fnLegend" id="naLeyenda">
+        <span><strong>BPA</strong> Beneficio por acción</span>
+        <span><strong>Sorpresa</strong> Real frente al consenso de analistas</span>
+        <span><strong>Ex-div.</strong> Primer día sin derecho al dividendo</span>
+        <span>Datos de TradingView · pulsa un activo para ver el gráfico, o la flecha para ver resultados, dividendos y noticias</span>
+    </div>
+
+    <section class="naExterno hidden" id="naExterno" aria-live="polite">
+        <div class="naExternoHead">
+            <div class="fnCellAsset">
+                <span class="fnAssetName" id="naExternoNombre"></span>
+                <span class="fnAssetTicker" id="naExternoTicker"></span>
+            </div>
+            <button type="button" class="naExternoCerrar" id="naExternoCerrar" aria-label="Cerrar" title="Cerrar">×</button>
+        </div>
+        <div class="naExternoCuerpo" id="naExternoCuerpo"></div>
+    </section>
+
+    <div id="naLoading" class="fnLoading">Cargando noticias y resultados...</div>
+    <p class="overviewEmpty hidden" id="naEmpty">No hay activos para mostrar con este filtro.</p>
+
+    <div class="activosTableWrap fnTableWrap hidden" id="naTableWrap">
+        <table class="metricasTable fnTable" id="naTable">
+            <thead>
+                <tr>
+                    <th class="mThSort" data-sortkey="0">#<span class="mSortArrow"></span></th>
+                    <th class="mThSort" data-sortkey="1">Activo<span class="mSortArrow"></span></th>
+                    <th class="mThSort" data-sortkey="2">Tipo<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="3">Últ. resultados<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="4">BPA<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="5">Sorpresa BPA<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="6">Ventas (M)<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="7">Sorpresa ventas<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="8">Próx. resultados<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="9">Crec. ventas<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="10">Crec. beneficio<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="11">Precio objetivo<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="12">Potencial<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="13">Próx. ex-div.<span class="mSortArrow"></span></th>
+                    <th class="mThSort fnColNum" data-sortkey="14">Noticias<span class="mSortArrow"></span></th>
+                    <th class="fnColExpand"></th>
+                </tr>
+            </thead>
+            <tbody id="naTableBody"></tbody>
+        </table>
+    </div>
+
+    <div class="naFeed hidden" id="naFeed"></div>
+
+    <section class="naMacro hidden" id="naMacro" aria-label="Calendario económico">
+        <div class="naMacroFiltros">
+            <div class="naMacroGrupo">
+            <span class="naMacroEtiqueta">Periodo</span>
+            <div class="naVistas" id="naMacroPeriodo" role="group" aria-label="Periodo">
+                <button type="button" class="naVistaBtn" data-periodo="ayer" aria-pressed="false">Ayer</button>
+                <button type="button" class="naVistaBtn" data-periodo="hoy" aria-pressed="false">Hoy</button>
+                <button type="button" class="naVistaBtn" data-periodo="manana" aria-pressed="false">Mañana</button>
+                <button type="button" class="naVistaBtn" data-periodo="semana" aria-pressed="false">Esta semana</button>
+                <button type="button" class="naVistaBtn" data-periodo="proxima" aria-pressed="false">Próxima semana</button>
+            </div>
+            </div>
+            <div class="naMacroGrupo">
+            <span class="naMacroEtiqueta">Importancia</span>
+            <div class="naVistas naFiltroMultiple" id="naMacroImportancia" role="group" aria-label="Importancia">
+                <button type="button" class="naVistaBtn" data-importancia="3" aria-pressed="false"><span class="naImportancia" data-nivel="3"><i></i><i></i><i></i></span>Alta</button>
+                <button type="button" class="naVistaBtn" data-importancia="2" aria-pressed="false"><span class="naImportancia" data-nivel="2"><i></i><i></i><i></i></span>Media</button>
+                <button type="button" class="naVistaBtn" data-importancia="1" aria-pressed="false"><span class="naImportancia" data-nivel="1"><i></i><i></i><i></i></span>Baja</button>
+            </div>
+            </div>
+            <div class="naMacroGrupo">
+            <span class="naMacroEtiqueta">Países</span>
+            <div class="naVistas naFiltroMultiple naMacroPaises" id="naMacroPaises" role="group" aria-label="Países"></div>
+            </div>
+        </div>
+        <p class="fnLoading hidden" id="naMacroEstado"></p>
+        <div class="activosTableWrap fnTableWrap naMacroWrap hidden" id="naMacroWrap">
+            <table class="metricasTable fnTable naMacroTabla">
+                <thead>
+                    <tr>
+                        <th>Hora</th>
+                        <th>País</th>
+                        <th>Importancia</th>
+                        <th>Evento</th>
+                        <th class="fnColNum">Real</th>
+                        <th class="fnColNum">Previsión</th>
+                        <th class="fnColNum">Anterior</th>
+                    </tr>
+                </thead>
+                <tbody id="naMacroBody"></tbody>
+            </table>
+        </div>
+        <p class="naFuenteMacro">Calendario económico de TradingView, en tu hora local. Los nombres de los indicadores llegan en inglés. «Real» en verde o rojo según supere o no la previsión.</p>
+    </section>
+
+    <section class="naCalendario hidden" id="naCalendario" aria-label="Calendario de eventos">
+        <div class="naCalHead">
+            <button type="button" class="secondaryButton naCalNav" data-mes="-1" aria-label="Mes anterior">‹</button>
+            <h3 class="naCalTitulo" id="naCalTitulo"></h3>
+            <button type="button" class="secondaryButton naCalNav" data-mes="1" aria-label="Mes siguiente">›</button>
+            <button type="button" class="secondaryButton naCalNav" data-mes="0">Hoy</button>
+            <div class="naCalLeyenda">
+                <span class="naEvento" data-tipo="resultados">Resultados</span>
+                <span class="naEvento" data-tipo="exDividendo">Ex-dividendo</span>
+                <span class="naEvento" data-tipo="pagoDividendo">Pago dividendo</span>
+            </div>
+        </div>
+        <div class="naCalGrid" id="naCalGrid"></div>
+        <h3 class="naSectionTitle">Eventos del mes <small class="naEstimado">· solo activos con posición abierta</small></h3>
+        <ul class="naAgenda" id="naAgenda"></ul>
+    </section>
+
+</div>

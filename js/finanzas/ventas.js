@@ -601,7 +601,8 @@ function renderVentasResumen() {
             dato(
                 "Pendiente de compensar",
                 resumen.pendienteCompensar,
-                "Saldo negativo que queda vivo para los próximos ejercicios (máximo cuatro)."
+                "Saldo negativo que queda vivo para los próximos ejercicios (máximo cuatro). " +
+                    "Puede ser menor si tienes dividendos o intereses: parte se compensa con ellos (art. 49.1 LIRPF)."
             )
         )
     }

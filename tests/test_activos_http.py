@@ -535,6 +535,43 @@ def testUnaVentaReduceLasParticipacionesYElCosteInvertidoPorFifo(cliente):
     assert datos["invertidoNeto"] == 600.0
 
 
+def _participacionesEnListado(client, assetId):
+    activos = client.get("/api/activos").get_json()["assets"]
+    return next(a for a in activos if a["id"] == assetId)["participaciones"]
+
+
+def testElListadoDaLasParticipacionesVivas(cliente):
+    client, cabeceras = cliente
+    abierta = _fichaConFilas(client, cabeceras, "Apple", "100", [
+        {"fechaOperacion": "10-01-2026", "tipoOperacion": "Compra",
+         "participaciones": "10", "capitalInvertidoBruto": "1000"},
+        {"fechaOperacion": "11-01-2026", "tipoOperacion": "Venta",
+         "participaciones": "4", "capitalInvertidoBruto": "500"},
+    ])
+    # Vendido del todo: sigue teniendo operaciones (hasRows), pero ya no hay posición.
+    cerrada = _fichaConFilas(client, cabeceras, "Nvidia", "100", [
+        {"fechaOperacion": "10-01-2026", "tipoOperacion": "Compra",
+         "participaciones": "3", "capitalInvertidoBruto": "300"},
+        {"fechaOperacion": "11-01-2026", "tipoOperacion": "Venta",
+         "participaciones": "3", "capitalInvertidoBruto": "330"},
+    ])
+    sinOperaciones = _fichaConFilas(client, cabeceras, "Tesla", "100", [])
+
+    assert _participacionesEnListado(client, abierta) == 6.0
+    assert _participacionesEnListado(client, cerrada) == 0.0
+    assert _participacionesEnListado(client, sinOperaciones) == 0.0
+
+
+def testLasParticipacionesNoSeRedondeanACentimos(cliente):
+    client, cabeceras = cliente
+    assetId = _fichaConFilas(client, cabeceras, "Pepe", "0.00001", [
+        {"fechaOperacion": "10-01-2026", "tipoOperacion": "Compra",
+         "participaciones": "0.00000493", "capitalInvertidoBruto": "5"},
+    ], tipo="cripto")
+
+    assert _participacionesEnListado(client, assetId) == pytest.approx(0.00000493)
+
+
 def testVenderMasDeLoQueHayNoProduceUnValorNegativo(cliente):
     """Un descuadre en los datos no debe pintar una cartera en negativo."""
     client, cabeceras = cliente

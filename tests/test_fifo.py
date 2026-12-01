@@ -221,6 +221,32 @@ class TestEscala:
         assert tramos["tramo2"] == Decimal("840")
         assert sum(tramos.values()) == Decimal("1980")
 
+    @pytest.mark.parametrize(("anio", "tipoMaximo"), [
+        (2015, "0.24"), (2016, "0.23"), (2020, "0.23"), (2021, "0.26"), (2022, "0.26"),
+        (2023, "0.28"), (2024, "0.28"), (2025, "0.30"), (2026, "0.30"),
+    ])
+    def testTipoMarginalMaximoPorEjercicio(self, anio, tipoMaximo):
+        # Fija el último tramo de cada ejercicio: la escala de 2025 se quedó un
+        # año con el 28 % de 2023 sin que ningún test lo notara.
+        assert fiscal_es.escalaDelEjercicio(anio)[-1][1] == Decimal(tipoMaximo)
+
+    def testCuotaDe2025ConBaseSuperiorA300000(self):
+        # 6.000·19 % + 44.000·21 % + 150.000·23 % + 100.000·27 % + 100.000·30 %.
+        tramos = fiscal_es.repartirEnTramos(Decimal("400000"), fiscal_es.escalaDelEjercicio(2025))
+        assert tramos["tramo5"] == Decimal("30000")
+        assert sum(tramos.values()) == Decimal("101880")
+
+    def testEjercicioAnteriorALaTablaAvisaEnElLog(self, caplog):
+        with caplog.at_level("WARNING", logger="core.fiscal_es"):
+            escala = fiscal_es.escalaDelEjercicio(2012)
+        assert escala[-1][1] == Decimal("0.24")
+        assert "Sin escala del ahorro para 2012" in caplog.text
+
+    def testEjercicioIlegibleAvisaEnElLog(self, caplog):
+        with caplog.at_level("WARNING", logger="core.fiscal_es"):
+            fiscal_es.escalaDelEjercicio("abc")
+        assert "Ejercicio ilegible" in caplog.text
+
     def testUnEjercicioAntiguoUsaSuPropiaEscala(self):
         # En 2020 el tipo máximo era el 23%, no el 28%.
         escala = fiscal_es.escalaDelEjercicio(2020)

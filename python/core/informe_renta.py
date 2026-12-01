@@ -118,8 +118,13 @@ def _es(valor):
     return f"{signo}{'.'.join(grupos)},{decimales}"
 
 
-def construir(anio, filas, resumen, permutas=(), canjes=()):
+def construir(anio, filas, resumen, permutas=(), canjes=(), criterios=()):
     """Estructura intermedia que comparten el CSV y el HTML.
+
+    `criterios` son textos con los criterios configurables aplicados al
+    cálculo (por ejemplo, la ventana de la regla de los dos meses en cripto).
+    Se añaden a las advertencias: quien presenta tiene que saber con qué
+    criterio salieron las cifras.
 
     `permutas` son las permutas cripto por cripto del ejercicio: transmisiones
     diferenciadas (tipo «permuta») que no se mezclan con las ventas, aunque su
@@ -161,6 +166,7 @@ def construir(anio, filas, resumen, permutas=(), canjes=()):
     return {
         "anio": str(anio),
         "generado": date.today().strftime("%d-%m-%Y"),
+        "advertencias": (*ADVERTENCIAS, *criterios),
         "detalle": computables,
         "permutas": permutasComputables,
         "canjes": list(canjes),
@@ -286,7 +292,7 @@ def aCsv(informe):
 
     escritor.writerow([])
     escritor.writerow(["ADVERTENCIAS"])
-    for advertencia in ADVERTENCIAS:
+    for advertencia in informe.get("advertencias", ADVERTENCIAS):
         escritor.writerow([advertencia])
 
     # BOM: sin él, Excel abre el CSV como ANSI y destroza los acentos.
@@ -587,7 +593,7 @@ def aHtml(informe, nonce=""):
 
     partes.append(
         '<div class="aviso"><strong>Antes de presentar:</strong><ul>'
-        + "".join(f"<li>{html.escape(a)}</li>" for a in ADVERTENCIAS)
+        + "".join(f"<li>{html.escape(a)}</li>" for a in informe.get("advertencias", ADVERTENCIAS))
         + "</ul></div>"
     )
 

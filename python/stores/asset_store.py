@@ -414,6 +414,10 @@ def listAssets():
             "rendimiento": totales["rendimiento"],
             "invertidoNeto": totales["invertidoNeto"],
             "rendimientoPct": totales["rendimientoPct"],
+            # Participaciones vivas tras compras, ventas, conversiones y canjes:
+            # mayor que cero si hoy hay posición abierta. `hasRows` no basta,
+            # porque un activo vendido del todo sigue teniendo operaciones.
+            "participaciones": totales["participaciones"],
             "hasRows": assetId in assetsWithRows,
         })
 
