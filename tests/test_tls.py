@@ -12,12 +12,16 @@ No se levanta ningún Caddy: se sustituye `_admin`, que es la única función de
 módulo que toca la red.
 """
 
+import configparser
 import json
 import time
+from pathlib import Path
 
 import pytest
 
 from core import tls
+
+RAIZ = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(autouse=True)
@@ -227,6 +231,35 @@ def testEnClaroNoHayOpcionesDeTls(sinIpDeLaLan):
     assert "default_sni" not in conf
     assert "fallback_sni" not in conf
     assert "skip_install_trust" not in conf
+
+
+# ── Conexiones ociosas con gunicorn ───────────────────────────────────────────
+
+@pytest.mark.parametrize("activado,preparando", [(False, False), (False, True), (True, False)])
+def testCadaProxyLimitaLasConexionesOciosas(activado, preparando):
+    """Con el HTTPS activo hay un proxy en cada puerto, y los dos lo necesitan."""
+    conf = tls.construirCaddyfile(activado, ["casa"], preparando=preparando)
+    bloques = conf.split("reverse_proxy porfoliomanager:")[1:]
+
+    assert len(bloques) == (2 if activado else 1)
+    for bloque in bloques:
+        assert f"\t\t\tkeepalive {tls.KEEPALIVE_PROXY}s\n" in bloque.split("\n\t}\n")[0]
+
+
+def testCaddySueltaLaConexionAntesQueGunicorn():
+    """Al revés, Caddy reutiliza conexiones que gunicorn está cerrando y los
+    POST, que no se reintentan solos, acaban en 502."""
+    ini = configparser.ConfigParser()
+    ini.read(RAIZ / "config.ini", encoding="utf-8")
+
+    assert ini.getint("gunicorn", "keep_alive") > tls.KEEPALIVE_PROXY
+
+
+def testElCaddyfileDeArranqueLlevaElMismoKeepalive():
+    """Es otro fichero, escrito a mano: nada más avisaría si se separan."""
+    caddyfile = (RAIZ / "Caddyfile").read_text("utf-8")
+
+    assert f"\t\t\tkeepalive {tls.KEEPALIVE_PROXY}s\n" in caddyfile
 
 
 # ── Preparación ───────────────────────────────────────────────────────────────

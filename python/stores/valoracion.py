@@ -30,6 +30,7 @@ from core.db import getActiveDbPath, getDb
 from providers.finnhub_client import fetchExchangeRate
 from stores import fx_historico, rendimiento_activo, seguimiento_prefs, ventas_fifo
 from stores.ajustes_store import _activePortfolioId, _readPrefs
+from stores.eventos_posicion import Posicion
 from stores.helpers import normalizeCurrencyCode
 from stores.market_data import fetchAssetQuote
 
@@ -176,10 +177,9 @@ def _ultimoPrecioConocido(conn, activo, posiciones):
     datos = posiciones.get(activo["id"])
     if fila is None or not datos:
         return None
+    # Solo se usa la cantidad, que no depende de la divisa.
     lotes = rendimiento_activo.lotesVivos(
-        datos["filas"], datos["operaciones"], str(activo.get("tipo") or "").strip().lower() == "cripto",
-        datos["ventas"], date.fromtimestamp(fila["ts"]), datos["transacciones"], datos["conversiones"],
-    )
+        Posicion.deActivo(datos, activo.get("tipo"), None), date.fromtimestamp(fila["ts"]))
     cantidad = sum((lote["cantidad"] for lote in lotes), Decimal("0"))
     if cantidad <= 0:
         return None

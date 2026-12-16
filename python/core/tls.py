@@ -494,6 +494,16 @@ CABECERAS_TLS = {
 }
 
 
+# Segundos que Caddy guarda una conexión ociosa con la aplicación. Tiene que ser
+# menor que `[gunicorn] keep_alive` (5 s): con los 2 minutos que trae Caddy por
+# defecto, reutilizaba conexiones que gunicorn estaba cerrando, y los POST, que
+# no se reintentan solos, acababan en 502. El Caddyfile de arranque lleva el mismo
+# valor.
+KEEPALIVE_PROXY = 3
+
+_TRANSPORTE_PROXY = f"\t\ttransport http {{\n\t\t\tkeepalive {KEEPALIVE_PROXY}s\n\t\t}}\n"
+
+
 def _proxyConDatosTls(puerto: int) -> str:
     """Bloque `reverse_proxy` del sitio cifrado, con los datos del handshake.
 
@@ -506,7 +516,7 @@ def _proxyConDatosTls(puerto: int) -> str:
     cabeceras = "".join(
         f"\t\theader_up {cabecera} {{{marcador}}}\n" for cabecera, marcador in CABECERAS_TLS.values()
     )
-    return f"\treverse_proxy porfoliomanager:{puerto} {{\n{cabeceras}\t}}\n"
+    return f"\treverse_proxy porfoliomanager:{puerto} {{\n{cabeceras}{_TRANSPORTE_PROXY}\t}}\n"
 
 
 def construirCaddyfile(activado: bool, nombres: list[str], preparando: bool = False) -> str:
@@ -534,7 +544,7 @@ def construirCaddyfile(activado: bool, nombres: list[str], preparando: bool = Fa
 	}
 """
 
-    proxy = f"\treverse_proxy porfoliomanager:{puerto}\n"
+    proxy = f"\treverse_proxy porfoliomanager:{puerto} {{\n{_TRANSPORTE_PROXY}\t}}\n"
 
     if activado and nombres:
         # Solo el sitio cifrado le cuenta a la aplicación cómo ha ido el

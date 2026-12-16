@@ -23,7 +23,7 @@ from core.centimos import leerImporte, leerImporteCompacto
 from core.copia_sqlite import copiar as copiarSqlite
 from core.escritura import escribirJsonAtomico, limpiarTemporal, rutaTemporal, temporalPara
 from routes.ajustes import configuracionDelZip
-from stores import historico_tipos
+from stores import historico_tipos, resumen_activo
 from stores.asset_utils import slugify
 
 log = logging.getLogger(__name__)
@@ -438,6 +438,7 @@ def portfolioActivo(pid, assetId):
         result = _readAssetFromPortfolioDb(conn, assetId, pid, portfolio["name"])
         if result is None:
             return jsonify({"ok": False, "error": "Activo no encontrado"}), 404
+        resumen_activo.adjuntarResumenes(conn, [result])
         return jsonify(result)
     finally:
         conn.close()

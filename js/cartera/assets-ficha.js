@@ -1536,8 +1536,14 @@ function initAssetTableLogic(asset) {
     }
 }
 
+// Con cambios sin guardar las cifras las calcula el servidor: si llega tarde la
+// respuesta de una edición anterior, no debe pisar la de la última.
+let _peticionCabeceraFicha = 0
+
 function refreshAssetHeaderStats(asset) {
-    buildOverviewRow(asset).then((summary) => {
+    const peticion = ++_peticionCabeceraFicha
+    const pintado = buildOverviewRow(asset).then((summary) => {
+        if (peticion !== _peticionCabeceraFicha) return
         if (document.querySelector(".assetTablePage")?.dataset.assetId !== asset.id) return
         const currency = summary.currency
         const pnl = summary.rendimiento
@@ -1567,6 +1573,8 @@ function refreshAssetHeaderStats(asset) {
         renderAssetDivisaBreakdown(asset.id)
         renderAssetAvisoExistencias(asset.id)
     })
+    // Se queda lo último pintado: no hay cifras que enseñar.
+    pintado.catch((error) => console.error("No se pudieron calcular las cifras de la ficha", error))
 }
 
 function initAssetTypeCustomSelect() {

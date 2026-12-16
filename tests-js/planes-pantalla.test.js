@@ -18,7 +18,22 @@ const ACTIVO = {
     currency: "EUR",
     marketProvider: "yahoo",
     marketSymbol: "BTC-USD",
-    tvSymbol: ""
+    tvSymbol: "",
+    resumen: {
+        participaciones: 0,
+        invertidoBruto: 0,
+        invertidoBrutoVisible: 0,
+        invertidoNeto: 0,
+        comisiones: 0,
+        comisionesCripto: 0,
+        costeComisionesCripto: 0,
+        promedioCompra: 0,
+        valorActual: 120,
+        netoActual: 0,
+        rendimiento: 0,
+        porOrigen: { spot: 0, operacion: 0, transaccion: 0, conversion: 0, canje: 0 },
+        sinCambio: []
+    }
 }
 
 const PLAN = {

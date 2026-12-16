@@ -12,7 +12,7 @@ ya ve: una venta mayor que lo disponible se lleva lo que hay, y en `core.fifo`
 no consume nada y sale con incidencia. `tests/test_posicion_contrato_fiscal.py`
 deja escritas la coincidencia y la diferencia.
 
-Los lotes son diccionarios `{"cantidad", "coste", "fx", "fecha"}` y no una
+Los lotes son diccionarios `{"cantidad", "coste", "fx", "fecha", "origen"}` y no una
 clase porque media docena de consumidores los leen por clave y algunos les
 añaden campos (`comprasPorAnio`).
 """
@@ -25,6 +25,15 @@ from typing import NamedTuple
 # día, detrás de lo que se compró o vendió ese día (la misma regla que
 # `core.canjes.ORDEN_BASE` en el cálculo fiscal).
 INDICE_CANJE = 10**9
+
+
+# Fuentes de las que puede salir un lote, con el nombre que usa la interfaz.
+ORIGEN_FICHA = "spot"
+ORIGEN_OPERACION = "operacion"
+ORIGEN_VENTA = "venta"
+ORIGEN_TRANSACCION = "transaccion"
+ORIGEN_CONVERSION = "conversion"
+ORIGEN_CANJE = "canje"
 
 
 class EventoPosicion(NamedTuple):
@@ -49,6 +58,8 @@ class EventoPosicion(NamedTuple):
             antigüedad delante de los adquiridos después.
         esComision: Si la salida es una comisión (en cripto de una venta o de
             red de una transferencia), para no contarla como vendido.
+        origen: Fuente del movimiento (`ORIGENES`); la hereda el lote que crea,
+            para repartir la posición por origen.
     """
 
     fecha: date
@@ -60,6 +71,7 @@ class EventoPosicion(NamedTuple):
     antiguedad: date
     heredado: bool = False
     esComision: bool = False
+    origen: str = ""
 
 
 def esConversionDeSalida(tipo) -> bool:
@@ -147,7 +159,7 @@ def aplicarEvento(lotes: list[dict], evento: EventoPosicion) -> Decimal:
     if not evento.esVenta:
         if evento.cantidad > 0:
             lote = {"cantidad": evento.cantidad, "coste": evento.coste, "fx": evento.fx,
-                    "fecha": evento.antiguedad}
+                    "fecha": evento.antiguedad, "origen": evento.origen}
             posicion = len(lotes)
             if evento.heredado:
                 posicion = next(

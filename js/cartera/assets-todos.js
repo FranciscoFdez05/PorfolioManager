@@ -433,22 +433,19 @@ function createAssetTodosDonut(id, partes, formatValue) {
     return total
 }
 
-// Sale de los mismos lotes que la «Cantidad» de la cabecera: así ventas,
+// Sale del mismo resumen que la «Cantidad» de la cabecera: así ventas,
 // comisiones y envíos restan de la compra que toque por FIFO y el total del
 // quesito no puede separarse de la posición. La porción de comisiones es cripto
 // que ya no está: se dibuja, pero no cuenta en la cantidad en cartera.
 async function buildAssetTodosOrigenPartes(asset) {
-    const lotes = await buildRemainingAssetLots(asset, normalizeCurrencyCode(asset?.currency || "EUR"))
-    const { comisionesCripto } = await buildOverviewRow(asset)
-    const sumaDe = (...origenes) =>
-        lotes.reduce((total, lote) => (origenes.includes(lote.origen) ? total + lote.remaining : total), 0)
+    const { comisionesCripto, porOrigen } = await buildOverviewRow(asset)
 
     return [
-        { etiqueta: "Compras spot", valor: sumaDe("spot"), color: ASSET_TODOS_CHART_COLORS.verde },
-        { etiqueta: "Operaciones spot", valor: sumaDe("operacion"), color: ASSET_TODOS_CHART_COLORS.azul },
-        { etiqueta: "Recibidas", valor: sumaDe("transaccion"), color: ASSET_TODOS_CHART_COLORS.ambar },
-        { etiqueta: "Conversiones", valor: sumaDe("conversion"), color: ASSET_TODOS_CHART_COLORS.magenta },
-        { etiqueta: "Canjes", valor: sumaDe("canje"), color: ASSET_TODOS_CHART_COLORS.naranja },
+        { etiqueta: "Compras spot", valor: porOrigen.spot, color: ASSET_TODOS_CHART_COLORS.verde },
+        { etiqueta: "Operaciones spot", valor: porOrigen.operacion, color: ASSET_TODOS_CHART_COLORS.azul },
+        { etiqueta: "Recibidas", valor: porOrigen.transaccion, color: ASSET_TODOS_CHART_COLORS.ambar },
+        { etiqueta: "Conversiones", valor: porOrigen.conversion, color: ASSET_TODOS_CHART_COLORS.magenta },
+        { etiqueta: "Canjes", valor: porOrigen.canje, color: ASSET_TODOS_CHART_COLORS.naranja },
         { etiqueta: "Comisiones", valor: comisionesCripto, color: ASSET_TODOS_CHART_COLORS.rojo, esPerdida: true }
     ]
 }

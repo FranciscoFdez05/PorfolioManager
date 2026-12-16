@@ -49,7 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "python"))
 
 from stores import rendimiento_activo as posiciones_
-from stores.eventos_posicion import fechaOrden
+from stores.eventos_posicion import Posicion, fechaOrden
 
 
 def _abrir(ruta: Path):
@@ -153,21 +153,18 @@ def invertidoReconstruido(posiciones: dict, activos: dict, dia: date, tipo) -> f
         activo = activos.get(assetId)
         if activo is None:
             continue
-        esCripto = str(activo["type"] or "").strip().lower() == "cripto"
-        moneda = str(activo["currency"] or "EUR").strip().upper() or "EUR"
-        filas = _hasta(datos["filas"], "fecha_operacion", dia)
-        operaciones = _hasta(datos["operaciones"], "fecha_apertura", dia)
-        lotes = posiciones_.lotesVivos(
-            filas, operaciones, esCripto, _hasta(datos["ventas"], "fecha", dia), None,
-            _hasta(datos["transacciones"], "fecha_operacion", dia),
-            _hasta(datos["conversiones"], "fecha", dia), moneda, tipo,
-        )
+        entonces = Posicion.deActivo({
+            "filas": _hasta(datos["filas"], "fecha_operacion", dia),
+            "operaciones": _hasta(datos["operaciones"], "fecha_apertura", dia),
+            "ventas": _hasta(datos["ventas"], "fecha", dia),
+            "transacciones": _hasta(datos["transacciones"], "fecha_operacion", dia),
+            "conversiones": _hasta(datos["conversiones"], "fecha", dia),
+        }, activo["type"], activo["currency"])
+        lotes = posiciones_.lotesVivos(entonces, tipo=tipo)
         if not any(lote["cantidad"] > 0 for lote in lotes):
             continue
-        neto = sum((lote["coste"] for lote in lotes), Decimal("0")) - posiciones_.comisionesFiat(
-            filas, operaciones, esCripto, moneda, tipo
-        )
-        cambio = tipo(moneda, "EUR")
+        neto = sum((lote["coste"] for lote in lotes), Decimal("0")) - posiciones_.comisionesFiat(entonces, tipo)
+        cambio = tipo(entonces.moneda, "EUR")
         total += neto * (cambio if cambio is not None else Decimal("1"))
     return float(total)
 

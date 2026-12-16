@@ -3,9 +3,6 @@
 
 const exchangeRateCache = new Map()
 let externalVentasRowsCache = []
-// Movimientos de posición de los canjes de valores (fusiones), ya resueltos por
-// el servidor: qué sale del activo entregado y qué lotes entran en el recibido.
-let externalCanjesRowsCache = []
 let externalTransaccionesRowsCache = []
 let externalOperacionesRowsCache = []
 // eslint-disable-next-line prefer-const -- se reasigna desde otro trozo del módulo
@@ -448,7 +445,8 @@ function _enviarActivo(assetData) {
         headers: {
             "Content-Type": "application/json"
         },
-        body: JSON.stringify(assetData)
+        // `resumen` lo calcula el servidor al leer: no es un dato que se guarde.
+        body: JSON.stringify({ ...assetData, resumen: undefined })
     })
 }
 
@@ -485,6 +483,8 @@ async function _fusionarActivoTrasConflicto(local) {
     }
 
     const fusionado = { ...local, revision: servidor.revision }
+    // Las cifras de la copia local ya no valen para las filas fusionadas.
+    delete fusionado.resumen
     // La divisa va con el precio: si otra pestaña convirtió el activo, el precio
     // del servidor ya viene en la nueva y la local dejaría una etiqueta falsa.
     for (const campo of ["price", "change", "status", "lastUpdated", "currency"]) {
@@ -600,32 +600,7 @@ async function loadVentasRowsForAssets() {
 
     const data = await response.json()
     externalVentasRowsCache = Array.isArray(data?.rows) ? data.rows : []
-    // Los canjes sacan títulos de la cartera igual que las ventas, así que se
-    // cargan con ellas: quien necesita unas necesita los otros.
-    await loadCanjesRowsForAssets()
     return externalVentasRowsCache
-}
-
-async function loadCanjesRowsForAssets() {
-    try {
-        const response = await fetch("/api/canjes")
-        if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`)
-        }
-        const data = await response.json()
-        externalCanjesRowsCache = Array.isArray(data?.posicion) ? data.posicion : []
-    } catch (error) {
-        // Sin canjes la cartera sale como antes de registrarlos; no es motivo
-        // para dejar sin cargar las ventas.
-        console.error("No se pudieron cargar los canjes", error)
-        externalCanjesRowsCache = []
-    }
-    return externalCanjesRowsCache
-}
-
-function getAssetCanjesRows(asset) {
-    const assetId = String(asset?.id || "").trim()
-    return externalCanjesRowsCache.filter((row) => String(row?.assetId || "").trim() === assetId)
 }
 
 async function loadTransaccionesRowsForAssets() {
@@ -1088,10 +1063,7 @@ async function updateAssetDetail(asset) {
     }
 
     if (detPosition) {
-        detPosition.textContent = formatAssetParticipationValue(
-            summary.participacionesSinTransacciones ?? summary.participaciones,
-            asset.type
-        )
+        detPosition.textContent = formatAssetParticipationValue(summary.participaciones, asset.type)
     }
 
     if (detInvested) {

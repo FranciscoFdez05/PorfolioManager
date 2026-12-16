@@ -30,6 +30,7 @@ from stores import benchmark, calendario_macro, fundamentales_activos, rendimien
 from stores.asset_store import listAssets
 from stores.asset_utils import SUPPORTED_ASSET_CURRENCIES
 from stores.divisas_historico import HistoricoInvalido, historicoPar
+from stores.eventos_posicion import Posicion
 from stores.fundamentales_proveedor import fundamentalesPorProveedor
 from stores.helpers import (
     callAlphaVantageWithFallbacks,
@@ -210,13 +211,10 @@ def _variacionDePrecio(posicion, asset, valorAhora, valorAntes, tsAntes):
     """
     if not posicion:
         return None
-    esCripto = str(asset.get("type") or "").strip().lower() == "cripto"
+    datos = Posicion.deActivo(posicion, asset.get("type"), asset.get("currency"))
 
     def cantidad(hasta):
-        lotes = rendimiento_activo.lotesVivos(
-            posicion["filas"], posicion["operaciones"], esCripto, posicion["ventas"], hasta=hasta,
-            transacciones=posicion["transacciones"], conversiones=posicion["conversiones"],
-        )
+        lotes = rendimiento_activo.lotesVivos(datos, hasta)
         return sum((lote["cantidad"] for lote in lotes), Decimal("0"))
 
     antes = cantidad(datetime.fromtimestamp(tsAntes).date())

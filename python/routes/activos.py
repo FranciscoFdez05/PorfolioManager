@@ -6,9 +6,17 @@ from core import dinero, pnl_divisa
 from core.cache_foto import CachePorFoto
 from core.centimos import importeSql
 from core.db import getActiveDbPath, getDb
-from core.validation import jsonBody
+from core.validation import asRows, jsonBody
 from providers.finnhub_client import convertAmount, fetchExchangeRate
-from stores import alertas_store, compras_anuales, grafico_activo, rendimiento_activo, revisiones, series_tradingview
+from stores import (
+    alertas_store,
+    compras_anuales,
+    grafico_activo,
+    rendimiento_activo,
+    resumen_activo,
+    revisiones,
+    series_tradingview,
+)
 from stores.asset_store import (
     deleteAssetFile,
     getAssetFile,
@@ -31,6 +39,7 @@ from stores.asset_utils import (
     sanitizeColor,
     slugify,
 )
+from stores.eventos_posicion import Posicion, admiteListas
 from stores.fx_historico import tipoActualConMemo
 from stores.helpers import (
     convertAssetRowsCurrency,  # noqa: F401  (los tests lo sustituyen en el módulo)
@@ -51,8 +60,8 @@ def getActivos():
     return jsonify({"assets": listAssets()})
 
 
-def _descomponerPorDivisa(rows, participacionesVivas, currentPrice, fxActual, operaciones=(), esCripto=False,
-                          ventas=(), transacciones=(), conversiones=(), conn=None, assetId=None):
+@admiteListas("participacionesVivas", "currentPrice", "fxActual")
+def _descomponerPorDivisa(datos: Posicion, participacionesVivas, currentPrice, fxActual, conn=None, assetId=None):
     """Separa el resultado del activo entre efecto activo y efecto divisa.
 
     Cada compra aporta su lote con **su** tipo de cambio: aplicar un tipo medio
@@ -68,13 +77,9 @@ def _descomponerPorDivisa(rows, participacionesVivas, currentPrice, fxActual, op
     # Con la conexión y el id, los lotes salen de la caché por activo (mientras la
     # base no cambie); sin ellos se calculan aquí, como antes.
     if conn is not None and assetId is not None:
-        vivos = rendimiento_activo.lotesVivosCacheados(
-            conn, assetId, rows, operaciones, esCripto, ventas, transacciones, conversiones
-        )
+        vivos = rendimiento_activo.lotesVivosCacheados(conn, assetId, datos)
     else:
-        vivos = rendimiento_activo.lotesVivos(
-            rows, operaciones, esCripto, ventas, None, transacciones, conversiones
-        )
+        vivos = rendimiento_activo.lotesVivos(datos)
     for lote in vivos:
         if lote["coste"] <= 0:
             continue
@@ -116,28 +121,13 @@ def getRendimientoBatch():
 
     for asset in assets:
         assetId = asset["id"]
-        datos = posiciones.get(assetId, {})
-        rows = datos.get("filas", [])
-        opsDelActivo = datos.get("operaciones", [])
+        datos = Posicion.deActivo(posiciones.get(assetId), asset["type"], asset["currency"])
         currentPrice = rendimiento_activo.numero(asset["price"])
-        esCriptoActivo = str(asset["type"] or "").strip().lower() == "cripto"
-        monedaActivo = str(asset["currency"] or "EUR").strip().upper() or "EUR"
         # El cálculo es el de stores/rendimiento_activo, el mismo que usa la
         # lista de activos: antes había una copia aquí y otra allí.
         totales = rendimiento_activo.calcular(
-            rows,
-            opsDelActivo,
-            esCriptoActivo,
-            asset["price"],
-            datos.get("ventas", []),
-            datos.get("transacciones", []),
-            datos.get("conversiones", []),
-            monedaActivo,
-            tipoDeCambio,
-            vivos=rendimiento_activo.lotesVivosCacheados(
-                conn, assetId, rows, opsDelActivo, esCriptoActivo, datos.get("ventas", []),
-                datos.get("transacciones", []), datos.get("conversiones", []), monedaActivo, tipoDeCambio,
-            ),
+            datos, asset["price"], tipoDeCambio,
+            vivos=rendimiento_activo.lotesVivosCacheados(conn, assetId, datos, tipoDeCambio),
         )
         result[assetId] = totales.paraJson()
         totalParticipaciones = totales.participaciones
@@ -158,14 +148,7 @@ def getRendimientoBatch():
         # el efecto divisa sale cero y el desglose no estorba.
         moneda = str(asset["currency"] or "EUR").upper()
         descomposicion = _descomponerPorDivisa(
-            rows, totalParticipaciones, currentPrice, fxActuales.get(moneda),
-            operaciones=opsDelActivo,
-            esCripto=str(asset["type"] or "").strip().lower() == "cripto",
-            ventas=posiciones.get(assetId, {}).get("ventas", []),
-            transacciones=posiciones.get(assetId, {}).get("transacciones", []),
-            conversiones=posiciones.get(assetId, {}).get("conversiones", []),
-            conn=conn,
-            assetId=assetId,
+            datos, totalParticipaciones, currentPrice, fxActuales.get(moneda), conn=conn, assetId=assetId,
         )
         result[assetId]["divisa"] = {
             "moneda": moneda,
@@ -175,10 +158,7 @@ def getRendimientoBatch():
         # lo disponible; esto es para que la Cartera lo avise como hace Ventas,
         # donde esas mismas ventas salen con incidencia.
         result[assetId]["salidasSinExistencias"] = [
-            salida.paraJson() for salida in rendimiento_activo.salidasSinExistencias(
-                rows, opsDelActivo, esCriptoActivo, datos.get("ventas", []), datos.get("transacciones", []),
-                datos.get("conversiones", []), conn=conn, assetId=assetId,
-            )
+            salida.paraJson() for salida in rendimiento_activo.salidasSinExistencias(datos, conn, assetId)
         ]
 
     return jsonify(result)
@@ -308,7 +288,31 @@ def getActivo(assetId):
     if data is None:
         return jsonify({"ok": False, "error": "Activo no encontrado"}), 404
 
+    resumen_activo.adjuntarResumenes(getDb(), [data])
     return jsonify(data)
+
+
+# Las filas que admite una ficha al guardarse (stores/asset_utils.py).
+_MAX_FILAS_FICHA = 500
+
+
+@activosBp.route("/api/activos/<assetId>/resumen", methods=["POST"])
+def previsualizarResumen(assetId):
+    """Cifras de la ficha con las filas del cuerpo, sin guardar nada.
+
+    La cabecera de la ficha se repinta al editar una fila, antes de que llegue
+    el autoguardado. Cuerpo: `rows`, `type`, `currency`, `price` y, opcional,
+    `conversionRows`, como en `POST /api/activos/<id>`.
+
+    Returns:
+        JSON `{"ok": True, "resumen": {...}}` (ver `stores.resumen_activo`).
+    """
+    ficha = jsonBody()
+    cuerpo = {**ficha, "rows": asRows(ficha.get("rows"), maxRows=_MAX_FILAS_FICHA)}
+    if "conversionRows" in ficha:
+        cuerpo["conversionRows"] = asRows(ficha["conversionRows"], "conversionRows", maxRows=_MAX_FILAS_FICHA)
+    resumen = resumen_activo.previsualizar(getDb(), slugify(assetId), cuerpo)
+    return jsonify({"ok": True, "resumen": resumen.paraJson()})
 
 
 @activosBp.route("/api/activos/<assetId>/grafico", methods=["GET"])
@@ -383,6 +387,7 @@ def getActivosLote():
         if data is not None:
             fichas[assetId] = data
             revisionesPorActivo[assetId] = revisiones.actual("activos", slugify(assetId))
+    resumen_activo.adjuntarResumenes(getDb(), list(fichas.values()))
     # La revisión va aparte y no dentro de cada ficha: la ficha tiene que seguir
     # siendo idéntica a la de /api/activos/<id>. El cliente la reenvía al
     # guardar y, si otra pestaña u otro dispositivo guardó el activo entretanto,

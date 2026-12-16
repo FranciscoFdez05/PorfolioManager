@@ -1,5 +1,5 @@
 {
-    "comentario": "Contrato de lotes entre las tres implementaciones: el FIFO fiscal (core/fifo.py vía stores/ventas_fifo.py), la posición del servidor (stores/rendimiento_activo.py) y la del navegador (buildRemainingAssetLots en js/cartera/assets-resumen.js). El mismo día se apunta en la ficha una venta antes que una compra: las tres tienen que aplicar primero la compra (no se puede vender por la mañana lo que se compra por la tarde, pero sí al revés). Sin comisiones, porque cada cálculo las trata a propósito de forma distinta (el fiscal las suma al coste; la cartera las separa para el neto). Lo leen pytest (tests/test_contrato_lotes.py) y Vitest (tests-js/contrato-lotes.test.js).",
+    "comentario": "Contrato de lotes entre el FIFO fiscal (core/fifo.py vía stores/ventas_fifo.py) y la posición de la cartera (stores/rendimiento_activo.py). El mismo día se apunta en la ficha una venta antes que una compra: las dos tienen que aplicar primero la compra (no se puede vender por la mañana lo que se compra por la tarde, pero sí al revés). Sin comisiones, porque cada cálculo las trata a propósito de forma distinta (el fiscal las suma al coste; la cartera las separa para el neto). Lo leen tests/test_contrato_lotes.py y tests/test_resumen_activo.py.",
     "cantidadEsperada": "5",
     "costeEsperado": "1000",
     "asset": {

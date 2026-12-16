@@ -18,6 +18,7 @@ from decimal import Decimal
 
 from core import dinero
 from stores import rendimiento_activo
+from stores.eventos_posicion import Posicion
 from stores.fx_historico import tipoActualConMemo
 
 log = logging.getLogger(__name__)
@@ -75,11 +76,8 @@ def resumenComprasPorAnio(conn, tipo: Callable | None = None) -> dict:
 def _comprasDeActivo(activo, datos: dict, tipo: Callable, sinTipo: set, conn=None) -> dict[int, dict]:
     """Fila de un activo por cada año en que tuvo entradas, en euros (sin redondear)."""
     moneda = str(activo["currency"] or EURO).strip().upper() or EURO
-    esCripto = str(activo["type"] or "").strip().lower() == "cripto"
     compras = rendimiento_activo.comprasPorAnio(
-        datos["filas"], datos["operaciones"], esCripto, datos["ventas"],
-        datos["transacciones"], datos["conversiones"], moneda, tipo, conn, activo["id"],
-    )
+        Posicion.deActivo(datos, activo["type"], moneda), tipo, conn, activo["id"])
     factor = _factorAEuros(moneda, tipo, sinTipo)
     precio = rendimiento_activo.numero(activo["price"])
 

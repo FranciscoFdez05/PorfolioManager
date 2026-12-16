@@ -114,10 +114,8 @@ async function recargarVentasTrasCanje(anio) {
 async function openVentasCanjeDesdeActivo(assetId) {
     let titulos = 0
     try {
-        await loadVentasRowsForAssets()
         const activo = await loadAssetData(assetId)
-        const lotes = activo ? await buildRemainingAssetLots(activo, activo.currency || "EUR") : []
-        titulos = lotes.reduce((total, lote) => total + lote.remaining, 0)
+        titulos = activo ? (await buildOverviewRow(activo)).participaciones : 0
     } catch (error) {
         console.error(error)
     }

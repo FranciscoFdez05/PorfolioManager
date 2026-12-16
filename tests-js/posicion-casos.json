@@ -1,5 +1,5 @@
 {
-    "comentario": "Una cartera cripto con todas las fuentes de participaciones y de coste. Lo leen pytest (valoración del servidor) y Vitest (reconstrucción del navegador): las dos tienen que dar la misma cantidad y el mismo invertido.",
+    "comentario": "Una cartera cripto con todas las fuentes de participaciones y de coste. Lo leen tests/test_correcciones_auditoria2.py (valoración) y tests/test_resumen_activo.py (cifras de la ficha): las dos tienen que dar la misma cantidad y el mismo invertido.",
     "cantidadEsperada": "2.0025",
     "asset": {
         "id": "btc",

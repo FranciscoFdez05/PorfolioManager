@@ -3,8 +3,10 @@
 Fija, con igualdad exacta, lo que devuelve `stores.rendimiento_activo` para
 cientos de carteras ficticias generadas con semilla fija. Se generó una vez
 sobre el commit `ec6612b`, antes de la refactorización de 2026-12 (ver
-`auditoria/PROPUESTA_REFACTORIZACION.md`), y no debe regenerarse para que un
-cambio pase: si este test falla, el cambio ha alterado cifras de la cartera.
+`auditoria/PROPUESTA_REFACTORIZACION.md`), y se regeneró el 2026-12-16 con un
+cambio deliberado: una fila sin cantidad ya no descuenta su comisión en cripto.
+No debe regenerarse para que un cambio pase: si este test falla, el cambio ha
+alterado cifras de la cartera.
 
 Solo se regenera ante un cambio de comportamiento **deliberado** y anotado en
 el CHANGELOG, con:
@@ -216,6 +218,14 @@ def _valor(valor):
     return valor
 
 
+# El golden es anterior al `origen` de eventos y lotes: se compara sin él.
+CAMPOS_DEL_GOLDEN = 9
+
+
+def _sinOrigen(lotes: list) -> list:
+    return [{clave: valor for clave, valor in lote.items() if clave != "origen"} for lote in lotes]
+
+
 def eventosDelCaso(caso: dict, tipo) -> list:
     """Eventos ordenados del caso, cada uno como lista plana de nueve valores.
 
@@ -227,7 +237,7 @@ def eventosDelCaso(caso: dict, tipo) -> list:
         caso["filas"], caso["operaciones"], caso["esCripto"], caso["ventas"], caso["transacciones"],
         caso["conversiones"], caso["moneda"], tipo,
     )
-    return [list(evento) for evento in eventos]
+    return [list(evento)[:CAMPOS_DEL_GOLDEN] for evento in eventos]
 
 
 def salidaDelCaso(caso: dict) -> dict:
@@ -241,8 +251,9 @@ def salidaDelCaso(caso: dict) -> dict:
     porDias = rendimiento_activo.posicionPorDias(*fuentes, caso["ventas"], dias, **resto)
     return _valor({
         "eventos": eventosDelCaso(caso, tipo),
-        "lotesVivos": rendimiento_activo.lotesVivos(*fuentes, caso["ventas"], None, **resto),
-        "lotesVivosHasta": rendimiento_activo.lotesVivos(*fuentes, caso["ventas"], caso["hasta"], **resto),
+        "lotesVivos": _sinOrigen(rendimiento_activo.lotesVivos(*fuentes, caso["ventas"], None, **resto)),
+        "lotesVivosHasta": _sinOrigen(
+            rendimiento_activo.lotesVivos(*fuentes, caso["ventas"], caso["hasta"], **resto)),
         "posicionPorDias": [[str(dia), list(valor)] for dia, valor in porDias.items()],
         "comprasPorAnio": {str(anio): asdict(datos) for anio, datos in sorted(
             rendimiento_activo.comprasPorAnio(*fuentes, caso["ventas"], **resto).items())},
@@ -281,7 +292,7 @@ def salidaDeCanjes(monkeypatch) -> dict:
     conn.execute("CREATE TABLE activos (id TEXT, type TEXT, currency TEXT)")
     conn.executemany("INSERT INTO activos VALUES (?, ?, ?)",
                      [("tsla", "accion", "USD"), ("spacex", "accion", "USD"), ("xai", "accion", "EUR")])
-    monkeypatch.setattr(canjes_store, "leerFilas", lambda: list(_CANJES))
+    monkeypatch.setattr(canjes_store, "leerFilas", lambda _conn=None: list(_CANJES))
     posiciones = {"tsla": {
         "filas": [_compra("01-01-2024", "2", "200", currency="USD"), _compra("01-02-2024", "2", "260")],
         "operaciones": [], "ventas": [], "transacciones": [], "conversiones": [],
@@ -289,7 +300,8 @@ def salidaDeCanjes(monkeypatch) -> dict:
     rendimiento_activo._incorporarCanjes(conn, posiciones)
     conn.close()
     lotes = {
-        activoId: rendimiento_activo.lotesVivos(datos["filas"], [], False, (), None, (), (), "USD", tipoFijo)
+        activoId: _sinOrigen(
+            rendimiento_activo.lotesVivos(datos["filas"], [], False, (), None, (), (), "USD", tipoFijo))
         for activoId, datos in sorted(posiciones.items())
     }
     return _valor({"filas": {k: v["filas"] for k, v in sorted(posiciones.items())}, "lotes": lotes})

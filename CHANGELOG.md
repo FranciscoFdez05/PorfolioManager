@@ -22,6 +22,39 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.3.1] — 2026-12-16
+
+Las cifras de la cartera se calculan solo en el servidor y se corrigen los
+errores 502 esporádicos al refrescar cotizaciones.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer.
+
+### Corregido
+
+- **«Todos los portfolios» enseñaba posiciones hinchadas.** No descontaba las
+  ventas hechas en Ventas, las transferencias entre wallets ni los canjes. Cada
+  activo sale ya con la misma posición que dentro de su portfolio, así que los
+  totales de esa vista cambian.
+- **Una fila o una operación sin cantidad ya no descuenta su comisión en
+  cripto** en los cálculos del servidor, igual que en Ventas.
+- **502 esporádicos al refrescar cotizaciones en Docker.** Caddy guardaba las
+  conexiones ociosas 2 minutos y gunicorn las cierra a los 5 s: si un POST caía
+  en una que se estaba cerrando, fallaba y ese activo se quedaba sin actualizar
+  el precio. Caddy las suelta ahora a los 3 s.
+
+### Cambiado
+
+- **Las cifras de la cartera se calculan solo en el servidor.** El navegador
+  repetía el FIFO en coma flotante; ahora lee `resumen`, que llega dentro de la
+  ficha de cada activo. Con datos correctos las cifras son las mismas. Solo
+  cambian con datos defectuosos: una fecha imposible (31-02) va al final en vez
+  de contar como 3 de marzo, y un importe que no es un número («12abc») cuenta
+  como cero.
+
+---
+
 ## [6.3.0] — 2026-12-02
 
 Correcciones de la auditoría del 2026-12-01 en los cálculos fiscales y de

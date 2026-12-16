@@ -52,7 +52,22 @@ const ACTIVO = {
         { fechaOperacion: "01-02-2026", participaciones: "5", precioParticipacion: "1,20" }
     ],
     operationRows: [{ id: "op1", activo: "XRP" }],
-    conversionRows: [{ id: "cv1" }]
+    conversionRows: [{ id: "cv1" }],
+    resumen: {
+        participaciones: 15,
+        invertidoBruto: 16,
+        invertidoBrutoVisible: 16,
+        invertidoNeto: 16,
+        comisiones: 0,
+        comisionesCripto: 0,
+        costeComisionesCripto: 0,
+        promedioCompra: 1.0666666666666667,
+        valorActual: 1.15,
+        netoActual: 17.25,
+        rendimiento: 1.25,
+        porOrigen: { spot: 15, operacion: 0, transaccion: 0, conversion: 0, canje: 0 },
+        sinCambio: []
+    }
 }
 
 let peticiones = []

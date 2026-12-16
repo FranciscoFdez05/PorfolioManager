@@ -1,11 +1,10 @@
 """Contrato de lotes entre el FIFO fiscal y la posición del servidor.
 
-El reparto en lotes existe tres veces: el FIFO fiscal (`core.fifo`, vía
-`stores.ventas_fifo`), la posición de la cartera en el servidor
-(`stores.rendimiento_activo`) y la del navegador (`buildRemainingAssetLots`).
-El caso vive en `tests-js/lotes-mismo-dia.json` y lo lee también Vitest
-(`tests-js/contrato-lotes.test.js`): si las tres no dejan la misma cantidad y el
-mismo coste vivo, Cartera y Ventas enseñan cifras que no cuadran.
+El reparto en lotes existe dos veces: el FIFO fiscal (`core.fifo`, vía
+`stores.ventas_fifo`) y la posición de la cartera (`stores.rendimiento_activo`).
+El caso vive en `tests-js/lotes-mismo-dia.json` y lo lee también
+`tests/test_resumen_activo.py`: si las dos no dejan la misma cantidad y el mismo
+coste vivo, Cartera y Ventas enseñan cifras que no cuadran.
 """
 
 import json

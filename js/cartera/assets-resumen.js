@@ -610,24 +610,12 @@ function getSelectedOverviewTypes() {
         .filter((v) => v !== "todos")
 }
 
-// Mismo criterio que el servidor (ver shared-utils.js): el punto es decimal.
-// Antes quitaba todos los puntos y "0.5" participaciones se contaban como 5.
-function parseParticipationNumber(value) {
-    return parseLooseNumber(value) ?? 0
-}
-
 function getCryptoRowCommissionCrypto(row = {}) {
     return row.comisionesCripto ?? row.comisionesSatoshis ?? row.comisiones ?? ""
 }
 
 function getCryptoRowCommissionFiat(row = {}) {
     return row.comisionesFiat ?? ""
-}
-
-// Comisión en € de una operación spot (Cripto › Operaciones). Siempre va en
-// euros, sea cual sea el par: así la etiqueta el formulario.
-function getOperationRowFiatCommission(row = {}) {
-    return Math.max(0, parseLooseNumber(row.comisionesFiat || "") || 0)
 }
 
 function deriveAssetBaseSymbolFromData(assetOrDataset = {}) {
@@ -816,484 +804,49 @@ function getRowGrossAmount(row) {
     return capitalInvertidoBruto || 0
 }
 
-function getRowTotalCostForLot(row) {
-    const capitalInvertidoBruto = parseLooseNumber(row.capitalInvertidoBruto || "")
-    if (capitalInvertidoBruto !== null && capitalInvertidoBruto > 0) {
-        return capitalInvertidoBruto
-    }
-    const participaciones = parseParticipationNumber(row.participaciones)
-    if (participaciones > 0) {
-        const precioParticipacion = parseLooseNumber(row.precioParticipacion || "")
-        if (precioParticipacion !== null && precioParticipacion > 0) {
-            return precioParticipacion * participaciones
-        }
-    }
-    return 0
-}
-
-async function convertCryptoRowMoneyToAssetCurrency(amount, row, assetCurrency) {
-    const numericAmount = Number(amount) || 0
-    const sourceCurrency = normalizeAssetRowCurrency(row?.currency, assetCurrency)
-    return await convertAmountForDisplay(numericAmount, sourceCurrency, assetCurrency)
-}
-
-async function buildRemainingAssetLots(asset, targetCurrency = asset?.currency || "EUR") {
-    const rows = [...getPrimaryAssetRows(asset)]
-    const conversionRows = getAssetConversionRows(asset)
-    const completedOperationsImpact = getCompletedOperationsCryptoImpact(asset)
-    const transaccionesImpact = getTransaccionesCryptoImpact(asset)
-    const ventasRows = getAssetVentasRows(asset)
-
-    const lots = []
-    const timelineEvents = []
-
-    for (const row of rows) {
-        timelineEvents.push({
-            kind: "assetRow",
-            date: parseAssetOperationDate(row.fechaOperacion || ""),
-            row
-        })
-    }
-
-    for (const operationRow of completedOperationsImpact.rows) {
-        timelineEvents.push({
-            kind: "operacion",
-            date: parseAssetOperationDate(
-                operationRow.fechaApertura || operationRow.fecha || operationRow.fechaCierre || ""
-            ),
-            row: operationRow
-        })
-    }
-
-    for (const ventaRow of ventasRows) {
-        timelineEvents.push({
-            kind: "ventaExterna",
-            date: parseAssetOperationDate(ventaRow.fecha || ""),
-            row: ventaRow
-        })
-    }
-
-    for (const transaccionRow of transaccionesImpact.rows) {
-        timelineEvents.push({
-            kind: "transaccion",
-            date: parseAssetOperationDate(transaccionRow.fechaOperacion || ""),
-            row: transaccionRow
-        })
-    }
-
-    for (const conversionRow of conversionRows) {
-        timelineEvents.push({
-            kind: "conversion",
-            date: parseAssetOperationDate(conversionRow.fecha || ""),
-            row: conversionRow
-        })
-    }
-
-    for (const canjeRow of getAssetCanjesRows(asset)) {
-        timelineEvents.push({
-            kind: "canje",
-            date: parseAssetOperationDate(canjeRow.fecha || ""),
-            row: canjeRow
-        })
-    }
-
-    // Un canje se ejecuta al cierre del día: va detrás de lo demás de su fecha,
-    // igual que en el servidor (stores/rendimiento_activo.py).
-    // Dentro del día, las entradas antes que las salidas, como el FIFO fiscal:
-    // una venta apuntada antes que la compra del mismo día dejaba otra
-    // posición que la de Ventas (tests-js/lotes-mismo-dia.json). `sort` es
-    // estable, así que el resto conserva el orden de sus fuentes.
-    timelineEvents.sort(
-        (left, right) =>
-            left.date - right.date ||
-            (left.kind === "canje") - (right.kind === "canje") ||
-            esSalidaDeLotes(left) - esSalidaDeLotes(right)
-    )
-
-    let fechaEventoAnterior = null
-    for (const event of timelineEvents) {
-        // Cada lote apunta la fecha en que entró, para que los heredados de un
-        // canje puedan colocarse por su antigüedad delante de los posteriores.
-        marcarAntiguedadLotes(lots, fechaEventoAnterior)
-        fechaEventoAnterior = event.date
-
-        if (event.kind === "canje") {
-            await aplicarMovimientoCanje(lots, event.row, targetCurrency)
-            continue
-        }
-
-        if (event.kind === "assetRow") {
-            const row = event.row
-            const operationType = String(row.tipoOperacion || "")
-                .trim()
-                .toLowerCase()
-            const participaciones = parseParticipationNumber(row.participaciones)
-            const cryptoCommission = isCryptoAssetType(asset.type)
-                ? Math.max(0, parseLooseNumber(getCryptoRowCommissionCrypto(row)) || 0)
-                : 0
-
-            if (participaciones <= 0) {
-                continue
-            }
-
-            if (operationType.includes("venta")) {
-                consumeAssetLots(lots, participaciones)
-                consumeAssetLots(lots, cryptoCommission, true)
-                continue
-            }
-
-            const netParticipaciones = Math.max(0, participaciones - cryptoCommission)
-
-            if (netParticipaciones <= 0) {
-                continue
-            }
-
-            let totalCost = getRowTotalCostForLot(row)
-
-            if (isCryptoAssetType(asset.type)) {
-                totalCost = await convertCryptoRowMoneyToAssetCurrency(totalCost, row, targetCurrency)
-            }
-
-            lots.push({
-                origen: "spot",
-                remaining: netParticipaciones,
-                priceQuantity: netParticipaciones,
-                unitCost: netParticipaciones > 0 ? totalCost / netParticipaciones : 0,
-                displayUnitPrice: netParticipaciones > 0 ? totalCost / netParticipaciones : 0,
-                totalCost
-            })
-            continue
-        }
-
-        if (event.kind === "operacion") {
-            const operationRow = event.row
-            const operationType = String(operationRow.orden || "")
-                .trim()
-                .toLowerCase()
-            const quantity = parseLooseNumber(operationRow.cantidad || "") || 0
-            const cryptoCommission = Math.max(
-                0,
-                parseLooseNumber(operationRow.comisionesCripto || operationRow.comisiones || "") || 0
-            )
-
-            if (quantity <= 0) {
-                continue
-            }
-
-            if (operationType === "venta") {
-                consumeAssetLots(lots, quantity)
-                consumeAssetLots(lots, cryptoCommission, true)
-                continue
-            }
-
-            const netParticipaciones = Math.max(0, quantity - cryptoCommission)
-
-            if (netParticipaciones <= 0) {
-                continue
-            }
-
-            const executionPrice = await convertAmountForDisplay(
-                parseLooseNumber(operationRow.precioOrden || "") || 0,
-                normalizeCurrencyCode(operationRow.precioCurrency || operationRow.currency || targetCurrency),
-                targetCurrency
-            )
-            // El "Total" de Operaciones se teclea a mano y unas veces lleva la
-            // comisión en € dentro y otras no, así que no sirve de base: el lote
-            // vale precio de orden × cantidad más la comisión en €, igual que una
-            // compra spot. La comisión se descuenta después para el neto, y el
-            // precio medio queda en el precio de ejecución. Sin precio se
-            // recurre al Total.
-            const fiatCommission = await convertAmountForDisplay(
-                getOperationRowFiatCommission(operationRow),
-                "EUR",
-                targetCurrency
-            )
-            const operationTotal =
-                executionPrice > 0
-                    ? 0
-                    : await convertAmountForDisplay(
-                          parseLooseNumber(operationRow.total || "") || 0,
-                          normalizeCurrencyCode(operationRow.currency || operationRow.precioCurrency || targetCurrency),
-                          targetCurrency
-                      )
-            const totalCost = (executionPrice > 0 ? executionPrice * quantity : operationTotal) + fiatCommission
-
-            lots.push({
-                origen: "operacion",
-                remaining: netParticipaciones,
-                priceQuantity: quantity,
-                unitCost: netParticipaciones > 0 ? totalCost / netParticipaciones : 0,
-                displayUnitPrice: executionPrice,
-                totalCost
-            })
-            continue
-        }
-
-        if (event.kind === "ventaExterna") {
-            const quantity = parseLooseNumber(event.row.cantidad || "") || 0
-
-            if (quantity > 0) {
-                consumeAssetLots(lots, quantity)
-            }
-            continue
-        }
-
-        if (event.kind === "transaccion") {
-            const transaccionRow = event.row
-            const walletType = String(transaccionRow.walletTipo || "")
-                .trim()
-                .toLowerCase()
-            const quantity = parseLooseNumber(transaccionRow.total || "") || 0
-            const networkFee = Math.max(0, parseLooseNumber(transaccionRow.comisionRed || "") || 0)
-
-            if (quantity <= 0) {
-                continue
-            }
-
-            if (walletType === "entre_wallet") {
-                if (networkFee > 0) consumeAssetLots(lots, networkFee, true)
-                continue
-            }
-
-            if (walletType === "enviada") {
-                consumeAssetLots(lots, quantity)
-                consumeAssetLots(lots, networkFee, true)
-                continue
-            }
-
-            if (walletType === "recibida") {
-                lots.push({
-                    origen: "transaccion",
-                    remaining: quantity,
-                    priceQuantity: quantity,
-                    unitCost: 0,
-                    displayUnitPrice: 0,
-                    totalCost: 0
-                })
-            }
-            continue
-        }
-
-        if (event.kind === "conversion") {
-            const conversionRow = event.row
-            const quantity = parseLooseNumber(conversionRow.cantidad || "") || 0
-            const conversionType = String(conversionRow.tipo || "").trim()
-
-            if (quantity <= 0) {
-                continue
-            }
-
-            if (isConvertedOutOperationType(conversionType)) {
-                consumeAssetLots(lots, quantity)
-                continue
-            }
-
-            lots.push({
-                origen: "conversion",
-                remaining: quantity,
-                priceQuantity: quantity,
-                unitCost: 0,
-                displayUnitPrice: 0,
-                totalCost: 0
-            })
-        }
-    }
-
-    return lots
-}
-
 /**
- * Indica si un evento de la línea temporal saca participaciones de los lotes.
+ * Cifras de la posición de un activo: participaciones, invertido, comisiones,
+ * precio medio y rendimiento, en la divisa del activo.
  *
- * Sirve para ordenar dentro de un mismo día: las entradas se aplican antes que
- * las salidas. Los canjes no cuentan aquí porque ya van al cierre del día.
+ * No calcula nada: las da el servidor (stores/resumen_activo.py), que las manda
+ * dentro de la ficha. Si la ficha no las trae es que tiene cambios sin guardar
+ * (buildCurrentAssetPayload), y se piden para esas filas.
  *
- * @param {{kind: string, row: object}} event Evento de `buildRemainingAssetLots`.
- * @returns {boolean} `true` si es una venta, un envío, una comisión entre wallets
- *     o una conversión de salida.
+ * @param {object} asset Ficha del activo, de loadAssetData o de la tabla abierta.
+ * @returns {Promise<object>} Cifras como números, más nombre, tipo y divisa.
+ * @throws {Error} Si falta un tipo de cambio: sumar importes de dos divisas
+ *     daría una cifra falsa, y los llamadores ya tratan el activo sin datos.
  */
-function esSalidaDeLotes(event) {
-    const row = event.row || {}
-    if (event.kind === "ventaExterna") return true
-    if (event.kind === "assetRow") {
-        return String(row.tipoOperacion || "")
-            .trim()
-            .toLowerCase()
-            .includes("venta")
-    }
-    if (event.kind === "operacion") {
-        return (
-            String(row.orden || "")
-                .trim()
-                .toLowerCase() === "venta"
-        )
-    }
-    if (event.kind === "transaccion") {
-        const walletType = String(row.walletTipo || "")
-            .trim()
-            .toLowerCase()
-        return walletType === "enviada" || walletType === "entre_wallet"
-    }
-    if (event.kind === "conversion") {
-        return isConvertedOutOperationType(String(row.tipo || "").trim())
-    }
-    return false
-}
-
-function marcarAntiguedadLotes(lots, fecha) {
-    for (const lot of lots) {
-        if (lot.antiguedad === undefined) lot.antiguedad = fecha
-    }
-}
-
-// Movimiento de un canje de valores ya resuelto por el servidor: una salida del
-// activo entregado, o un lote del recibido con el coste y la fecha de
-// adquisición que hereda. El coste viene en la moneda del activo entregado y la
-// compensación en dinero en la del canje; las dos se pasan a la del activo.
-async function aplicarMovimientoCanje(lots, row, targetCurrency) {
-    const quantity = parseLooseNumber(row.cantidad || "") || 0
-    if (quantity <= 0) return
-
-    if (String(row.tipo || "").toLowerCase() === "venta") {
-        consumeAssetLots(lots, quantity)
-        return
-    }
-
-    const coste = await convertAmountForDisplay(
-        parseLooseNumber(row.coste || "") || 0,
-        normalizeCurrencyCode(row.moneda || targetCurrency),
-        targetCurrency
-    )
-    const descuento = await convertAmountForDisplay(
-        parseLooseNumber(row.descuento || "") || 0,
-        normalizeCurrencyCode(row.monedaDescuento || targetCurrency),
-        targetCurrency
-    )
-    const totalCost = Math.max(0, coste - descuento)
-    const antiguedad = row.fechaAntiguedad
-        ? parseAssetOperationDate(row.fechaAntiguedad)
-        : parseAssetOperationDate(row.fecha || "")
-    const lot = {
-        origen: "canje",
-        remaining: quantity,
-        priceQuantity: quantity,
-        unitCost: totalCost / quantity,
-        displayUnitPrice: totalCost / quantity,
-        totalCost,
-        antiguedad
-    }
-    const posicion = row.fechaAntiguedad ? lots.findIndex((existente) => existente.antiguedad > antiguedad) : -1
-    if (posicion === -1) {
-        lots.push(lot)
-    } else {
-        lots.splice(posicion, 0, lot)
-    }
-}
-
-// Con `esComisionCripto`, cada lote apunta lo que costó la cripto que se fue en
-// comisiones: ese dinero ya no está en la posición, pero salió del bolsillo.
-function consumeAssetLots(lots, quantityToSell, esComisionCripto = false) {
-    let remainingToSell = quantityToSell
-
-    for (const lot of lots) {
-        if (remainingToSell <= 0) {
-            break
-        }
-
-        const quantityFromLot = Math.min(lot.remaining, remainingToSell)
-
-        if (quantityFromLot <= 0) {
-            continue
-        }
-
-        lot.remaining -= quantityFromLot
-        if (esComisionCripto) {
-            lot.costeComisionCripto = (lot.costeComisionCripto || 0) + quantityFromLot * lot.unitCost
-        }
-        if (typeof lot.priceQuantity === "number") {
-            lot.priceQuantity = Math.max(0, lot.priceQuantity - quantityFromLot)
-        }
-        remainingToSell -= quantityFromLot
-    }
-}
-
 async function buildOverviewRow(asset) {
-    const rows = Array.isArray(asset.rows) ? asset.rows : []
-    const isCrypto = isCryptoAssetType(asset.type)
-    // El activo tiene una sola moneda: precio, invertido y rendimiento van en
-    // ella. Las compras anotadas en otra moneda se convierten al agregarlas.
-    const assetCurrency = normalizeCurrencyCode(asset.currency || "EUR")
-    const remainingLots = await buildRemainingAssetLots(asset, assetCurrency)
-    const rawParticipaciones = remainingLots.reduce((total, lot) => total + lot.remaining, 0)
-    const completedOperationsImpact = getCompletedOperationsCryptoImpact(asset)
-    const transaccionesImpact = getTransaccionesCryptoImpact(asset)
-    const participacionesSinTransacciones = Math.max(0, rawParticipaciones)
-    const participaciones = participacionesSinTransacciones
-    const invertidoBruto = remainingLots.reduce((total, lot) => total + lot.remaining * lot.unitCost, 0)
-    const costeComisionesCripto = remainingLots.reduce((total, lot) => total + (lot.costeComisionCripto || 0), 0)
-    // `invertidoBruto` es el coste de lo que sigue en cartera y coincide con el
-    // del servidor. Lo que se enseña suma además la cripto perdida en comisiones,
-    // que sale por «Comisiones», así que el neto y el precio medio no cambian. Sin
-    // posición no suma: un activo ya vaciado debe seguir contando como sin invertir.
-    const invertidoBrutoVisible = invertidoBruto + (participaciones > 0 ? costeComisionesCripto : 0)
-    const comisionesCripto = isCrypto
-        ? rows.reduce((total, row) => total + (parseLooseNumber(getCryptoRowCommissionCrypto(row)) || 0), 0) +
-          completedOperationsImpact.commissionTotal +
-          transaccionesImpact.commissionTotal
-        : 0
-    // Las comisiones € de las operaciones completadas cuentan como las de
-    // cualquier compra, en todos los tipos de activo: su lote las lleva sumadas
-    // al Total en el coste bruto y aquí se descuentan para el neto y el precio
-    // medio. El invertido neto es siempre el importe sin comisiones.
-    const comisionesFiatOperaciones = (
-        await Promise.all(
-            completedOperationsImpact.rows
-                .filter(
-                    (row) =>
-                        String(row.orden || "")
-                            .trim()
-                            .toLowerCase() === "compra"
-                )
-                .map((row) => convertAmountForDisplay(getOperationRowFiatCommission(row), "EUR", assetCurrency))
-        )
-    ).reduce((total, value) => total + value, 0)
-    const comisionesFiat = isCrypto
-        ? (
-              await Promise.all(
-                  rows.map(async (row) => {
-                      const feeAmount = parseLooseNumber(getCryptoRowCommissionFiat(row)) || 0
-                      return await convertCryptoRowMoneyToAssetCurrency(feeAmount, row, assetCurrency)
-                  })
-              )
-          ).reduce((total, value) => total + value, 0) + comisionesFiatOperaciones
-        : rows.reduce((total, row) => total + (parseLooseNumber(row.comisiones || "") || 0), 0) +
-          comisionesFiatOperaciones
-    const invertidoNeto = invertidoBruto - comisionesFiat
-    const comisionesTotales = comisionesFiat + costeComisionesCripto
-    const valorActual = parseLooseNumber(asset.price || "") || 0
-    const netoActual = participaciones * valorActual
-    const promedioCompra = participaciones > 0 ? invertidoNeto / participaciones : 0
-    const rendimiento = netoActual - invertidoNeto
-
+    const resumen = asset.resumen || (await pedirResumenSinGuardar(asset))
+    if (resumen.sinCambio.length) {
+        throw new Error(`Sin tipo de cambio para ${resumen.sinCambio.join(", ")} (${asset.name || asset.id})`)
+    }
     return {
+        ...resumen,
         nombre: asset.name || asset.symbol || "Activo",
         tipo: buildAssetTypeLabel(asset.type),
         assetType: asset.type,
-        participacionesSinTransacciones,
-        participaciones,
-        promedioCompra,
-        valorActual,
-        currency: assetCurrency,
-        invertidoBruto,
-        invertidoBrutoVisible,
-        comisiones: comisionesTotales,
-        comisionesFiat: comisionesTotales,
-        comisionesCripto,
-        costeComisionesCripto,
-        invertidoNeto,
-        netoActual,
-        rendimiento
+        currency: normalizeCurrencyCode(asset.currency || "EUR"),
+        comisionesFiat: resumen.comisiones
     }
+}
+
+// El servidor no guarda nada: solo hace la cuenta con estas filas.
+async function pedirResumenSinGuardar(asset) {
+    const response = await fetch(`/api/activos/${encodeURIComponent(asset.id)}/resumen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            type: asset.type,
+            currency: asset.currency,
+            price: asset.price,
+            rows: asset.rows || [],
+            ...(Array.isArray(asset.conversionRows) ? { conversionRows: asset.conversionRows } : {})
+        })
+    })
+    if (!response.ok) throw new Error(`No se pudieron calcular las cifras del activo (HTTP ${response.status})`)
+    return (await response.json()).resumen
 }
 
 // Un filtro de tipo sin ningún activo detrás no aporta nada: se

@@ -40,6 +40,10 @@
 		transport http {
 			read_timeout 300s
 			write_timeout 300s
+			# Menos que el keep_alive de gunicorn (5 s), o Caddy reutiliza
+			# conexiones que gunicorn ya está cerrando y los POST dan 502.
+			# Mismo valor que KEEPALIVE_PROXY en python/core/tls.py.
+			keepalive 3s
 		}
 	}
 

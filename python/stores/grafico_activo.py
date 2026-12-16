@@ -32,6 +32,7 @@ from core.centimos import importeSql
 from core.db import getDb
 from core.fifo import FifoError, parseFecha
 from stores import rendimiento_activo, series_tradingview
+from stores.eventos_posicion import Posicion
 from stores.fx_historico import tasa, tipoActualConMemo
 
 log = logging.getLogger(__name__)
@@ -126,9 +127,7 @@ def construirTramos(datos: dict, esCripto: bool, moneda: str, tipo, conn=None, a
     # Una sola pasada FIFO para todos los días: rehacerla entera por cada día con
     # movimientos costaba O(días x eventos) y dominaba /api/activos-serie-dia.
     posiciones = rendimiento_activo.posicionPorDias(
-        datos["filas"], datos["operaciones"], esCripto, datos["ventas"], dias,
-        datos["transacciones"], datos["conversiones"], moneda, tipo, conn, assetId,
-    )
+        Posicion(**datos, esCripto=esCripto, moneda=moneda), dias, tipo, conn, assetId)
     return [_Tramo(dia or date.max, posiciones[dia][0], posiciones[dia][1] * aEuros) for dia in dias]
 
 

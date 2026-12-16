@@ -2,6 +2,7 @@ from core.centimos import importeSql, leerImporte, leerImporteCompacto, legadoYC
 from core.db import getDb, transactional
 from stores import reinversion_dividendos, rendimiento_activo, revisiones
 from stores.asset_utils import slugify
+from stores.eventos_posicion import Posicion
 from stores.fx_historico import tipoActualConMemo
 
 
@@ -372,24 +373,10 @@ def listAssets():
         assetId = r["id"]
         # El mismo cálculo que la tabla principal (rendimiento-batch): en Decimal
         # y con el mismo lector de importes. Antes eran dos copias, esta en float.
-        datos = posiciones.get(assetId, {})
-        esCripto = str(r["type"] or "").strip().lower() == "cripto"
-        moneda = str(r["currency"] or "EUR").strip().upper() or "EUR"
+        datos = Posicion.deActivo(posiciones.get(assetId), r["type"], r["currency"])
         totales = rendimiento_activo.calcular(
-            datos.get("filas", []),
-            datos.get("operaciones", []),
-            esCripto,
-            r["price"],
-            datos.get("ventas", []),
-            datos.get("transacciones", []),
-            datos.get("conversiones", []),
-            moneda,
-            tipoDeCambio,
-            vivos=rendimiento_activo.lotesVivosCacheados(
-                conn, assetId, datos.get("filas", []), datos.get("operaciones", []), esCripto,
-                datos.get("ventas", []), datos.get("transacciones", []), datos.get("conversiones", []),
-                moneda, tipoDeCambio,
-            ),
+            datos, r["price"], tipoDeCambio,
+            vivos=rendimiento_activo.lotesVivosCacheados(conn, assetId, datos, tipoDeCambio),
         ).paraJson()
 
         result.append({

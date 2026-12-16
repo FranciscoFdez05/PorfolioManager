@@ -41,7 +41,7 @@ class TestAplicarEvento:
     def testUnaCompraAbreUnLoteConSuAntiguedad(self):
         lotes = []
         posicion.aplicarEvento(lotes, entrada(1, "2", "200"))
-        assert lotes == [{"cantidad": D("2"), "coste": D("200"), "fx": "", "fecha": date(2025, 1, 1)}]
+        assert lotes == [{"cantidad": D("2"), "coste": D("200"), "fx": "", "fecha": date(2025, 1, 1), "origen": ""}]
 
     def testUnaCompraSinCantidadNoAbreLote(self):
         lotes = []

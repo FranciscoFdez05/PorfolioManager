@@ -48,13 +48,16 @@ _SELECT = (
 )
 
 
-def leerFilas() -> list:
+def leerFilas(conn=None) -> list:
     """Filas crudas de la tabla, en orden de alta (`seq` incluido).
+
+    Args:
+        conn: Conexión de la que leer; sin ella, la base activa.
 
     Returns:
         Lista de `sqlite3.Row`.
     """
-    return getDb().execute(f"{_SELECT} ORDER BY rowid").fetchall()
+    return (conn or getDb()).execute(f"{_SELECT} ORDER BY rowid").fetchall()
 
 
 def listar() -> list[dict]:

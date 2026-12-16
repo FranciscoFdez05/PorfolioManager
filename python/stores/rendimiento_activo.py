@@ -30,7 +30,7 @@ from stores import canjes_store, eventos_posicion
 
 # `numero` es parte de la API de este módulo (la usan rutas y stores); vive en
 # `eventos_posicion` junto con el resto de lectores de filas.
-from stores.eventos_posicion import campo, convertir, fechaOrden, monedaDeFila, numero
+from stores.eventos_posicion import Posicion, admiteListas, campo, convertir, fechaOrden, monedaDeFila, numero
 
 CERO = Decimal("0")
 
@@ -59,7 +59,8 @@ class Totales:
 
 
 
-def comisionesFiat(filas, operaciones, esCripto: bool, moneda: str = "EUR", tipo=None) -> Decimal:
+@admiteListas("operaciones", "esCripto", "moneda", "tipo")
+def comisionesFiat(datos: Posicion, tipo: Callable | None = None) -> Decimal:
     """Comisiones que el invertido neto descuenta del bruto, igual que la ficha.
 
     Una sola regla para todos los activos: el invertido neto es el importe sin
@@ -67,16 +68,25 @@ def comisionesFiat(filas, operaciones, esCripto: bool, moneda: str = "EUR", tipo
     divisa de cada fila en cripto (en la divisa de cada una) y la columna de
     comisiones en el resto. De Operaciones, la comisión de las compras
     completadas, que va siempre en euros.
+
+    Args:
+        datos: Posición del activo.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy; sin ella los
+            importes no se convierten.
+
+    Returns:
+        El total, en la divisa del activo.
     """
-    if esCripto:
+    moneda = datos.moneda
+    if datos.esCripto:
         total = sum(
             (convertir(numero(campo(fila, "comisiones_fiat")), monedaDeFila(fila, moneda), moneda, tipo)
-             for fila in filas),
+             for fila in datos.filas),
             CERO,
         )
     else:
-        total = sum((numero(campo(fila, "comisiones")) for fila in filas), CERO)
-    for op in operaciones:
+        total = sum((numero(campo(fila, "comisiones")) for fila in datos.filas), CERO)
+    for op in datos.operaciones:
         if str(op["orden"] or "").strip().lower() == "compra":
             total += convertir(max(CERO, numero(campo(op, "comisiones_fiat"))), "EUR", moneda, tipo)
     return total
@@ -141,7 +151,7 @@ def _incorporarCanjes(conn, posiciones: dict) -> None:
         conn: Conexión a la base.
         posiciones: Resultado parcial de `cargarPosiciones`; se modifica.
     """
-    filas = canjes_store.leerFilas()
+    filas = canjes_store.leerFilas(conn)
     if not filas:
         return
     activos = {fila["id"]: fila for fila in conn.execute("SELECT id, type, currency FROM activos")}
@@ -166,10 +176,7 @@ def _incorporarCanjes(conn, posiciones: dict) -> None:
 def _entradasNeutral(canje, datosOrigen: dict, origen, fecha: date, entregadas: Decimal) -> list:
     """Filas `Compra` del destino que heredan los lotes del origen, y la venta de los picos."""
     moneda = str(origen["currency"] or "EUR").strip().upper() or "EUR"
-    lotes = lotesVivos(
-        datosOrigen["filas"], datosOrigen["operaciones"], str(origen["type"] or "").strip().lower() == "cripto",
-        datosOrigen["ventas"], fecha, datosOrigen["transacciones"], datosOrigen["conversiones"], moneda,
-    )
+    lotes = lotesVivos(Posicion.deActivo(datosOrigen, origen["type"], origen["currency"]), fecha)
     recibidas = numero(canje["cantidad_recibida"])
     picos = numero(canje["picos_cantidad"])
     factor = (recibidas + picos) / entregadas
@@ -232,8 +239,8 @@ def _filaCanje(canje, assetId: str, tipo: str, cantidad: Decimal, *, coste: Deci
     }
 
 
-def lotesVivos(filas, operaciones, esCripto: bool, ventas=(), hasta=None, transacciones=(), conversiones=(),
-               moneda: str = "EUR", tipo=None) -> list:
+@admiteListas("operaciones", "esCripto", "ventas", "hasta", "transacciones", "conversiones", "moneda", "tipo")
+def lotesVivos(datos: Posicion, hasta: date | None = None, tipo: Callable | None = None) -> list:
     """Lotes de compra que siguen en cartera tras aplicar las ventas por FIFO.
 
     Cada lote es `{"cantidad", "coste", "fx", "fecha"}`: lo que queda de la
@@ -245,30 +252,17 @@ def lotesVivos(filas, operaciones, esCripto: bool, ventas=(), hasta=None, transa
     vendido.
 
     Args:
-        filas: Filas de `activo_rows`.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de la tabla `ventas` del activo (fecha, cantidad): también
-            sacan participaciones de la cartera, igual que en el navegador.
-        hasta: Si se indica (un `date`), solo cuentan las operaciones hasta ese
-            día incluido: la posición que había entonces.
-        transacciones: Filas de `transacciones` del activo: las recibidas suman
-            participaciones sin coste, las enviadas las restan con su comisión de
-            red y las que van entre wallets solo pierden la comisión.
-        conversiones: Filas de `activo_conversion_rows` del activo. Se unen a las
-            filas de la ficha con tipo «convertidos», que son las mismas
-            conversiones en el formato antiguo; las repetidas cuentan una vez.
-        moneda: Divisa del activo, en la que sale el coste de cada lote.
-        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy. Sin
-            ella los importes no se convierten.
+        datos: Posición del activo.
+        hasta: Si se indica, solo cuentan las operaciones hasta ese día incluido: la
+            posición que había entonces.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy; sin ella los
+            importes no se convierten.
 
     Returns:
         Lista de lotes vivos, de más antiguo a más reciente.
     """
     lotes = []
-    for evento in eventos_posicion.construirEventos(
-        filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo
-    ):
+    for evento in eventos_posicion.construirEventos(datos, tipo):
         if hasta is not None and evento.fecha > hasta:
             continue
         posicion.aplicarEvento(lotes, evento)
@@ -284,33 +278,25 @@ def lotesVivos(filas, operaciones, esCripto: bool, ventas=(), hasta=None, transa
 _cacheEventos = CachePorFoto(maxEntradas=5000)
 
 
-def _eventosCacheados(conn, assetId, filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
-                      moneda: str, tipo) -> list[EventoPosicion]:
-    """`eventos_posicion.construirEventos` de la posición completa de un activo, memorizado por foto de la base.
+def eventosDe(datos: Posicion, tipo: Callable | None = None, conn=None, assetId=None) -> list[EventoPosicion]:
+    """Eventos ordenados de una posición, de la caché si se puede.
 
     Args:
-        conn: Conexión de la que salieron las filas; sin ella (o sin `assetId`) se calcula siempre.
-        assetId: Id del activo; con el tipo de activo y la divisa, la clave.
-        filas: Filas de `activo_rows` del activo.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de `ventas` del activo.
-        transacciones: Filas de `transacciones` del activo.
-        conversiones: Filas de `activo_conversion_rows` del activo.
-        moneda: Divisa del activo.
-        tipo: Función `(desde, hacia) -> Decimal | None`, o None si no se convierte.
+        datos: Posición del activo.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy, o None.
+        conn: Conexión de la que salieron las filas; sin ella se calcula siempre.
+        assetId: Id del activo, solo si `datos` es su posición completa y guardada.
 
     Returns:
-        La lista de eventos; es la misma en cada acierto, no debe modificarse.
+        La lista de eventos; puede ser compartida, no debe modificarse.
     """
     def construir(tipoUsado):
-        return eventos_posicion.construirEventos(
-            filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipoUsado
-        )
+        return eventos_posicion.construirEventos(datos, tipoUsado)
 
     if conn is None or assetId is None:
         return construir(tipo)
-    return _memorizarConTipos(_cacheEventos, conn, (assetId, esCripto, moneda, tipo is None), tipo, construir)
+    clave = (assetId, datos.esCripto, datos.moneda, tipo is None)
+    return _memorizarConTipos(_cacheEventos, conn, clave, tipo, construir)
 
 
 def _memorizarConTipos(cache: CachePorFoto, conn, clave: tuple, tipo: Callable | None,
@@ -349,8 +335,10 @@ def _memorizarConTipos(cache: CachePorFoto, conn, clave: tuple, tipo: Callable |
     return cache.obtener(conn, clave, calcular, sigueVigente)
 
 
-def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, transacciones=(),
-                    conversiones=(), moneda: str = "EUR", tipo=None, conn=None, assetId=None) -> dict:
+@admiteListas("operaciones", "esCripto", "ventas", "dias", "transacciones", "conversiones", "moneda",
+              "tipo", "conn", "assetId")
+def posicionPorDias(datos: Posicion, dias: list, tipo: Callable | None = None, conn=None,
+                    assetId=None) -> dict:
     """Cantidad y coste vivos de un activo en varios días, con una sola pasada FIFO.
 
     Equivale a llamar a `lotesVivos(..., hasta=dia)` por cada día y sumar sus
@@ -358,27 +346,20 @@ def posicionPorDias(filas, operaciones, esCripto: bool, ventas, dias: list, tran
     por día: con N días y M eventos pasa de O(N·M) a O(N+M).
 
     Args:
-        filas: Filas de `activo_rows`.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de la tabla `ventas` del activo.
+        datos: Posición del activo.
         dias: Días a evaluar (`date`), en cualquier orden. `None` pide la
             posición completa, incluidas las operaciones con fecha ilegible, que
             ningún día alcanza (igual que `lotesVivos` con `hasta=None`).
-        transacciones: Filas de `transacciones` del activo.
-        conversiones: Filas de `activo_conversion_rows` del activo.
-        moneda: Divisa del activo, en la que sale el coste.
-        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy; sin ella los
+            importes no se convierten.
         conn: Conexión de la que salieron las filas; con `assetId`, los eventos salen
-            de la caché por activo (ver `_eventosCacheados`).
-        assetId: Id del activo, solo si las filas son su posición completa.
+            de la caché por activo (ver `eventosDe`).
+        assetId: Id del activo, solo si `datos` es su posición completa y guardada.
 
     Returns:
         `{dia: (cantidad, coste)}` con la suma de los lotes vivos ese día.
     """
-    eventos = _eventosCacheados(
-        conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo,
-    )
+    eventos = eventosDe(datos, tipo, conn, assetId)
     lotes: list = []
     resultado = {}
     siguiente = 0
@@ -429,32 +410,25 @@ class SalidaSinExistencias:
         }
 
 
-def salidasSinExistencias(filas, operaciones, esCripto: bool, ventas=(), transacciones=(), conversiones=(),
-                          conn=None, assetId=None) -> list[SalidaSinExistencias]:
+@admiteListas("operaciones", "esCripto", "ventas", "transacciones", "conversiones", "conn", "assetId")
+def salidasSinExistencias(datos: Posicion, conn=None, assetId=None) -> list[SalidaSinExistencias]:
     """Salidas de un activo que no se pudieron cubrir enteras con sus lotes.
 
     Las cantidades no dependen del tipo de cambio, así que los eventos se
     construyen sin él (y sin consultarlo).
 
     Args:
-        filas: Filas de `activo_rows` del activo.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de `ventas` del activo.
-        transacciones: Filas de `transacciones` del activo.
-        conversiones: Filas de `activo_conversion_rows` del activo.
-        conn: Conexión de la que salieron las filas; con `assetId`, los eventos
-            salen de la caché por activo.
-        assetId: Id del activo, solo si las filas son su posición completa.
+        datos: Posición del activo.
+        conn: Conexión de la que salieron las filas; con `assetId`, los eventos salen
+            de la caché por activo (ver `eventosDe`).
+        assetId: Id del activo, solo si `datos` es su posición completa y guardada.
 
     Returns:
         Las salidas descubiertas, en el orden en que se aplican; vacía si todo cuadra.
     """
-    eventos = _eventosCacheados(conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones,
-                                "EUR", None)
     lotes: list = []
     descubiertas = []
-    for evento in eventos:
+    for evento in eventosDe(datos, None, conn, assetId):
         faltan = posicion.aplicarEvento(lotes, evento)
         if faltan > 0:
             descubiertas.append(SalidaSinExistencias(evento.fecha, evento.cantidad, faltan, evento.esComision))
@@ -469,8 +443,8 @@ def salidasSinExistencias(filas, operaciones, esCripto: bool, ventas=(), transac
 _cacheLotes = CachePorFoto(maxEntradas=5000)
 
 
-def lotesVivosCacheados(conn, assetId: str, filas, operaciones, esCripto: bool, ventas=(), transacciones=(),
-                        conversiones=(), moneda: str = "EUR", tipo: Callable | None = None) -> list:
+@admiteListas("operaciones", "esCripto", "ventas", "transacciones", "conversiones", "moneda", "tipo", previos=2)
+def lotesVivosCacheados(conn, assetId: str, datos: Posicion, tipo: Callable | None = None) -> list:
     """`lotesVivos` de la posición completa de un activo, memorizado mientras la base no cambie.
 
     Los tipos de cambio no están en la base que huella la caché (vienen de otra
@@ -480,14 +454,9 @@ def lotesVivosCacheados(conn, assetId: str, filas, operaciones, esCripto: bool, 
     Args:
         conn: Conexión de la que salieron las filas.
         assetId: Id del activo; con el tipo de activo y la divisa, la clave.
-        filas: Filas de `activo_rows` del activo.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de `ventas` del activo.
-        transacciones: Filas de `transacciones` del activo.
-        conversiones: Filas de `activo_conversion_rows` del activo.
-        moneda: Divisa del activo.
-        tipo: Función `(desde, hacia) -> Decimal | None`, o None si no se convierte.
+        datos: Posición completa del activo.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy; sin ella los
+            importes no se convierten.
 
     Returns:
         Los lotes vivos; son copias, el llamador puede modificarlos.
@@ -496,36 +465,38 @@ def lotesVivosCacheados(conn, assetId: str, filas, operaciones, esCripto: bool, 
     def calcular(tipoUsado):
         # Por el nombre del módulo y no por una referencia guardada: los tests
         # sustituyen `lotesVivos` para contar cuántas veces se recalcula.
-        return lotesVivos(filas, operaciones, esCripto, ventas, None, transacciones, conversiones, moneda, tipoUsado)
+        return lotesVivos(datos, tipo=tipoUsado)
 
-    lotes = _memorizarConTipos(_cacheLotes, conn, (assetId, esCripto, moneda, tipo is None), tipo, calcular)
+    clave = (assetId, datos.esCripto, datos.moneda, tipo is None)
+    lotes = _memorizarConTipos(_cacheLotes, conn, clave, tipo, calcular)
     return [dict(lote) for lote in lotes]
 
 
-def calcular(filas, operaciones, esCripto: bool, precio, ventas=(), transacciones=(), conversiones=(),
-             moneda: str = "EUR", tipo=None, vivos=None) -> Totales:
-    """Totales a partir de las filas del activo y sus operaciones completadas.
-
-    `filas` son filas de `activo_rows` (tipo_operacion, participaciones,
-    capital_invertido_bruto, comisiones, comisiones_fiat, y opcionalmente
-    fecha_operacion y comisiones_cripto) y `operaciones` de
-    `activo_operation_rows` en estado Completado (orden, cantidad,
-    comisiones_cripto, total, y opcionalmente fecha_apertura). Sirven
-    `sqlite3.Row` o diccionarios.
+@admiteListas("operaciones", "esCripto", "precio", "ventas", "transacciones", "conversiones", "moneda", "tipo", "vivos")
+def calcular(datos: Posicion, precio, tipo: Callable | None = None, vivos: list | None = None) -> Totales:
+    """Totales de la posición de un activo.
 
     El invertido es el coste de lo que sigue en cartera: las ventas retiran el
     coste FIFO de lo vendido, no solo las participaciones.
 
-    `vivos` son los lotes ya calculados (ver `lotesVivosCacheados`); sin ellos
-    se calculan aquí.
+    Args:
+        datos: Posición del activo.
+        precio: Último precio, tal como está guardado.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy; sin ella los
+            importes no se convierten.
+        vivos: Los lotes ya calculados (ver `lotesVivosCacheados`); sin ellos se
+            calculan aquí.
+
+    Returns:
+        Los totales, sin redondear.
     """
     if vivos is None:
-        vivos = lotesVivos(filas, operaciones, esCripto, ventas, None, transacciones, conversiones, moneda, tipo)
+        vivos = lotesVivos(datos, tipo=tipo)
     participaciones = sum((lote["cantidad"] for lote in vivos), CERO)
     invertidoBruto = sum((lote["coste"] for lote in vivos), CERO)
     # En cripto la comisión que resta del invertido es la de divisa; la de cripto
     # ya se descontó de las participaciones recibidas.
-    comisiones = comisionesFiat(filas, operaciones, esCripto, moneda, tipo)
+    comisiones = comisionesFiat(datos, tipo)
 
     invertidoNeto = invertidoBruto - comisiones
     netoActual = max(CERO, participaciones) * numero(precio)
@@ -561,8 +532,9 @@ class ComprasDelAnio:
     costeComisiones: Decimal = CERO
 
 
-def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=(), conversiones=(),
-                   moneda: str = "EUR", tipo=None, conn=None, assetId=None) -> dict[int, ComprasDelAnio]:
+@admiteListas("operaciones", "esCripto", "ventas", "transacciones", "conversiones", "moneda", "tipo", "conn", "assetId")
+def comprasPorAnio(datos: Posicion, tipo: Callable | None = None, conn=None,
+                   assetId=None) -> dict[int, ComprasDelAnio]:
     """Entradas de un activo agrupadas por su año de adquisición y lo que queda de cada una.
 
     Recorre los mismos eventos y el mismo FIFO que `lotesVivos`, así que la suma
@@ -571,26 +543,19 @@ def comprasPorAnio(filas, operaciones, esCripto: bool, ventas=(), transacciones=
     cuentan en el año de los entregados, como en el FIFO fiscal.
 
     Args:
-        filas: Filas de `activo_rows`.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de `ventas` del activo.
-        transacciones: Filas de `transacciones` del activo.
-        conversiones: Filas de `activo_conversion_rows` del activo.
-        moneda: Divisa del activo, en la que sale el coste.
-        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy.
+        datos: Posición del activo.
+        tipo: Función `(desde, hacia) -> Decimal | None` con el cambio de hoy; sin ella los
+            importes no se convierten.
         conn: Conexión de la que salieron las filas; con `assetId`, los eventos salen
-            de la caché por activo (ver `_eventosCacheados`).
-        assetId: Id del activo, solo si las filas son su posición completa.
+            de la caché por activo (ver `eventosDe`).
+        assetId: Id del activo, solo si `datos` es su posición completa y guardada.
 
     Returns:
         `{anio: ComprasDelAnio}`. Las entradas con fecha ilegible se aplican al
         FIFO (consumen y son consumidas) pero no aparecen: no tienen año.
     """
     lotes: list = []
-    for evento in _eventosCacheados(
-        conn, assetId, filas, operaciones, esCripto, ventas, transacciones, conversiones, moneda, tipo
-    ):
+    for evento in eventosDe(datos, tipo, conn, assetId):
         if evento.esComision:
             posicion.aplicarComision(lotes, evento)
             continue

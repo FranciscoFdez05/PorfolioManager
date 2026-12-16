@@ -17,8 +17,11 @@ función `tipo(desde, hacia) -> Decimal | None` con el cambio de hoy (o None, y
 entonces no se convierte nada).
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from functools import wraps
 
 from core import dinero, posicion
 from core.fifo import FifoError, parseFecha
@@ -28,6 +31,89 @@ CERO = Decimal("0")
 
 # Movimientos de wallet que cambian la posición; el resto se ignora.
 _MOVIMIENTOS_WALLET = ("entre_wallet", "enviada", "recibida")
+
+
+@dataclass(frozen=True)
+class Posicion:
+    """Todo lo que mueve las participaciones de un activo, más lo que hace falta para leerlo.
+
+    Attributes:
+        filas: Filas de `activo_rows`, con las de canje que añade `rendimiento_activo`.
+        operaciones: Filas de `activo_operation_rows` en estado Completado.
+        esCripto: Si el activo es de tipo cripto.
+        ventas: Filas de `ventas` (fecha, cantidad).
+        transacciones: Filas de `transacciones` entre wallets.
+        conversiones: Filas de `activo_conversion_rows`.
+        moneda: Divisa del activo, en la que salen los costes.
+    """
+
+    filas: list
+    operaciones: list | tuple = ()
+    esCripto: bool = False
+    ventas: list | tuple = ()
+    transacciones: list | tuple = ()
+    conversiones: list | tuple = ()
+    moneda: str = "EUR"
+
+    @classmethod
+    def deActivo(cls, datos: dict | None, tipoActivo, moneda) -> "Posicion":
+        """Posición de un activo a partir de su entrada en `rendimiento_activo.cargarPosiciones`.
+
+        Args:
+            datos: Filas por fuente, o None si el activo no tiene movimientos.
+            tipoActivo: Columna `type` del activo.
+            moneda: Columna `currency` del activo.
+
+        Returns:
+            La posición, vacía si no hay datos.
+        """
+        datos = datos or {}
+        return cls(
+            filas=datos.get("filas", []), operaciones=datos.get("operaciones", []),
+            esCripto=str(tipoActivo or "").strip().lower() == "cripto", ventas=datos.get("ventas", []),
+            transacciones=datos.get("transacciones", []), conversiones=datos.get("conversiones", []),
+            moneda=str(moneda or "EUR").strip().upper() or "EUR",
+        )
+
+
+_CAMPOS_POSICION = ("operaciones", "esCripto", "ventas", "transacciones", "conversiones", "moneda")
+
+
+def admiteListas(*nombres: str, previos: int = 0) -> Callable:
+    """Deja llamar a una función de posición también con las fuentes sueltas.
+
+    Las funciones del motor recibían cinco listas y varios datos más por
+    posición; ahora reciben una `Posicion`. Los tests que fijan su resultado
+    siguen llamándolas como antes, y así no hubo que tocarlos para demostrar que
+    nada cambiaba. El código de la aplicación usa `Posicion`.
+
+    Args:
+        nombres: Parámetros de la firma antigua que van detrás de `filas`, en orden.
+        previos: Parámetros que van delante de la posición.
+
+    Returns:
+        Decorador para una función `(…previos, datos: Posicion, …)`.
+
+    Example:
+        @admiteListas("operaciones", "esCripto", "ventas", "dias")
+        def posicionPorDias(datos: Posicion, dias): ...
+
+        posicionPorDias(Posicion(filas, ventas=ventas), dias)
+        posicionPorDias(filas, operaciones, False, ventas, dias)
+    """
+    def decorar(funcion: Callable) -> Callable:
+        @wraps(funcion)
+        def adaptada(*args, **kwargs):
+            if "filas" in kwargs:
+                args = (*args, kwargs.pop("filas"))
+            delante, datos, resto = args[:previos], args[previos], args[previos + 1:]
+            if isinstance(datos, Posicion):
+                return funcion(*args, **kwargs)
+            valores = {**dict(zip(nombres, resto, strict=False)), **kwargs}
+            campos = {nombre: valores.pop(nombre) for nombre in _CAMPOS_POSICION if nombre in valores}
+            return funcion(*delante, Posicion(datos, **campos), **valores)
+        return adaptada
+    return decorar
 
 
 def numero(valor) -> Decimal:
@@ -82,21 +168,30 @@ def costeDeOperacion(op, cantidad, moneda, tipo):
     return base + comision
 
 
+def _comisionCripto(valor, cantidad: Decimal) -> Decimal:
+    """Comisión en cripto de un movimiento; cero si el movimiento no tiene cantidad.
+
+    Una fila sin cantidad no es un movimiento, aunque tenga la comisión rellena:
+    no descuenta nada, igual que en el FIFO fiscal (`ventas_fifo`).
+    """
+    return numero(valor) if cantidad > 0 else CERO
+
+
 def _evento(fecha: date, orden: int, esVenta: bool, cantidad: Decimal, coste: Decimal, fx="",
-            esComision: bool = False) -> EventoPosicion:
+            esComision: bool = False, *, origen: str) -> EventoPosicion:
     """Evento que no es de canje: su antigüedad es su fecha y no es heredado."""
-    return EventoPosicion(fecha, orden, esVenta, cantidad, coste, fx, fecha, False, esComision)
+    return EventoPosicion(fecha, orden, esVenta, cantidad, coste, fx, fecha, False, esComision, origen)
 
 
 def _salidaConComision(fecha: date, orden: int, cantidad: Decimal, coste: Decimal, comision: Decimal,
-                       fx) -> list[EventoPosicion]:
+                       fx, origen: str) -> list[EventoPosicion]:
     """Una venta y su comisión en cripto como dos eventos seguidos con la misma clave.
 
     Para los lotes da igual consumir las dos juntas o por separado; va aparte
     para que el resumen anual no cuente como vendido lo que se fue en comisión.
     """
-    return [_evento(fecha, orden, True, cantidad, coste, fx),
-            _evento(fecha, orden, True, comision, CERO, fx, esComision=True)]
+    return [_evento(fecha, orden, True, cantidad, coste, fx, origen=origen),
+            _evento(fecha, orden, True, comision, CERO, fx, esComision=True, origen=origen)]
 
 
 def eventoDeCanje(fila, indice: int, fecha: date, esVenta: bool, cantidad: Decimal, moneda: str,
@@ -129,7 +224,7 @@ def eventoDeCanje(fila, indice: int, fecha: date, esVenta: bool, cantidad: Decim
         coste = max(CERO, coste - descuento)
     return EventoPosicion(
         fecha, posicion.INDICE_CANJE + indice, esVenta, cantidad, coste, campo(fila, "fx_rate") or "",
-        antiguedad or fecha, antiguedad is not None, False,
+        antiguedad or fecha, antiguedad is not None, False, posicion.ORIGEN_CANJE,
     )
 
 
@@ -141,7 +236,7 @@ def _eventosDeFilaFicha(fila, indice: int, esCripto: bool, moneda: str, tipo) ->
     """
     tipoFila = str(fila["tipo_operacion"] or "").strip()
     cantidad = numero(fila["participaciones"])
-    comisionCripto = numero(campo(fila, "comisiones_cripto")) if esCripto else CERO
+    comisionCripto = _comisionCripto(campo(fila, "comisiones_cripto"), cantidad) if esCripto else CERO
     esVenta = tipoFila.lower() == "venta"
     coste = numero(fila["capital_invertido_bruto"])
     if coste <= 0:
@@ -153,9 +248,9 @@ def _eventosDeFilaFicha(fila, indice: int, esCripto: bool, moneda: str, tipo) ->
         return [eventoDeCanje(fila, indice, fecha, esVenta, cantidad, moneda, tipo)]
     fx = campo(fila, "fx_rate") or ""
     if esVenta and comisionCripto > 0:
-        return _salidaConComision(fecha, indice, cantidad, coste, comisionCripto, fx)
+        return _salidaConComision(fecha, indice, cantidad, coste, comisionCripto, fx, posicion.ORIGEN_FICHA)
     neta = cantidad + comisionCripto if esVenta else max(CERO, cantidad - comisionCripto)
-    return [_evento(fecha, indice, esVenta, neta, coste, fx)]
+    return [_evento(fecha, indice, esVenta, neta, coste, fx, origen=posicion.ORIGEN_FICHA)]
 
 
 def eventosDeFicha(filas, esCripto: bool, moneda: str, tipo) -> tuple[list[EventoPosicion], list[dict]]:
@@ -204,17 +299,19 @@ def eventosDeOperaciones(operaciones, inicio: int, moneda: str, tipo) -> list[Ev
     eventos = []
     for indice, op in enumerate(operaciones, start=inicio):
         cantidad = numero(op["cantidad"])
-        comisionCripto = numero(op["comisiones_cripto"])
+        comisionCripto = _comisionCripto(op["comisiones_cripto"], cantidad)
         esVenta = str(op["orden"] or "").strip().lower() == "venta"
         fecha = fechaOrden(campo(op, "fecha_apertura"))
         fx = campo(op, "fx_rate") or ""
         if esVenta and comisionCripto > 0:
-            eventos.extend(_salidaConComision(fecha, indice, cantidad, CERO, comisionCripto, fx))
+            eventos.extend(_salidaConComision(fecha, indice, cantidad, CERO, comisionCripto, fx,
+                                              posicion.ORIGEN_OPERACION))
             continue
         eventos.append(_evento(
             fecha, indice, esVenta,
             cantidad + comisionCripto if esVenta else max(CERO, cantidad - comisionCripto),
             CERO if esVenta else costeDeOperacion(op, cantidad, moneda, tipo), fx,
+            origen=posicion.ORIGEN_OPERACION,
         ))
     return eventos
 
@@ -229,7 +326,8 @@ def eventosDeVentas(ventas, inicio: int) -> list[EventoPosicion]:
     Returns:
         Un evento por venta.
     """
-    return [_evento(fechaOrden(campo(venta, "fecha")), indice, True, numero(venta["cantidad"]), CERO)
+    return [_evento(fechaOrden(campo(venta, "fecha")), indice, True, numero(venta["cantidad"]), CERO,
+                    origen=posicion.ORIGEN_VENTA)
             for indice, venta in enumerate(ventas, start=inicio)]
 
 
@@ -241,14 +339,15 @@ def _eventosDeTransaccion(fila, indice: int) -> list[EventoPosicion]:
     if cantidad <= 0 or movimiento not in _MOVIMIENTOS_WALLET:
         return []
     fecha = fechaOrden(campo(fila, "fecha_operacion"))
+    origen = posicion.ORIGEN_TRANSACCION
     if movimiento == "entre_wallet":
-        return [_evento(fecha, indice, True, comisionRed, CERO, esComision=True)]
+        return [_evento(fecha, indice, True, comisionRed, CERO, esComision=True, origen=origen)]
     if movimiento == "enviada":
-        enviada = [_evento(fecha, indice, True, cantidad, CERO)]
+        enviada = [_evento(fecha, indice, True, cantidad, CERO, origen=origen)]
         if comisionRed > 0:
-            enviada.append(_evento(fecha, indice, True, comisionRed, CERO, esComision=True))
+            enviada.append(_evento(fecha, indice, True, comisionRed, CERO, esComision=True, origen=origen))
         return enviada
-    return [_evento(fecha, indice, False, cantidad, CERO)]
+    return [_evento(fecha, indice, False, cantidad, CERO, origen=origen)]
 
 
 def eventosDeTransacciones(transacciones, inicio: int) -> list[EventoPosicion]:
@@ -297,12 +396,12 @@ def eventosDeConversiones(conversiones, inicio: int) -> list[EventoPosicion]:
             continue
         vistas.add(clave)
         eventos.append(_evento(fechaOrden(fila["fecha"]), inicio + len(eventos), esSalida,
-                               numero(fila["cantidad"]), CERO))
+                               numero(fila["cantidad"]), CERO, origen=posicion.ORIGEN_CONVERSION))
     return eventos
 
 
-def construirEventos(filas, operaciones, esCripto: bool, ventas, transacciones, conversiones,
-                     moneda: str, tipo) -> list[EventoPosicion]:
+@admiteListas("operaciones", "esCripto", "ventas", "transacciones", "conversiones", "moneda", "tipo")
+def construirEventos(datos: Posicion, tipo: Callable | None = None) -> list[EventoPosicion]:
     """Todos los movimientos de un activo como eventos, en el orden en que se aplican.
 
     Encadena las fuentes en un orden fijo (ficha, operaciones, ventas,
@@ -311,21 +410,15 @@ def construirEventos(filas, operaciones, esCripto: bool, ventas, transacciones, 
     dentro de un día.
 
     Args:
-        filas: Filas de `activo_rows`, con las de canje.
-        operaciones: Filas de `activo_operation_rows` en estado Completado.
-        esCripto: Si el activo es de tipo cripto.
-        ventas: Filas de `ventas` del activo.
-        transacciones: Filas de `transacciones` del activo.
-        conversiones: Filas de `activo_conversion_rows` del activo.
-        moneda: Divisa del activo, en la que sale el coste.
+        datos: Posición del activo, con las filas de canje en la ficha.
         tipo: Función de cambio, o None si no se convierte.
 
     Returns:
         Eventos ordenados con `posicion.ordenarEventos`.
     """
-    eventos, conversionesAntiguas = eventosDeFicha(filas, esCripto, moneda, tipo)
-    eventos += eventosDeOperaciones(operaciones, len(eventos), moneda, tipo)
-    eventos += eventosDeVentas(ventas, len(eventos))
-    eventos += eventosDeTransacciones(transacciones, len(eventos))
-    eventos += eventosDeConversiones([*conversiones, *conversionesAntiguas], len(eventos))
+    eventos, conversionesAntiguas = eventosDeFicha(datos.filas, datos.esCripto, datos.moneda, tipo)
+    eventos += eventosDeOperaciones(datos.operaciones, len(eventos), datos.moneda, tipo)
+    eventos += eventosDeVentas(datos.ventas, len(eventos))
+    eventos += eventosDeTransacciones(datos.transacciones, len(eventos))
+    eventos += eventosDeConversiones([*datos.conversiones, *conversionesAntiguas], len(eventos))
     return posicion.ordenarEventos(eventos)

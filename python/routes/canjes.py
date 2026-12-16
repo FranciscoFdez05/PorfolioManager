@@ -4,9 +4,8 @@ La lógica fiscal está en `core.canjes` y `stores.ventas_fifo`, y el acceso a l
 tabla en `stores.canjes_store`. Aquí solo se traduce HTTP.
 
 `GET /api/canjes` devuelve además los movimientos de posición que genera cada
-canje (`posicion`), ya resueltos por el servidor: el navegador reconstruye la
-cartera por su cuenta (`buildRemainingAssetLots`) y, si tuviera que repetir el
-reparto de lotes del canje, habría dos copias de la misma regla.
+canje (`posicion`), ya resueltos por el servidor. La interfaz ya no los usa: las
+cifras de cada activo le llegan en el `resumen` de su ficha.
 """
 
 from flask import Blueprint, jsonify

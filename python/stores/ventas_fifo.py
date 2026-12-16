@@ -28,6 +28,7 @@ from core.centimos import importeSql
 from core.db import getDb
 from core.fifo import ADQUISICION, TRANSMISION, Operacion
 from stores import canjes_store, rendimiento_activo
+from stores.eventos_posicion import Posicion
 from stores.fx_historico import tipoActualConMemo
 
 # Motivos de incidencia propios de esta capa (los de reparto viven en core.fifo).
@@ -790,8 +791,8 @@ def carteraViva():
     """Posición que sigue en cartera por activo, según el FIFO.
 
     Devuelve `{asset_id: {"cantidad", "coste", "invertido"}}` (Decimal), en la
-    moneda del activo. Es lo que el navegador calcula con `buildRemainingAssetLots`, y
-    lo necesita el snapshot del servidor para valorar la cartera sin depender de
+    moneda del activo. Son las cifras que enseña la ficha (`stores.resumen_activo`), y
+    las necesita el snapshot del servidor para valorar la cartera sin depender de
     que haya una pestaña abierta.
 
     Dos diferencias deliberadas con `calcularTodo()`:
@@ -818,19 +819,13 @@ def carteraViva():
         activo = activos.get(activoId)
         if activo is None:
             continue
-        esCripto = _esCripto(activo["type"])
-        moneda = str(activo["currency"] or "EUR").strip().upper() or "EUR"
         # Misma posición completa que usan /api/activos y la ficha: los lotes se
         # reutilizan mientras la base y los tipos de cambio no cambien.
-        lotes = rendimiento_activo.lotesVivosCacheados(
-            conn, activoId, datos["filas"], datos["operaciones"], esCripto, datos["ventas"],
-            datos["transacciones"], datos["conversiones"], moneda, tipoDeCambio,
-        )
+        posicionActivo = Posicion.deActivo(datos, activo["type"], activo["currency"])
+        lotes = rendimiento_activo.lotesVivosCacheados(conn, activoId, posicionActivo, tipoDeCambio)
         cantidad = sum((lote["cantidad"] for lote in lotes), Decimal("0"))
         coste = sum((lote["coste"] for lote in lotes), Decimal("0"))
-        comisiones = rendimiento_activo.comisionesFiat(
-            datos["filas"], datos["operaciones"], esCripto, moneda, tipoDeCambio
-        )
+        comisiones = rendimiento_activo.comisionesFiat(posicionActivo, tipoDeCambio)
         if cantidad > 0:
             # `invertido` es la cifra que enseña la ficha del activo (invertido
             # neto); `coste` es el bruto, sin descontar comisiones.
