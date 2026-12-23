@@ -55,7 +55,8 @@ def reclamar(clave: str, cadaSegundos: float | None) -> bool:
                 return False
 
             try:
-                marca.write_text(f"{ahora:.3f}", "utf-8")
+                # Sin redondear: hacia arriba, la marca quedaba en el futuro.
+                marca.write_text(repr(ahora), "utf-8")
             except OSError as error:
                 log.warning("[reclamo] No se pudo escribir %s: %s", marca.name, error)
             return True

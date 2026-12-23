@@ -217,3 +217,11 @@ def testLaClaveNoPuedeEscaparDelDirectorio(datosAislados):
 
     assert not (paths.TMP_DIR.parent.parent / "etc").exists()
     assert all(p.parent == paths.TMP_DIR for p in paths.TMP_DIR.glob("reclamo-*"))
+
+
+def testUnaTareaSinEsperaSeReclamaEnElMismoInstante(monkeypatch):
+    """La marca redondeada a milisegundos podía quedar por delante del reloj."""
+    monkeypatch.setattr(reclamo.time, "time", lambda: 1_800_000_000.0009)
+
+    assert reclamo.reclamar("mismo-instante", 0) is True
+    assert reclamo.reclamar("mismo-instante", 0) is True

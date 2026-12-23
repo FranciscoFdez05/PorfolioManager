@@ -250,3 +250,18 @@ def testElNivelDeGzipSaleDeLaConstanteDeConfiguracion(clienteTope, monkeypatch):
     assert respuesta.headers.get("Content-Encoding") == "gzip"
     assert niveles == [seguridad_app._COMPRESION_NIVEL]
     assert 1 <= seguridad_app._COMPRESION_NIVEL <= 4
+
+
+@pytest.mark.parametrize("tipo", ["application/javascript", "text/javascript"])
+def testElJavascriptSeComprimeConCualquieraDeSusTipos(clienteAutenticado, tipo):
+    """Python lo llama de una forma u otra según el sistema."""
+    bp = Blueprint("tipo_js", __name__)
+
+    @bp.route("/prueba/js")
+    def js():
+        return Response(TEXTO_GRANDE, mimetype=tipo)
+
+    client, cabeceras, _app = clienteAutenticado(bp)
+    respuesta = client.get("/prueba/js", headers={**cabeceras, "Accept-Encoding": "gzip"})
+
+    assert respuesta.headers.get("Content-Encoding") == "gzip"

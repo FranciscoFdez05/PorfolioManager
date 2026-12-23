@@ -93,7 +93,7 @@ RUTAS_PESADAS = ("/api/backup", "/api/restore", "/api/import/", "/api/portfolios
 # backup) ya vienen comprimidos y gzip solo les añadiría trabajo.
 _TIPOS_COMPRIMIBLES = {
     "text/html", "text/css", "text/plain", "text/xml",
-    "application/javascript", "application/json", "application/xml",
+    "application/javascript", "text/javascript", "application/json", "application/xml",
     "image/svg+xml",
 }
 # Por debajo de esto la cabecera de gzip pesa más que lo que ahorra.
