@@ -50,7 +50,16 @@ jobs:
         # -m "not network": las pruebas marcadas salen a internet y dependen de
         # proveedores externos, así que no deben decidir si un PR pasa.
         # El umbral (fail_under) y las exclusiones están en pyproject.toml.
-        run: pytest -m "not network" --cov --cov-report=term --cov-report=xml
+        # Lo que falla sale en el aviso de Actions, que se lee sin iniciar sesión.
+        run: |
+          set -o pipefail
+          pytest -m "not network" --cov --cov-report=term --cov-report=xml 2>&1 | tee "$RUNNER_TEMP/tests.log" || {
+            codigo=$?
+            grep -E '^(FAILED|ERROR|E  )|^FAIL ' "$RUNNER_TEMP/tests.log" | tail -n 40 | cut -c1-300 | sed 's/%/%25/g' \
+              | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/' || true
+            echo
+            exit "$codigo"
+          }
 
       # El umbral global (58%) mete en el mismo saco un cliente HTTP y el cálculo
       # de la declaración de la renta. Estos cinco módulos son los que deciden

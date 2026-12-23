@@ -32,7 +32,9 @@ testpaths = ["tests"]
 # El código vive en python/ y se importa de forma plana (`from app_data import …`),
 # igual que hace gunicorn con --chdir python. Sin esto los tests no resolverían
 # los módulos.
-pythonpath = ["python"]
+# La raíz, para `from tests.conftest import …`: `python -m pytest` la añade solo,
+# pero `pytest` a secas, que es lo que lanza la CI, no.
+pythonpath = ["python", "."]
 addopts = "-q --strict-markers"
 filterwarnings = ["error::DeprecationWarning"]
 markers = [
