@@ -16,7 +16,8 @@ Referencia completa de PorfolioManager: instalación, configuración, operación
 
 ## Características
 
-- **Vista General** — resumen del portfolio con tabla de activos y métricas clave
+- **Vista inversiones** — resumen del portfolio con tabla de activos y métricas clave
+- **Vista patrimonio** — resumen del dinero: patrimonio neto, ingresos, gastos, balance y tasa de ahorro por mes, gráficos circulares de gastos, ingresos, activos y deudas, y próximos cobros y pagos
 - **Activos** — ficha por activo: compras/aportes, precio medio, rendimiento y, en los activos en divisa extranjera, el desglose entre **efecto activo** y **efecto divisa**
 - **Planes de inversión** — un plan con nombre agrupa los activos que se piensan comprar y las operaciones con las que se va a hacer, vinculando operaciones spot abiertas o creando nuevas; la tabla dice qué parte de cada activo está ya invertida y la gráfica cuánto del plan está realizado. Los planes se archivan sin borrarse. Aparte, la ficha de cada activo conserva su pestaña de planes de precio (a qué precio entrar, a qué precio recoger el beneficio y con cuánto capital)
 - **Gastos & Ingresos** — gastos por categoría, ingresos puntuales, **ingresos recurrentes** con pagas extra (añadidos puntuales en un mes, sumados a ese mes) y calendario de cobros, y **mensualidades** (suscripciones) con día de cobro propio por mes y un calendario del año que dice qué se cobró cada día; un **calendario del dinero** junta gastos, ingresos y mensualidades día a día, con chips para elegir qué se ve
@@ -219,14 +220,18 @@ Los secretos (`SECRET_KEY`, credenciales, claves de API) van **solo** en `.env` 
 Hace la actualización entera y la comprueba:
 
 1. Avisa si has editado `config.ini` (ver [Configuración](#configuración)) antes de tocar nada.
-2. `git pull` y te enseña las novedades de la versión nueva desde el [CHANGELOG](CHANGELOG.md).
-3. Construye la imagen **etiquetada con la versión** y levanta el stack.
+2. Trae el código de la **última release** de GitHub (sin releases, o en una rama distinta de `main`, hace `git pull`) y te enseña las novedades de la versión nueva desde el [CHANGELOG](CHANGELOG.md).
+3. Descarga la imagen ya construida de esa release (`ghcr.io`, para amd64 y arm64), la deja **etiquetada con la versión** y levanta el stack. Si no puede descargarla, o has tocado el código, la construye en el servidor.
 4. Espera a que `/api/health` responda. No es un «¿está arriba el contenedor?»: ese endpoint consulta la base de datos y devuelve 503 si falla.
 5. Si no responde en 90 segundos, **vuelve solo a la versión anterior** y te enseña el log.
 
 Con `--sin-pull` se salta el paso 2, para cuando ya has traído el código a mano.
 
 Ejecútalo **con tu usuario, sin `sudo`** (lo rechaza si lo intentas): con `sudo`, el `git pull` y los datos quedarían a nombre de `root` y el siguiente arranque normal ya no podría escribir en ellos.
+
+### Si instalaste con el `.tar.gz` de la release
+
+Sin repositorio no hay `docker-update.sh` ni botón en Ajustes: se descomprime el paquete de la versión nueva encima de la carpeta y se repite `docker compose up -d --wait`. Va explicado en el `LEEME.md` del paquete. `config.ini` se reemplaza, así que los ajustes propios van en `.env`.
 
 ### Desde Ajustes, sin SSH
 
@@ -236,12 +241,12 @@ Mientras ese vigilante no esté instalado, el panel lo dice en vez de dejar el b
 
 **Antes de dejar la señal, el botón hace una copia de seguridad completa** y la manda por Telegram como ZIP, con el mismo interruptor que la copia automática: «Enviar el fichero de las copias automáticas y al actualizar» en Ajustes › Avisos, apagado de fábrica. Con él apagado, o si el fichero no sale, llega solo el aviso de texto. Si la copia falla llega un aviso crítico y la actualización sigue. `./docker-update.sh` por SSH no hace esta copia.
 
-**Antes de pulsar, el panel dice si hay algo que traer.** Lee `python/core/version.py` de la rama en GitHub y lo compara con la versión instalada:
+**Antes de pulsar, el panel dice si hay algo que traer.** Lee la última release de GitHub y la compara con la versión instalada (sin releases, `python/core/version.py` de la rama):
 
 - **Hay actualización** — el botón pasa a «Actualizar a la 2.1.4».
 - **Al día** — pulsar reconstruiría la misma versión. Es legítimo (rehacer la imagen, aplicar un `.env` nuevo), pero el modal lo avisa para que nadie se coma dos minutos de reinicio creyendo que trae novedades.
 
-Esto sí lo hace la aplicación por su cuenta: es una lectura, no una actualización, así que funciona aunque el vigilante no esté instalado. La respuesta se guarda seis horas —el panel se recarga cada cinco segundos mientras dura una actualización— y **Comprobar si hay versión nueva** salta esa caché. Se configura en `[actualizacion]`: la rama consultada tiene que ser la del checkout del servidor, o estarías comparando con una versión que tu `git pull` no va a traer. Con `comprobar_version = false` el servidor no hace ninguna llamada saliente por esto y el panel deja de mostrar la línea.
+Esto sí lo hace la aplicación por su cuenta: es una lectura, no una actualización, así que funciona aunque el vigilante no esté instalado. La respuesta se guarda seis horas —el panel se recarga cada cinco segundos mientras dura una actualización— y **Comprobar si hay versión nueva** salta esa caché. Se configura en `[actualizacion]`: la rama consultada tiene que ser la del checkout del servidor, o estarías comparando con una versión que la actualización no va a traer. Con `comprobar_version = false` el servidor no hace ninguna llamada saliente por esto y el panel deja de mostrar la línea.
 
 ### Si el `git pull` falla con «Permission denied»
 
@@ -1362,7 +1367,7 @@ Dos pruebas merecen mención porque no comprueban comportamiento sino invariante
 | `test` | ruff + pytest con cobertura en Python 3.11/3.12/3.13, umbral aparte para los módulos de cálculo, y publica `coverage.xml` como artefacto |
 | `frontend` | `npm ci` + eslint + prettier + vitest, los tres bloqueantes |
 | `auditoria` | `pip-audit` sobre las dependencias de producción y de desarrollo, en modo informativo: un aviso publicado hoy no debe bloquear un PR que no lo introdujo |
-| `docker` | comprueba que la imagen construye |
+| `docker` | construye la imagen, comprueba que no lleva secretos ni datos, la arranca con volúmenes del host, e instala y levanta el paquete de la release con Caddy y el worker |
 
 `.github/dependabot.yml` abre los PR de actualización (pip, npm, GitHub Actions y Docker), agrupando los cambios menores y de parche en uno solo por semana y dejando los mayores sueltos, que esos sí hay que leerlos.
 
@@ -1381,9 +1386,19 @@ Después:
 ```bash
 pytest -m "not network" && npm test
 version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' python/core/version.py)
+git push
+# con la CI de main en verde:
 git tag -a "v$version" -m "$version"
-git push && git push --tags
+git push origin "v$version"
 ```
+
+La etiqueta lleva la `v` delante: sin ella el workflow no arranca. También se puede crear desde la web, en *Releases › Draft a new release*, marcando **Set as a pre-release**: el workflow la completa y la pasa a definitiva al terminar.
+
+Si la publicación falla, se ejecuta el `release.yml` del commit de la etiqueta: para que coja una corrección hay que mover la etiqueta al commit nuevo, y solo mientras esa versión no se haya publicado. Un `denied` al subir la imagen que siga tras los tres intentos se mira en *Package settings › Manage Actions access*: el repositorio necesita el rol Write.
+
+Subir la etiqueta **es** publicar. `.github/workflows/release.yml` comprueba que coincide con el código, pasa el CI entero, construye la imagen para amd64 y arm64, la sube a `ghcr.io/franciscofdez05/porfoliomanager` y, solo si todo ha ido bien, crea la release con las notas del CHANGELOG y `porfoliomanager-docker-<versión>.tar.gz`, el paquete para instalar sin clonar que genera `tools/paquete_docker.sh`. No hay que adjuntar nada a mano. Hasta que la release existe, los servidores no ven la versión nueva.
+
+La **primera vez**, GitHub crea el paquete como privado: hay que hacerlo público en *Packages › porfoliomanager › Package settings › Change visibility*. Mientras sea privado, `docker-update.sh` no puede descargarlo y construye la imagen en el servidor.
 
 La versión se lee del código en vez de escribirla a mano: es la misma línea que usa `docker-update.sh` para saber de dónde a dónde actualiza, y así la etiqueta no puede decir una cosa y el código otra.
 

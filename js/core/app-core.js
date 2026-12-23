@@ -14,6 +14,7 @@ const _PAGE_DIRS = {
     resumenAnual: "cartera",
     estacionales: "cartera",
 
+    vistaPatrimonio: "finanzas",
     patrimonio: "finanzas",
     gastos: "finanzas",
     ingresos: "finanzas",
@@ -129,6 +130,7 @@ window.setChartPref = setChartPref
 const _MODULE_PAGES = {
     panelSuperior: [],
     vistaGeneral: ["vistaGeneral"],
+    vistaPatrimonio: ["vistaPatrimonio"],
     activos: ["activos", "seguimiento", "heatmap", "noticiasActivos", "fundamentales", "sentimiento", "paneles"],
     gastos: [
         "patrimonio",
@@ -839,7 +841,7 @@ let confirmModalState = null
 let editAssetModalState = null
 let draggedAssetId = null
 /* eslint-enable prefer-const */
-const PAGE_HTML_VERSION = "20261201c"
+const PAGE_HTML_VERSION = "20261223f"
 
 window._viewAllPortfolios = localStorage.getItem("viewAllPortfolios") === "1"
 
@@ -1397,6 +1399,8 @@ async function loadPage(page, contentArea = document.getElementById("dynamicCont
 
         if (page === "vistaGeneral") {
             await initVistaGeneralLogic()
+        } else if (page === "vistaPatrimonio") {
+            await initVistaPatrimonioLogic()
         } else if (page === "intereses") {
             await initInteresesLogic()
         } else if (page === "dividendos") {

@@ -3,7 +3,8 @@
    Tarjetas de resumen, composición de cada lado en una barra y desglose por
    grupo. Cada grupo lleva siempre el mismo color (patrimonioColor0..6). */
 
-.patrimonioPage {
+.patrimonioPage,
+.vpPopup {
     --pat-c0: #3b82f6;
     --pat-c1: #22c55e;
     --pat-c2: #a78bfa;
@@ -11,7 +12,9 @@
     --pat-c4: #ef4444;
     --pat-c5: #eab308;
     --pat-c6: #64748b;
+}
 
+.patrimonioPage {
     display: flex;
     flex-direction: column;
     gap: 16px;

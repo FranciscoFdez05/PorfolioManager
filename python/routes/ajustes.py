@@ -598,7 +598,7 @@ _SIN_CAMBIO = object()
 _DECIMALES_PRECIO = {2, 4, 6, 8}
 _TIPOS_SOLO_MERCADO = {"acciones", "etfs", "comoditis", "indices", "cripto"}
 _MODULOS = {
-    "panelSuperior", "vistaGeneral", "activos", "gastos",
+    "panelSuperior", "vistaGeneral", "vistaPatrimonio", "activos", "gastos",
     "misFinanzas", "finanzas", "cripto", "planes", "herramientas", "metricas", "alertas",
 }
 # El panel superior es una barra de la cabecera: no tiene página que abrir.

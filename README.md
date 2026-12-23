@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.3.1-blue" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.4.0-blue" alt="Version"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -58,9 +58,18 @@ The stack runs the web app, a **worker** service with the same image for backgro
 To update an existing installation:
 
 ```bash
-./docker-update.sh              # git pull, build, start and health check, with automatic rollback
-./docker-update.sh --sin-pull   # same, without git pull
+./docker-update.sh              # latest release: code, prebuilt image, start and health check, with automatic rollback
+./docker-update.sh --sin-pull   # same, without fetching code
 ```
+
+**Without cloning the repository.** Download `porfoliomanager-docker-X.Y.Z.tar.gz` from the [latest release](https://github.com/FranciscoFdez05/PorfolioManager/releases/latest). It only contains the Compose file and sample settings; the app is in the image (amd64 and arm64), which Docker pulls from `ghcr.io`:
+
+```bash
+tar -xzf porfoliomanager-docker-X.Y.Z.tar.gz
+cd porfoliomanager   # then follow LEEME.md: create .env and run docker compose up -d
+```
+
+To update it, extract the new version's `.tar.gz` over the same folder and run `docker compose up -d` again. Your data and `.env` are not in the package, so they stay as they are.
 
 ### Option 2: from source
 
@@ -71,6 +80,17 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt
 python python/server.py   # http://localhost:5080
 ```
+
+### Publishing a version
+
+Update the version number and `CHANGELOG.md`, push to `main` and, once CI is green, push the tag:
+
+```bash
+git tag -a v6.5.0 -m 6.5.0
+git push origin v6.5.0
+```
+
+GitHub Actions runs the tests, publishes the image to `ghcr.io` and creates the release with its notes and the `.tar.gz`. Details in [DOCUMENTACION.md](DOCUMENTACION.md#publicar-una-versión).
 
 ### Environment variables
 

@@ -897,6 +897,7 @@ function _initTopMetricsToggles(settings) {
 // cuando se añade o se renombra una página.
 const _MODULOS_PRESENTACION = {
     vistaGeneral: { icono: "iconoPortfolio", descripcion: "Resumen del portfolio y sus activos" },
+    vistaPatrimonio: { icono: "iconoBillete", descripcion: "Resumen del patrimonio, los ingresos y los gastos" },
     activos: { icono: "iconoGraficoLinea" },
     finanzas: { icono: "iconoPulso" },
     cripto: { icono: "iconoMoneda" },

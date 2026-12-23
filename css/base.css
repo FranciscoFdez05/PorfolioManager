@@ -889,6 +889,11 @@ body {
     text-overflow: ellipsis;
 }
 
+/* «Vista inversiones ▾» en negrita no cabe en el ancho común. */
+[data-grupo="vistas"] .navDropdownBtn {
+    width: 164px;
+}
+
 .navDropdownBtn:hover {
     background: var(--btn-bg-hover);
     border-color: var(--btn-border-hover);

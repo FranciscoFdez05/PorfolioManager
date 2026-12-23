@@ -107,7 +107,7 @@ La pestaña **Mercado** de la ficha enseña cómo está el activo, no tu posici�
 - **Bloques plegables**: pulsa el título de **Resultado acumulado de cada año**, **Resultado mensual por años** o **Comparativa por activo** para cerrarlo o abrirlo; se recuerda cómo lo dejaste.
 - **Gráfico**: una línea por año con lo acumulado desde el 1 de enero; el primer año empieza el día de tu primera compra y salen todos los años en que tuviste activos. Los años se eligen en el desplegable **Años** (cerrado por defecto): al abrirlo muestra un botón por año con su resultado, en una caja que crece según los años que tengas. Por defecto se ven todos. Un año con `*` es uno en que empezaste a invertir después de la primera semana de enero.
 - **Tabla**: el resultado de cada mes y de cada año, con una fila **Media** y otra con cuántos años subió y cayó cada mes. Un mes en que no tenías nada invertido sale con «—».
-- **Comparativa por activo**: una fila para lo elegido y una por activo, en el mismo orden que la Vista general, con su valor hoy, el resultado de cada año y el total, para ver qué ha ido mejor.
+- **Comparativa por activo**: una fila para lo elegido y una por activo, en el mismo orden que la Vista inversiones, con su valor hoy, el resultado de cada año y el total, para ver qué ha ido mejor.
 - Cada día cuenta lo que tenías el día anterior por lo que se movió el precio, más lo que ganaste o perdiste al comprar o vender por encima o por debajo del cierre de ese día. Comprar o vender no es ganancia. Los precios son los del gráfico de la ficha (velas diarias de TradingView en euros o, sin ticker, el histórico propio). No incluye comisiones ni dividendos, así que el total puede diferir unos euros del rendimiento de la ficha.
 
 ## Mi dinero
@@ -165,6 +165,10 @@ Las hipotecas también piden **cuenta de cobro**, **día de cobro** y **categor�
 #### Simular una amortización anticipada
 
 El panel **Simular amortización anticipada** (bajo las amortizaciones) pregunta qué pasaría con un pago hipotético sin guardar nada: indica el importe y, si quieres, la fecha (hoy por defecto; no puede ser pasada ni superar el capital pendiente). Compara tres columnas: la hipoteca actual, reduciendo el plazo y reduciendo la cuota, con la cuota tras el pago, las cuotas restantes, la fecha de fin, los intereses pendientes, los intereses ahorrados y los meses ahorrados. Para aplicarla de verdad, añádela en **Amortizaciones anticipadas**.
+
+### Vista patrimonio
+
+El desplegable **Vista general** del menú tiene dos vistas: **Vista inversiones** (la tabla de activos) y **Vista patrimonio**, que resume el dinero: patrimonio neto, ingresos, gastos, balance y tasa de ahorro del mes y de lo que va de año, gráficos circulares de gastos e ingresos (con un selector para ver un mes o todo el año, que también cambia las tarjetas), de lo que tienes y de lo que debes, la evolución mes a mes y los cobros y pagos de los próximos 30 días que tienen día puesto. Los totales siguen el mismo criterio que las tablas de Gastos e Ingresos: cuentan mensualidades e ingresos recurrentes, no los pagos fraccionados ni los meses futuros. Los botones abren un popup con los datos de cada ventana, con buscador y, en las que van por fechas, selector de periodo (Calendario y Desglose se ven completos); es solo para consultar, y «Abrir ventana» lleva a donde se gestiona. El interruptor **Contar la inversión como gasto** decide qué se hace con las categorías marcadas como inversión en Ahorro: activado suman en los gastos, como en la ventana Gastos; desactivado salen aparte y no restan en el balance ni en la tasa de ahorro. En **Ajustes › Módulos** se puede ocultar cualquiera de las dos y elegir cuál se abre al iniciar.
 
 ### Patrimonio
 

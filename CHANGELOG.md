@@ -22,6 +22,46 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.4.0] — 2026-12-23
+
+Nueva vista del patrimonio y actualizaciones a través de las releases de GitHub,
+con la imagen Docker ya construida.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer. Esta versión aún se construye en el servidor;
+las siguientes se descargan ya hechas.
+
+### Añadido
+
+- **Imagen Docker publicada con cada release**, para amd64 y arm64 (Raspberry
+  Pi). `docker-update.sh` la descarga en vez de construirla y, si no puede, la
+  construye como hasta ahora.
+- **Instalación sin clonar el repositorio**: cada release lleva un `.tar.gz` con
+  el Compose, la configuración de ejemplo y las instrucciones.
+- **Vista patrimonio**, una segunda vista general para el dinero: patrimonio
+  neto, tasa de ahorro, gráficos circulares de gastos, ingresos, lo que tienes y
+  lo que debes, evolución mensual y próximos cobros y pagos. Los botones abren
+  los datos de cada ventana en un popup, sin salir de la vista,
+  y un interruptor decide si lo invertido cuenta como gasto.
+
+### Cambiado
+
+- «Vista general» es ahora un desplegable con **Vista inversiones** (la de
+  siempre) y **Vista patrimonio**. Cada una se oculta o se elige como página de inicio en Ajustes › Módulos.
+- **Las actualizaciones siguen las releases** y no lo último de `main`: Ajustes
+  anuncia una versión solo cuando ha pasado las pruebas y su imagen está subida.
+
+### Corregido
+
+- **«procReady not received» en los logs de Docker.** La comprobación de salud
+  de Caddy dejaba procesos sin recoger cada 30 s hasta agotar su límite de 100,
+  y Docker ya no podía ni lanzarla. El contenedor lleva ahora `init: true` y la
+  sonda pregunta solo por HTTP, que es lo que habla siempre el puerto principal.
+  `docker-update.sh` recrea el proxy solo.
+
+---
+
 ## [6.3.1] — 2026-12-16
 
 Las cifras de la cartera se calculan solo en el servidor y se corrigen los

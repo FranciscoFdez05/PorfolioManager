@@ -93,6 +93,9 @@ Thumbs.db
 # se versionan: `npm ci` en CI los necesita.
 node_modules/
 
+# Paquete de la release (tools/paquete_docker.sh)
+dist/
+
 # Cobertura de tests
 .coverage
 coverage.xml

@@ -8,13 +8,12 @@ saberlo antes era entrar por SSH.
 Aquí se mira, y solo se mira: esto no actualiza nada —no puede, y
 `core/actualizacion.py` explica por qué—. Es la lectura de un fichero público.
 
-**Por qué se lee `python/core/version.py` de la rama y no las releases.** El
-repositorio no publica releases ni etiquetas —`git ls-remote --tags` no
-devuelve nada—, así que preguntar por la «última release» daría siempre vacío.
-Y lo que el servidor va a instalar no es una etiqueta: es lo que traiga
-`git pull --ff-only` de la rama que tenga puesta. Leer la versión declarada en
-esa misma rama responde exactamente a la pregunta que se hace quien mira el
-panel —«si pulso, ¿a qué versión voy?»— en vez de a una parecida.
+**Qué se lee.** La última release de GitHub, que es a lo que lleva
+`docker-update.sh`: se publica cuando los tests han pasado y la imagen ya está
+subida. Si el repositorio no tiene ninguna, o se sigue una rama distinta de
+`main`, se lee `python/core/version.py` de la rama, que es lo que traería
+entonces el `git pull`. En los dos casos se contesta a la pregunta de quien mira
+el panel: «si pulso, ¿a qué versión voy?».
 
 La respuesta se guarda en `data/tmp/` con su fecha: el panel se consulta al
 abrir Ajustes, y otra vez cada 5 segundos mientras dura una actualización, y
@@ -49,6 +48,8 @@ RUTA_VERSION = "python/core/version.py"
 # lee la rama en el momento. Sin token permite 60 peticiones por hora y IP, que
 # con la caché de abajo no se acercan ni de lejos.
 PLANTILLA_URL = "https://api.github.com/repos/{repositorio}/contents/{ruta}?ref={rama}"
+URL_RELEASE = "https://api.github.com/repos/{repositorio}/releases/latest"
+ACCEPT_JSON = "application/vnd.github+json"
 ACCEPT_CONTENIDO = "application/vnd.github.raw"
 VERSION_API_GITHUB = "2022-11-28"
 
@@ -65,6 +66,10 @@ ESPERA_MINIMA_FORZADO_SEGUNDOS = 20
 # —una página de error, un repositorio equivocado—: se lee y se descarta sin
 # cargar en memoria lo que mande el servidor.
 MAX_BYTES = 64 * 1024
+# La release trae sus notas dentro del JSON.
+MAX_BYTES_RELEASE = 512 * 1024
+# Solo esta rama tiene releases; en otra se compara con lo que haya en ella.
+RAMA_CON_RELEASES = "main"
 
 _PATRON_VERSION = re.compile(r'^__version__\s*=\s*"(\d+\.\d+\.\d+)"', re.M)
 
@@ -123,7 +128,8 @@ def hayNueva(instalada, publicada) -> bool | None:
     return b > a
 
 
-def _url(ruta: str = RUTA_VERSION) -> str | None:
+def _origen() -> tuple[str, str] | None:
+    """Repositorio y rama configurados, o `None` si no son válidos."""
     repositorio = settings.actualizacionRepositorio().strip().strip("/")
     rama = settings.actualizacionRama().strip().strip("/")
 
@@ -134,15 +140,23 @@ def _url(ruta: str = RUTA_VERSION) -> str | None:
         return None
     if ".." in repositorio or ".." in rama:
         return None
+    return repositorio, rama
 
+
+def _url(ruta: str = RUTA_VERSION, ref: str | None = None) -> str | None:
+    """URL de un fichero del repositorio en `ref` (por defecto, la rama)."""
+    origen = _origen()
+    if origen is None:
+        return None
+    repositorio, rama = origen
     # La rama va en la query: una rama con `/` tiene que ir codificada entera.
-    return PLANTILLA_URL.format(repositorio=repositorio, rama=quote(rama, safe=""), ruta=ruta)
+    return PLANTILLA_URL.format(repositorio=repositorio, rama=quote(ref or rama, safe=""), ruta=ruta)
 
 
-def _leerUrl(url: str, maximo: int) -> str:
+def _leerUrl(url: str, maximo: int, accept: str = ACCEPT_CONTENIDO) -> str:
     peticion = Request(url, headers={
         "User-Agent": f"PorfolioManager/{__version__}",
-        "Accept": ACCEPT_CONTENIDO,
+        "Accept": accept,
         "X-GitHub-Api-Version": VERSION_API_GITHUB,
     })
     with urlopen(peticion, timeout=settings.actualizacionTimeout()) as respuesta:
@@ -151,6 +165,10 @@ def _leerUrl(url: str, maximo: int) -> str:
 
 def _descargar(url: str) -> str:
     return _leerUrl(url, MAX_BYTES)
+
+
+def _descargarRelease(url: str) -> str:
+    return _leerUrl(url, MAX_BYTES_RELEASE, ACCEPT_JSON)
 
 
 def _descargarChangelog(url: str) -> str:
@@ -185,10 +203,10 @@ def extraerNovedades(texto, instalada) -> list[dict]:
     return novedades
 
 
-def _consultarNovedades() -> list[dict]:
+def _consultarNovedades(ref: str | None = None) -> list[dict]:
     """Novedades desde la instalada. Un fallo deja la lista vacía y nada más:
     no saber qué trae no cambia que haya versión nueva."""
-    url = _url(RUTA_CHANGELOG)
+    url = _url(RUTA_CHANGELOG, ref)
     if url is None:
         return []
     try:
@@ -248,28 +266,55 @@ def _vigente(cache, forzar: bool) -> bool:
     return edad < settings.actualizacionCacheSegundos()
 
 
-def _consultarAGithub() -> tuple[str | None, str | None]:
-    """Devuelve `(version, error)`. De aquí no sale ninguna excepción."""
-    url = _url()
-    if url is None:
-        return None, "El repositorio o la rama configurados no son válidos"
+def _versionDeRelease(repositorio: str) -> str | None:
+    """Versión de la última release, o `None` si el repositorio no tiene ninguna.
 
+    Los demás fallos salen como excepción: con GitHub limitando consultas no se
+    puede pasar a leer la rama y anunciar una versión que aún no está publicada.
+    """
     try:
-        publicada = _extraer(_descargar(url))
+        datos = json.loads(_descargarRelease(URL_RELEASE.format(repositorio=repositorio)))
     except HTTPError as error:
         if error.code == 404:
-            return None, "GitHub no encuentra el repositorio o la rama configurados"
+            return None
+        raise
+    etiqueta = datos.get("tag_name") if isinstance(datos, dict) else None
+    version = str(etiqueta or "").removeprefix("v")
+    return version if _tupla(version) else None
+
+
+def _consultarAGithub() -> tuple[str | None, str | None, str | None]:
+    """Devuelve `(version, error, ref)`. De aquí no sale ninguna excepción.
+
+    `ref` es la etiqueta de la release, o `None` si la versión sale de la rama.
+    """
+    origen = _origen()
+    if origen is None:
+        return None, "El repositorio o la rama configurados no son válidos", None
+    repositorio, rama = origen
+
+    try:
+        if rama == RAMA_CON_RELEASES:
+            publicada = _versionDeRelease(repositorio)
+            if publicada:
+                return publicada, None, f"v{publicada}"
+        publicada = _extraer(_descargar(_url()))
+    except HTTPError as error:
+        if error.code == 404:
+            return None, "GitHub no encuentra el repositorio o la rama configurados", None
         # La API sin token responde 403 o 429 al agotar las 60 peticiones/hora.
         if error.code in (403, 429):
-            return None, f"GitHub limita las consultas ahora mismo ({error.code}); prueba más tarde"
-        return None, f"GitHub respondió {error.code}"
+            return None, f"GitHub limita las consultas ahora mismo ({error.code}); prueba más tarde", None
+        return None, f"GitHub respondió {error.code}", None
     except (TimeoutError, URLError, OSError) as error:
-        return None, f"No se pudo conectar con GitHub ({error})"
+        return None, f"No se pudo conectar con GitHub ({error})", None
+    except ValueError:
+        return None, "GitHub no ha devuelto una respuesta legible", None
 
     if publicada is None:
-        return None, "La respuesta de GitHub no declara ninguna versión"
+        return None, "La respuesta de GitHub no declara ninguna versión", None
 
-    return publicada, None
+    return publicada, None, None
 
 
 def _respuesta(cache, activo=True) -> dict:
@@ -301,7 +346,7 @@ def consultar(forzar: bool = False) -> dict:
         if _vigente(cache, forzar):
             return _respuesta(cache)
 
-        publicada, error = _consultarAGithub()
+        publicada, error, ref = _consultarAGithub()
         novedades = []
         if error:
             log.info("No se pudo comprobar la versión publicada: %s", error)
@@ -311,7 +356,7 @@ def consultar(forzar: bool = False) -> dict:
             if cache and cache.get("publicada") == publicada:
                 novedades = cache.get("novedades") or []
         elif hayNueva(__version__, publicada):
-            novedades = _consultarNovedades()
+            novedades = _consultarNovedades(ref)
         cache = _guardarCache(publicada, error, novedades)
 
     return _respuesta(cache)

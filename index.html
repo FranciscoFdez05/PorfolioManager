@@ -49,6 +49,7 @@
     <link rel="stylesheet" href="css/pages/movimientos-cuentas.css">
     <link rel="stylesheet" href="css/pages/hipotecas.css">
     <link rel="stylesheet" href="css/pages/patrimonio.css">
+    <link rel="stylesheet" href="css/pages/vista-patrimonio.css">
     <link rel="stylesheet" href="css/pages/microcreditos.css">
     <link rel="stylesheet" href="css/pages/calendario.css">
     <link rel="stylesheet" href="css/pages/ventas.css">
@@ -251,7 +252,15 @@
             </div> -->
 
             <div class="navButtons">
-                <button class="navBtn active" data-page="vistaGeneral" data-module="vistaGeneral" data-i18n="menu.vistaGeneral">Vista general</button>
+                <!-- Cada vista es un módulo, como en Planificación: el desplegable solo
+                     se oculta cuando se apagan las dos. -->
+                <div class="navDropdown" data-grupo="vistas">
+                    <button class="navDropdownBtn active" type="button" data-i18n="menu.vistas">Vista general ▾</button>
+                    <div class="navDropdownMenu">
+                        <button class="navBtn navDropdownItem active" data-page="vistaGeneral" data-module="vistaGeneral" data-i18n="menu.vistaGeneral">Vista inversiones</button>
+                        <button class="navBtn navDropdownItem" data-page="vistaPatrimonio" data-module="vistaPatrimonio" data-i18n="menu.vistaPatrimonio">Vista patrimonio</button>
+                    </div>
+                </div>
 
                 <div class="navDropdown" data-module="activos">
                     <button class="navDropdownBtn" type="button" data-i18n="menu.activos">Activos ▾</button>
@@ -1697,7 +1706,7 @@
                     </div>
                     <div class="ajustesSectionHeaderText">
                         <div class="ajustesSectionTitle">Actualización de precios</div>
-                        <div class="ajustesSectionDesc">Frecuencia con la que se refrescan los precios del sidebar y la vista general.</div>
+                        <div class="ajustesSectionDesc">Frecuencia con la que se refrescan los precios del sidebar y la vista de inversiones.</div>
                     </div>
                 </div>
                 <div class="ajustesSectionDivider"></div>
@@ -1846,7 +1855,7 @@
                     </div>
                     <div class="ajustesSectionHeaderText">
                         <div class="ajustesSectionTitle">Actualizar la aplicación</div>
-                        <div class="ajustesSectionDesc">Lanza <code>docker-update.sh</code> en el servidor: descarga la versión nueva, la construye, comprueba que arranca y, si no arranca, vuelve sola a la anterior. La aplicación se reinicia, así que estarás un par de minutos sin servicio.</div>
+                        <div class="ajustesSectionDesc">Lanza <code>docker-update.sh</code> en el servidor: descarga la versión nueva, comprueba que arranca y, si no arranca, vuelve sola a la anterior. La aplicación se reinicia, así que estarás un par de minutos sin servicio.</div>
                     </div>
                 </div>
                 <div class="ajustesSectionDivider"></div>
@@ -2803,6 +2812,8 @@
 <script defer src="js/finanzas/cuentas-detalle.js"></script>
 <script defer src="js/finanzas/cuentas-movimientos.js"></script>
 <script defer src="js/finanzas/calendario.js"></script>
+<script defer src="js/finanzas/vista-patrimonio.js"></script>
+<script defer src="js/finanzas/vista-patrimonio-popup.js"></script>
 <script defer src="js/core/informes.js"></script>
 </body>
 </html>

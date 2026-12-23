@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Lo reutiliza release.yml: no se publica nada que no pase esto.
+  workflow_call:
 
 # El token del workflow solo necesita leer el repo; sin esto hereda los
 # permisos por defecto de la configuración del repositorio.
@@ -130,8 +132,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Comprobar que la imagen construye
-        run: docker build -t porfoliomanager:ci .
+      # Con señuelos donde estarían los secretos y los datos de una instalación
+      # de verdad: el checkout no los trae, así que sin ellos no se probaría nada.
+      - name: La imagen construye y no lleva secretos ni datos
+        run: |
+          mkdir -p data/backups docs/senuelo
+          for f in .env .env.local data/auth.dat data/backups/copia.zip API/x.key \
+                   docs/senuelo/.env docs/senuelo/x.pem docs/senuelo/x.key \
+                   docs/senuelo/x.db docs/senuelo/auth.dat backup_x.zip; do
+            echo secreto > "$f"
+          done
+          docker build -t porfoliomanager:ci .
+          git clean -fdxq
+          sobra=$(docker run --rm --entrypoint sh porfoliomanager:ci -c \
+            'ls -d /app/.git 2>/dev/null; find /app -type f \( -name ".env" -o -name ".env.local" -o -name "*.key" -o -name "*.pem" -o -name "*.db" -o -name "*.zip" -o -name "auth.dat" -o -path "/app/data/*" -o -path "/app/API/*" \)')
+          test -z "$sobra" || { echo "::error::la imagen lleva ficheros que no debe: $sobra"; exit 1; }
 
       # Construir no es arrancar. El fallo que motivó estas pruebas —la
       # aplicación se veía pero no guardaba nada— no lo detecta ningún test de
@@ -186,6 +201,24 @@ jobs:
             || { echo "::error::no explicó que no podía escribir"; exit 1; }
           grep -q "chown" salida-ro.txt \
             || { echo "::error::no indicó cómo arreglarlo"; exit 1; }
+
+      # El paquete de la release, instalado con las órdenes de su LEEME.md: es la
+      # única prueba que levanta el stack entero, con Caddy y el worker.
+      - name: El paquete de la release se instala y arranca
+        run: |
+          sh tools/paquete_docker.sh ci porfoliomanager "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP"
+          tar -xzf dist/porfoliomanager-docker-ci.tar.gz
+          cd porfoliomanager
+          cp .env.example .env
+          chmod 600 .env
+          sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
+          mkdir -p data logs API
+          docker compose up -d --wait --wait-timeout 240 \
+            || { docker compose ps -a; docker compose logs --tail 60; echo "::error::el paquete no arranca"; exit 1; }
+          curl -fsS http://localhost:5080/api/health
+          test -s data/tmp/alta-inicial.txt || { echo "::error::no hay código de alta"; exit 1; }
+          docker compose down -v
 
       # Informativo, con el mismo criterio que pip-audit: este escaneo no bloquea
       # el PR, solo tiene que verse en el resumen. pip-audit cubre las

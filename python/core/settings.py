@@ -343,7 +343,7 @@ CATALOGO: tuple[Ajuste, ...] = (
            env="ACTUALIZACION_REPO",
            descripcion="Repositorio «usuario/nombre» del que se lee la versión publicada."),
     Ajuste("actualizacion", "rama", TEXTO, "main", env="ACTUALIZACION_RAMA",
-           descripcion="Rama consultada. Tiene que ser la que trae el git pull del servidor."),
+           descripcion="Rama del servidor. Con main se miran las releases; con otra, la propia rama."),
     Ajuste("actualizacion", "cache_minutos", ENTERO, 360, env="ACTUALIZACION_CACHE_MINUTOS",
            minimo=1, maximo=10080,
            descripcion="Cuánto vale la respuesta de GitHub antes de volver a preguntar."),

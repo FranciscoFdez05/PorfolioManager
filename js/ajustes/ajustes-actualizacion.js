@@ -217,7 +217,7 @@ function _mensajeConfirmacion() {
             `la misma versión, sin novedades. ${comun}`
         )
     }
-    return `Se descargará y construirá la versión nueva. ${comun}`
+    return `Se descargará e instalará la versión nueva. ${comun}`
 }
 
 // ── Ventana de actualización ─────────────────────────────────────────────────
@@ -235,7 +235,7 @@ const _UPD_PASOS = [
     { clave: "solicitud", texto: "Hacer la copia de seguridad", peso: 6, estimado: 15 },
     { clave: "recogida", texto: "El servidor la recoge", peso: 6, estimado: 20 },
     { clave: "descargando", texto: "Descargar el código nuevo", peso: 8, estimado: 10 },
-    { clave: "construyendo", texto: "Construir la imagen", peso: 54, estimado: 150 },
+    { clave: "construyendo", texto: "Preparar la imagen", peso: 54, estimado: 150 },
     { clave: "levantando", texto: "Reiniciar la aplicación", peso: 12, estimado: 20 },
     { clave: "esperando", texto: "Comprobar que arranca", peso: 14, estimado: 20 },
     { clave: "listo", texto: "Lista", peso: 4, estimado: 1 }

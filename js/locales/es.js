@@ -41,7 +41,9 @@ window.i18nDiccionarios.es = {
         ingresosAnio: "Ingresos (año)"
     },
     menu: {
-        vistaGeneral: "Vista general",
+        vistas: "Vista general",
+        vistaGeneral: "Vista inversiones",
+        vistaPatrimonio: "Vista patrimonio",
         activos: "Activos",
         mapas: "Mapas",
         fundamentales: "Fundamentales",

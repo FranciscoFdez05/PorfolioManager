@@ -10,6 +10,7 @@ que separa «hablar con GitHub» de «decidir qué significa la respuesta».
 """
 
 import json
+from urllib.error import HTTPError
 
 import pytest
 
@@ -27,6 +28,12 @@ def _sinRed(monkeypatch):
     monkeypatch.setattr(version_remota, "_descargar", _prohibido)
     # Con versión nueva se piden también las novedades: aquí, ninguna.
     monkeypatch.setattr(version_remota, "_descargarChangelog", lambda url: "")
+
+
+    def _sinReleases(url):
+        raise HTTPError(url, 404, "Not Found", None, None)
+
+    monkeypatch.setattr(version_remota, "_descargarRelease", _sinReleases)
 
 
 def _responder(monkeypatch, version="9.9.9", contador=None):
@@ -267,8 +274,6 @@ def testUnaRamaConBarraVaCodificadaEnLaQuery(monkeypatch):
 
 
 def testElLimiteDeLaApiSeExplicaComoTal(datosAislados, monkeypatch):
-    from urllib.error import HTTPError
-
     def _limitada(url):
         raise HTTPError(url, 403, "rate limit exceeded", None, None)
 
@@ -278,6 +283,54 @@ def testElLimiteDeLaApiSeExplicaComoTal(datosAislados, monkeypatch):
 
     assert resultado["publicada"] is None
     assert "limita" in resultado["error"]
+
+
+# ── Releases ─────────────────────────────────────────────────────────────────
+
+def _release(monkeypatch, etiqueta="v9.9.9"):
+    monkeypatch.setattr(version_remota, "_descargarRelease", lambda url: json.dumps({"tag_name": etiqueta}))
+
+
+def testLaReleaseMandaSobreLaRama(datosAislados, monkeypatch):
+    """Una versión subida a main pero sin publicar todavía no se anuncia.
+
+    La descarga de la rama sigue siendo la prohibida del fixture.
+    """
+    _release(monkeypatch)
+    pedidas = []
+    monkeypatch.setattr(version_remota, "_descargarChangelog", lambda url: pedidas.append(url) or _CHANGELOG)
+
+    resultado = version_remota.consultar()
+
+    assert resultado["publicada"] == "9.9.9"
+    assert resultado["hayNueva"] is True
+    assert pedidas[0].endswith("CHANGELOG.md?ref=v9.9.9")
+
+
+def testEnOtraRamaNoSeMiranLasReleases(datosAislados, monkeypatch):
+    monkeypatch.setenv("ACTUALIZACION_RAMA", "pruebas")
+    _release(monkeypatch, "v8.8.8")
+    _responder(monkeypatch, "9.9.9")
+
+    assert version_remota.consultar()["publicada"] == "9.9.9"
+
+
+def testSiFallaLaReleaseNoSeAnunciaLaRama(datosAislados, monkeypatch):
+    def _limitada(url):
+        raise HTTPError(url, 403, "rate limit exceeded", None, None)
+
+    monkeypatch.setattr(version_remota, "_descargarRelease", _limitada)
+
+    resultado = version_remota.consultar()
+
+    assert resultado["publicada"] is None
+    assert "limita" in resultado["error"]
+
+
+def testUnaReleaseIlegibleSeTrataComoFallo(datosAislados, monkeypatch):
+    monkeypatch.setattr(version_remota, "_descargarRelease", lambda url: "<html>")
+
+    assert version_remota.consultar()["error"]
 
 
 # ── Novedades ────────────────────────────────────────────────────────────────

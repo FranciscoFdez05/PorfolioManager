@@ -1,0 +1,584 @@
+/* Vista patrimonio
+   ─────────────────────────────────────────────────────────────────
+   Las tarjetas y los paneles son los de patrimonio.css; aquí están los accesos,
+   los gráficos circulares, la evolución, la tabla de meses y las listas. */
+
+/* Paleta de los conceptos. El orden importa: está elegido para que dos porciones
+   vecinas se distingan también con daltonismo. */
+.vistaPatrimonioPage,
+.vpPopup {
+    --vp-s1: #338ced;
+    --vp-s2: #e76624;
+    --vp-s3: #00a888;
+    --vp-s4: #d28e05;
+    --vp-s5: #e24d8b;
+    --vp-s6: #0aac23;
+    --vp-s7: #9887ef;
+    --vp-s8: #eb6263;
+    --vp-resto: #64748b;
+}
+
+html[data-theme="light"] .vistaPatrimonioPage,
+html[data-theme="light"] .vpPopup {
+    --vp-s1: #257de0;
+    --vp-s2: #f47230;
+    --vp-s3: #00b894;
+    --vp-s4: #f2a600;
+    --vp-s5: #ee7fac;
+    --vp-s6: #008a17;
+    --vp-s7: #6a4ce2;
+    --vp-s8: #ec4647;
+}
+
+/* Una sola barra dividida en secciones, no nueve botones sueltos. */
+.vpAccesos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--border-inset);
+    border-radius: 10px;
+    background: var(--border-inset);
+}
+
+.vpAcceso {
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--btn-border);
+    border-radius: 6px;
+    background: var(--btn-bg);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.vpAccesos .vpAcceso {
+    flex: 1 1 auto;
+    height: 38px;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg-surface);
+    color: var(--text-subtle);
+}
+
+.vpAccesos .vpAcceso:hover:not(:disabled) {
+    background: var(--bg-elevated);
+    color: var(--text-bright);
+}
+
+.vpAcceso:focus-visible,
+.vpEnlace:focus-visible,
+.vpMes:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.vpAcceso:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.vpAcceso:hover:not(:disabled) {
+    background: var(--btn-bg-hover);
+    border-color: var(--btn-border-hover);
+}
+
+.vpInterruptor {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text-subtle);
+    cursor: pointer;
+}
+
+.vpInterruptor:has(input:disabled) {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.vpInterruptor input:focus-visible + .ajustesSwitchTrack {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.vpEnlace {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.vpEnlace:hover {
+    color: var(--text-bright);
+    text-decoration: underline;
+}
+
+.vpBarra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.vpBarra h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    color: var(--text-bright);
+}
+
+.vpSubtitulo {
+    min-height: 1.3em;
+    margin: 2px 0 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.vpControles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+}
+
+/* ── Tarjetas: sin la franja de color, que aquí no significa nada ── */
+.vistaPatrimonioPage .patrimonioCard {
+    border-left: 1px solid var(--border-inset);
+}
+
+.vistaPatrimonioPage .patrimonioCardEtiqueta {
+    font-size: 0.78rem;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.vistaPatrimonioPage .patrimonioCardNota {
+    color: var(--text-muted);
+}
+
+.vistaPatrimonioPage .vpMejor .patrimonioCardNota {
+    color: var(--color-pos);
+}
+
+.vistaPatrimonioPage .vpPeor .patrimonioCardNota {
+    color: var(--color-neg);
+}
+
+.vpPeriodo {
+    width: 180px;
+}
+
+.vpDosColumnas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+    gap: 16px;
+}
+
+.vpFilaAncha {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 16px;
+}
+
+.vpEvolucion {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Crece hasta el alto de la tarjeta de al lado. */
+.vpEvolucionCaja {
+    position: relative;
+    flex: 1 1 300px;
+    min-height: 300px;
+    margin-top: 10px;
+}
+
+.vpEvolucionCaja canvas {
+    position: absolute;
+    inset: 0;
+}
+
+/* ── Gráficos circulares ── */
+.vpDonutCuerpo {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding-top: 14px;
+}
+
+/* El círculo encima y la leyenda debajo, para columnas estrechas. */
+.vpDonutVertical .vpDonutCuerpo {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+}
+
+/* --bg-panel es el color con el que cntPintarDonut separa las porciones. */
+.vpDonutCirculo {
+    --bg-panel: var(--bg-surface);
+
+    position: relative;
+    flex: 0 0 min(300px, 50%);
+    aspect-ratio: 1;
+}
+
+.vpDonutVertical .vpDonutCirculo {
+    flex: none;
+    align-self: center;
+    width: min(260px, 100%);
+}
+
+.vpDonutCentro {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    pointer-events: none;
+}
+
+.vpDonutTitulo {
+    max-width: 48%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.vpDonutValor {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text-bright);
+}
+
+.vpDonutPct {
+    min-height: 1.2em;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.vpLeyenda {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.82rem;
+    color: var(--text-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
+.vpLeyenda li[data-etiqueta] {
+    display: grid;
+    grid-template-columns: 9px minmax(0, 1fr) auto 52px;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    transition: opacity 0.12s;
+}
+
+.vpLeyenda li + li {
+    border-top: 1px solid var(--border-inset);
+}
+
+.vpLeyenda:has(.activa) li:not(.activa) {
+    opacity: 0.45;
+}
+
+.vpPunto {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.vpLeyendaPct {
+    text-align: right;
+    color: var(--text-muted);
+}
+
+.vpNeto {
+    margin-top: 4px;
+    border-top: 1px solid var(--border-soft);
+}
+
+.vpNeto li:last-child {
+    font-weight: 700;
+    color: var(--text-bright);
+}
+
+.vpPrevision {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 12px 0;
+}
+
+.vpPrevision div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.vpPrevision .patrimonioImporte {
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.vpAyuda {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+}
+
+.vpTablaCaja {
+    overflow-x: auto;
+}
+
+#vpMeses tr {
+    cursor: pointer;
+}
+
+#vpMeses tr:hover,
+#vpMeses .vpMesElegido {
+    background: var(--bg-elevated);
+}
+
+.vpMes {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.vpMesElegido .vpMes {
+    font-weight: 700;
+    color: var(--text-bright);
+}
+
+.vpTabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+    color: var(--text-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
+.vpTabla th,
+.vpTabla td {
+    padding: 7px 4px;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.vpTabla th:first-child,
+.vpTabla td:first-child {
+    text-align: left;
+}
+
+.vpTabla th {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.vpTabla tbody tr {
+    border-top: 1px solid var(--border-inset);
+}
+
+.vpTabla tfoot td {
+    border-top: 1px solid var(--border-soft);
+    font-weight: 600;
+    color: var(--text-bright);
+}
+
+.vpLista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+    color: var(--text-subtle);
+}
+
+.vpLista li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 7px 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.vpLista li + li {
+    border-top: 1px solid var(--border-inset);
+}
+
+.vpFilaNombre {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vpFilaDetalle {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.vpPositivo {
+    color: var(--color-pos);
+}
+
+.vpNegativo {
+    color: var(--color-neg);
+}
+
+/* ── Popup con los datos de una ventana ── */
+.vpPopupFondo {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.vpPopup {
+    width: min(1240px, 100%);
+    height: min(780px, 100%);
+    border-radius: 12px;
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+.vpPopup .gtPopupHeader {
+    flex-wrap: wrap;
+}
+
+/* El círculo se queda a la vista y lo que se desplaza es la tabla. */
+.vpPopup .vpPopupCuerpo {
+    display: flex;
+    gap: 28px;
+    min-height: 0;
+    padding: 18px 20px;
+    overflow: hidden;
+}
+
+.vpPopup .vpDonut {
+    flex: 0 0 360px;
+    min-width: 0;
+    overflow-y: auto;
+}
+
+.vpPopup .vpDonutCuerpo {
+    padding-top: 0;
+}
+
+.vpPopup .vpDonutCirculo {
+    width: min(320px, 100%);
+}
+
+/* Una ventana entera (calendario, desglose): más ancho y con su propio scroll. */
+.vpPopupVentana {
+    width: min(1500px, 100%);
+    height: min(920px, 100%);
+}
+
+.vpPopupVentana .gtPopupTotal {
+    margin-left: auto;
+}
+
+.vpPopup.vpPopupVentana .vpPopupCuerpo {
+    display: block;
+    overflow-y: auto;
+}
+
+.vpPopup .vpTablaCaja {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+}
+
+.vpPopupTabla thead th {
+    position: sticky;
+    top: 0;
+    background: var(--bg-surface);
+}
+
+.vpPopup .vpPopupTabla th,
+.vpPopup .vpPopupTabla td {
+    padding: 8px 10px;
+    text-align: left;
+}
+
+.vpPopup .vpPopupTabla .vpNumero {
+    text-align: right;
+}
+
+/* Modo privacidad: aquí la nota de casi todas las tarjetas lleva un importe. */
+body.money-hidden #vpTarjetas .patrimonioCard:not(.patrimonioCardNeto, .vpNotaFija) .patrimonioCardNota {
+    filter: blur(7px);
+    user-select: none;
+}
+
+/* Los importes del eje y del globo van dentro del canvas. */
+body.money-hidden .vpEvolucionCaja canvas {
+    filter: blur(7px);
+}
+
+@media (max-width: 820px) {
+    .vpPopupFondo {
+        padding: 10px;
+    }
+
+    .vpPopup .vpPopupCuerpo {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .vpPopup .vpDonut,
+    .vpPopup .vpTablaCaja {
+        flex: none;
+        overflow-y: visible;
+    }
+
+    .vpFilaAncha {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 520px) {
+    .vpTabla {
+        font-size: 0.72rem;
+    }
+
+    .vpTabla th,
+    .vpTabla td {
+        padding: 7px 2px;
+    }
+
+    .vpDonutCuerpo {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .vpDonutCirculo {
+        flex: none;
+        align-self: center;
+        width: min(300px, 100%);
+    }
+}

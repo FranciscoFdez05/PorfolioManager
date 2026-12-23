@@ -1,0 +1,359 @@
+// Popups de «Vista patrimonio»: los datos de cada ventana sin salir de la vista.
+//
+// Son de solo lectura; para editar está «Abrir ventana». Las entradas de VP_POPUPS
+// con `datos` preparan filas y porciones con el mismo criterio que los totales de
+// la página (vista-patrimonio.js), así que las cifras cuadran con las tarjetas. Las
+// que llevan `iniciar` enseñan la propia ventana, que ya solo consulta.
+
+let vpPopup = null
+
+const vpTexto = (texto) => ({ texto: String(texto ?? "").trim() || "—" })
+const vpEuro = (importe, clase = "") => ({ importe, clase })
+const vpEuroSigno = (importe) => vpEuro(importe, vpClaseSigno(importe))
+
+function vpMesesDelPeriodo(periodo) {
+    return periodo === VP_ANIO ? vpDatos.meses : vpDatos.meses.filter((m) => m.key === periodo)
+}
+
+function vpIndiceMes(key) {
+    return GASTOS_MONTHS.findIndex((m) => m.key === key)
+}
+
+/** Día en que se cobra una mensualidad o un recurrente en un mes, o «—» sin día. */
+function vpFechaFija(fila, key) {
+    const dia = Number(fila.diasCobro?.[key] || fila.diaCobro || 0)
+    return dia ? formatGastoCargoDate(buildMensualidadDate(vpDatos.year, vpIndiceMes(key), dia)) : ""
+}
+
+/**
+ * Apuntes del periodo, del más reciente al más antiguo: los cargos de las filas
+ * fijas y los movimientos, sin pagos fraccionados (igual que vpImportesDelMes).
+ */
+function vpApuntes(data, fijas, etiquetaFijas, periodo) {
+    return vpMesesDelPeriodo(periodo)
+        .flatMap(({ key }) => [
+            ...fijas.map((fila) => ({
+                fecha: vpFechaFija(fila, key),
+                mes: vpIndiceMes(key),
+                nombre: fila.nombre,
+                tipo: etiquetaFijas,
+                cuenta: fila.cuentasCobro?.[key] || fila.cuenta,
+                importe: parseEuroNumber(fila.meses?.[key] || "")
+            })),
+            ...(data?.months?.[key]?.rows || [])
+                .filter((row) => !mismoTipoGasto(row.tipo, TIPO_GASTO_FRACCIONADO))
+                .map((row) => ({
+                    fecha: String(row.fecha || ""),
+                    mes: vpIndiceMes(key),
+                    nombre: row.nombre,
+                    tipo: String(row.tipo || "").trim() || "Sin categoría",
+                    cuenta: row.cuenta,
+                    importe: parseEuroNumber(row.cantidad || "")
+                }))
+        ])
+        .filter((a) => a.importe)
+        .sort((a, b) => b.mes - a.mes || (calFinParseFecha(b.fecha)?.day || 0) - (calFinParseFecha(a.fecha)?.day || 0))
+}
+
+function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo) {
+    const apuntes = vpApuntes(data, fijas, etiquetaFijas, periodo)
+    const importes = vpAcumular(vpMesesDelPeriodo(periodo), campo)
+    return {
+        columnas: ["Fecha", "Concepto", campo === "categorias" ? "Categoría" : "Origen", "Cuenta", "Importe"],
+        filas: apuntes.map((a) => [
+            vpTexto(a.fecha),
+            vpTexto(a.nombre),
+            vpTexto(a.tipo),
+            vpTexto(nombreDeCuenta(a.cuenta)),
+            vpEuro(a.importe)
+        ]),
+        partes: vpPartes(importes, vpAcumular(vpDatos.mesesTodo, campo)),
+        total: vpSuma(importes)
+    }
+}
+
+/** Mensualidades o recurrentes: una fila por cada uno con lo cobrado en el periodo. */
+function vpPopupFijas(fijas, frecuencia, periodo) {
+    const importes = (meses) => {
+        const mapa = new Map()
+        fijas.forEach((fila) => {
+            const suma = meses.reduce((total, { key }) => total + parseEuroNumber(fila.meses?.[key] || ""), 0)
+            const nombre = fila.nombre || "Sin nombre"
+            mapa.set(nombre, (mapa.get(nombre) || 0) + suma)
+        })
+        return mapa
+    }
+    const meses = vpMesesDelPeriodo(periodo)
+    const delPeriodo = importes(meses)
+    return {
+        columnas: ["Nombre", "Frecuencia", "Día", "Cuenta", "Estado", "Cuota", "En el periodo"],
+        filas: fijas.map((fila) => [
+            vpTexto(fila.nombre),
+            vpTexto(frecuencia(fila.frecuencia).short || frecuencia(fila.frecuencia).label),
+            vpTexto(fila.diaCobro),
+            vpTexto(nombreDeCuenta(fila.cuenta)),
+            vpTexto(fila.activa ? "Activa" : "Pausada"),
+            vpEuro(parseEuroNumber(fila.importe)),
+            vpEuro(meses.reduce((total, { key }) => total + parseEuroNumber(fila.meses?.[key] || ""), 0))
+        ]),
+        partes: vpPartes(delPeriodo, importes(vpDatos.meses)),
+        total: vpSuma(delPeriodo)
+    }
+}
+
+function vpMapaDe(elementos, nombre, importe) {
+    const mapa = new Map()
+    elementos.forEach((e) => mapa.set(nombre(e), (mapa.get(nombre(e)) || 0) + importe(e)))
+    return mapa
+}
+
+async function vpPopupTransferencias(periodo) {
+    const { transferencias } = await Api.get("/api/transferencias")
+    const delAnio = transferencias
+        .map((t) => ({ ...t, dia: calFinParseFecha(t.fecha) }))
+        .filter((t) => t.dia?.year === vpDatos.year)
+        .sort((a, b) => b.dia.monthIndex - a.dia.monthIndex || b.dia.day - a.dia.day)
+    const elegidas = periodo === VP_ANIO ? delAnio : delAnio.filter((t) => t.dia.monthIndex === vpIndiceMes(periodo))
+    const porDestino = (lista) =>
+        vpMapaDe(
+            lista,
+            (t) => t.destino_nombre,
+            (t) => parseEuroNumber(t.cantidad)
+        )
+    const importes = porDestino(elegidas)
+    return {
+        columnas: ["Fecha", "Origen", "Destino", "Concepto", "Comisión", "Importe"],
+        filas: elegidas.map((t) => [
+            vpTexto(t.fecha),
+            vpTexto(t.origen_nombre),
+            vpTexto(t.destino_nombre),
+            vpTexto(t.concepto),
+            vpEuro(parseEuroNumber(t.comision)),
+            vpEuro(parseEuroNumber(t.cantidad))
+        ]),
+        partes: vpPartes(importes, porDestino(delAnio)),
+        total: vpSuma(importes)
+    }
+}
+
+async function vpPopupCuentas() {
+    const { cuentas } = await Api.get("/api/cuentas")
+    const saldos = vpMapaDe(
+        cuentas,
+        (c) => c.nombre,
+        (c) => parseEuroNumber(c.saldo)
+    )
+    return {
+        columnas: ["Cuenta", "Tipo", "Entradas", "Salidas", "Saldo"],
+        filas: cuentas.map((c) => [
+            vpTexto(c.nombre),
+            vpTexto(c.tipo_etiqueta),
+            vpEuro(parseEuroNumber(c.entradas)),
+            vpEuro(parseEuroNumber(c.salidas)),
+            vpEuro(parseEuroNumber(c.saldo))
+        ]),
+        partes: vpPartes(saldos, saldos),
+        total: vpSuma(saldos)
+    }
+}
+
+function vpPopupAhorro(periodo) {
+    const meses = vpMesesDelPeriodo(periodo)
+    const suma = (campo) => meses.reduce((total, m) => total + m[campo], 0)
+    const balance = suma("balance")
+    const inversion = suma("inversion")
+    const aparte = vpDatos.inversionAparte
+    return {
+        columnas: ["Mes", "Ingresos", "Gastos", ...(aparte ? ["Invertido"] : []), "Ahorrado", "Tasa de ahorro"],
+        filas: [...meses]
+            .reverse()
+            .map((m) => [
+                vpTexto(m.label),
+                vpEuro(m.ingresos),
+                vpEuro(m.gastos),
+                ...(aparte ? [vpEuro(m.inversion)] : []),
+                vpEuroSigno(m.balance),
+                { ...vpTexto(vpTasaAhorro(m.ingresos, m.balance)), numero: true }
+            ]),
+        partes: [
+            { etiqueta: "Gastado", importe: suma("gastos"), color: "--vp-s2" },
+            { etiqueta: "Invertido", importe: inversion, color: "--vp-s1" },
+            { etiqueta: aparte ? "Ahorrado sin invertir" : "Ahorrado", importe: balance - inversion, color: "--vp-s3" }
+        ].filter((p) => p.importe),
+        total: balance,
+        tituloTotal: "Ahorrado"
+    }
+}
+
+const VP_POPUPS = {
+    ingresos: {
+        titulo: "Ingresos",
+        periodo: true,
+        datos: (periodo) => {
+            const fijas = (vpDatos.ingresos?.recurrentes || []).map(normalizeRecurrente)
+            return vpPopupApuntes(vpDatos.ingresos, fijas, "Recurrentes", "fuentes", periodo)
+        }
+    },
+    gastos: {
+        titulo: "Gastos",
+        periodo: true,
+        datos: (periodo) => {
+            const fijas = (vpDatos.gastos?.mensualidades || []).map(normalizeMensualidad)
+            return vpPopupApuntes(vpDatos.gastos, fijas, "Mensualidades", "categorias", periodo)
+        }
+    },
+    movimientosCuentas: { titulo: "Movimientos entre cuentas", periodo: true, datos: vpPopupTransferencias },
+    mensualidades: {
+        titulo: "Mensualidades",
+        periodo: true,
+        datos: (periodo) => {
+            // Todas, también las que sean inversión: es la lista de lo que se paga.
+            const fijas = (vpDatos.gastosTodo?.mensualidades || []).map(normalizeMensualidad)
+            return vpPopupFijas(fijas, getMensualidadFrecuencia, periodo)
+        }
+    },
+    ingresosRecurrentes: {
+        titulo: "Ingresos recurrentes",
+        periodo: true,
+        datos: (periodo) => {
+            const fijas = (vpDatos.ingresos?.recurrentes || []).map(normalizeRecurrente)
+            return vpPopupFijas(fijas, getRecurrenteFrecuencia, periodo)
+        }
+    },
+    calendario: { titulo: "Calendario", iniciar: () => initCalendarioLogic() },
+    cuentas: { titulo: "Cuentas", datos: vpPopupCuentas },
+    ahorro: { titulo: "Ahorro", periodo: true, datos: vpPopupAhorro },
+    patrimonio: { titulo: "Desglose del patrimonio", iniciar: () => initPatrimonioLogic() }
+}
+
+function vpCeldaHtml(celda) {
+    if (celda.importe !== undefined) {
+        return `<td class="vpNumero">${patrimonioImporte(celda.importe, celda.clase)}</td>`
+    }
+    if (celda.numero) {
+        return `<td class="vpNumero"><span class="patrimonioImporte">${escapeHtml(celda.texto)}</span></td>`
+    }
+    return `<td>${escapeHtml(celda.texto)}</td>`
+}
+
+function vpTablaHtml({ columnas, filas }) {
+    if (!filas.length) return '<p class="patrimonioVacio">No hay datos en este periodo.</p>'
+    const esNumero = (i) => filas[0][i].importe !== undefined || filas[0][i].numero
+    const cabecera = columnas
+        .map(
+            (c, i) =>
+                `<th class="mThSort${esNumero(i) ? " vpNumero" : ""}" data-sortkey="${i}">${escapeHtml(c)} <span class="mSortArrow"></span></th>`
+        )
+        .join("")
+    const cuerpo = filas.map((fila) => `<tr>${fila.map(vpCeldaHtml).join("")}</tr>`).join("")
+    return `<table class="vpTabla vpPopupTabla"><thead><tr>${cabecera}</tr></thead><tbody>${cuerpo}</tbody></table>`
+}
+
+function vpFiltrarPopup() {
+    const texto = vpPopup.querySelector(".gtPopupSearch").value.trim().toLowerCase()
+    vpPopup.querySelectorAll(".vpPopupTabla tbody tr").forEach((fila) => {
+        fila.classList.toggle("hidden", !fila.textContent.toLowerCase().includes(texto))
+    })
+}
+
+function vpPintarPopup(datos) {
+    const { filas, partes, total, tituloTotal = "Total" } = datos
+    vpPopup.querySelector(".gtPopupTotal").innerHTML =
+        `${escapeHtml(tituloTotal)}: ${patrimonioImporte(total)} · ${filas.length} ${filas.length === 1 ? "fila" : "filas"}`
+    vpPopup.querySelector(".vpPopupCuerpo").innerHTML = `
+        <section class="vpDonut vpDonutVertical" id="vpPopupDonut">${vpDonutCuerpoHtml()}</section>
+        <div class="vpTablaCaja">${vpTablaHtml(datos)}</div>`
+    vpPintarDonut("vpPopupDonut", partes, total, "Nada que dibujar en este periodo.", tituloTotal)
+    bindTableSort(vpPopup.querySelector(".vpPopupTabla"), null)
+    vpFiltrarPopup()
+}
+
+async function vpCargarVentana(pagina) {
+    const popup = vpPopup
+    const html = await CachePaginas.obtener(pageHtmlUrl(pagina))
+    if (vpPopup !== popup) return
+    const cuerpo = popup.querySelector(".vpPopupCuerpo")
+    cuerpo.innerHTML = html
+    aplicarI18n(cuerpo)
+    await VP_POPUPS[pagina].iniciar()
+}
+
+async function vpCargarPopup(pagina) {
+    const popup = vpPopup
+    const periodo = popup.querySelector("select")?.value || VP_ANIO
+    try {
+        if (VP_POPUPS[pagina].iniciar) return await vpCargarVentana(pagina)
+        // Para enseñar el nombre de cada cuenta y no su id.
+        if (!window._cuentasDinero.length) await cargarCuentasDinero()
+        const datos = await VP_POPUPS[pagina].datos(periodo)
+        // Mientras llegaban los datos se pudo cerrar o elegir otro periodo.
+        if (vpPopup !== popup || (popup.querySelector("select")?.value || VP_ANIO) !== periodo) return
+        vpPintarPopup(datos)
+    } catch (error) {
+        if (vpPopup !== popup) return
+        popup.querySelector(".vpPopupCuerpo").innerHTML =
+            `<p class="patrimonioError">${escapeHtml(`No se pudieron cargar los datos: ${error.message}`)}</p>`
+    }
+}
+
+function vpTeclaPopup(event) {
+    if (event.key === "Escape") vpCerrarPopup()
+}
+
+function vpCerrarPopup() {
+    if (!vpPopup) return
+    document.removeEventListener("keydown", vpTeclaPopup)
+    vpGraficos.vpPopupDonut?.destroy()
+    delete vpGraficos.vpPopupDonut
+    vpPopup.remove()
+    vpPopup._abridoPor?.focus()
+    vpPopup = null
+}
+
+/**
+ * Abre el popup con los datos de una ventana. El periodo empieza en el que está
+ * elegido en la página.
+ *
+ * @param {string} pagina Clave de VP_POPUPS (el data-page de la ventana).
+ * @param {HTMLElement} [boton] Quien lo abre; recupera el foco al cerrar.
+ */
+function vpAbrirPopup(pagina, boton = null) {
+    const config = VP_POPUPS[pagina]
+    if (!config) return
+    vpCerrarPopup()
+    const opciones = config.periodo && vpDatos?.meses ? document.getElementById("vpPeriodo") : null
+
+    vpPopup = document.createElement("div")
+    vpPopup.className = "vpPopupFondo"
+    vpPopup._abridoPor = boton
+    vpPopup.innerHTML = `
+        <div class="gtPopup vpPopup${config.iniciar ? " vpPopupVentana" : ""}" role="dialog" aria-modal="true" aria-label="${escapeAttr(config.titulo)}">
+            <div class="gtPopupHeader">
+                <span class="gtPopupTitle">${escapeHtml(config.titulo)}</span>
+                ${opciones ? `<div class="vpPeriodo"><select aria-label="Periodo">${opciones.innerHTML}</select></div>` : ""}
+                ${config.iniciar ? "" : '<input type="text" class="gtPopupSearch" placeholder="Buscar..." aria-label="Buscar en la tabla">'}
+                <span class="gtPopupTotal"></span>
+                <button type="button" class="vpAcceso" data-vp-abrir>Abrir ventana</button>
+                <button type="button" class="gtPopupClose" title="Cerrar" aria-label="Cerrar">${iconoHtml("Cerrar")}</button>
+            </div>
+            <div class="gtPopupBody vpPopupCuerpo"><p class="patrimonioVacio">Cargando…</p></div>
+        </div>`
+    const select = vpPopup.querySelector("select")
+    if (select) {
+        select.value = opciones.value
+        select.addEventListener("change", () => vpCargarPopup(pagina))
+    }
+    vpPopup.addEventListener("click", (event) => {
+        if (event.target === vpPopup || event.target.closest(".gtPopupClose")) vpCerrarPopup()
+        else if (event.target.closest("[data-vp-abrir]")) {
+            vpCerrarPopup()
+            irAVentanaDeDeuda(pagina)
+        }
+    })
+    const buscador = vpPopup.querySelector(".gtPopupSearch")
+    buscador?.addEventListener("input", vpFiltrarPopup)
+    document.addEventListener("keydown", vpTeclaPopup)
+    document.body.appendChild(vpPopup)
+    ;(buscador || vpPopup.querySelector(".gtPopupClose")).focus()
+    return vpCargarPopup(pagina)
+}

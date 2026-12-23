@@ -1,0 +1,95 @@
+<section class="patrimonioPage vistaPatrimonioPage">
+    <header class="vpBarra">
+        <div>
+            <h2>Resumen de tu dinero</h2>
+            <p class="vpSubtitulo" id="vpSubtitulo"></p>
+        </div>
+        <div class="vpControles">
+            <label class="vpInterruptor">
+                Contar la inversión como gasto
+                <span class="ajustesSwitch"><input type="checkbox" id="vpInversionEsGasto" checked disabled><span class="ajustesSwitchTrack"></span></span>
+            </label>
+            <div class="vpPeriodo"><select id="vpPeriodo" aria-label="Periodo"></select></div>
+        </div>
+    </header>
+
+    <p class="patrimonioError hidden" id="vpError"></p>
+    <p class="patrimonioAviso hidden" id="patrimonioAvisos"></p>
+
+    <div class="patrimonioResumen" id="vpTarjetas"></div>
+
+    <nav class="vpAccesos" id="vpAccesos" aria-label="Ver los datos">
+        <button type="button" class="vpAcceso" data-vp-popup="ingresos">Ingresos</button>
+        <button type="button" class="vpAcceso" data-vp-popup="gastos">Gastos</button>
+        <button type="button" class="vpAcceso" data-vp-popup="movimientosCuentas">Movimientos</button>
+        <button type="button" class="vpAcceso" data-vp-popup="mensualidades">Mensualidades</button>
+        <button type="button" class="vpAcceso" data-vp-popup="ingresosRecurrentes">Ingresos recurrentes</button>
+        <button type="button" class="vpAcceso" data-vp-popup="calendario">Calendario</button>
+        <button type="button" class="vpAcceso" data-vp-popup="cuentas">Cuentas</button>
+        <button type="button" class="vpAcceso" data-vp-popup="ahorro">Ahorro</button>
+        <button type="button" class="vpAcceso" data-vp-popup="patrimonio">Desglose</button>
+    </nav>
+
+    <div class="vpDosColumnas">
+        <section class="patrimonioPanel vpDonut" id="vpDonutGastos">
+            <header class="patrimonioPanelCabecera"><h3>Gastos por categoría</h3><button type="button" class="vpEnlace" data-vp-popup="gastos">Ver gastos</button></header>
+            <div class="vpDonutCuerpo">
+                <div class="vpDonutCirculo">
+                    <canvas role="img" aria-label="Gráfico circular: gastos por categoría"></canvas>
+                    <div class="vpDonutCentro" aria-hidden="true"></div>
+                </div>
+                <ul class="vpLeyenda"></ul>
+            </div>
+        </section>
+        <section class="patrimonioPanel vpDonut" id="vpDonutIngresos">
+            <header class="patrimonioPanelCabecera"><h3>Ingresos por origen</h3><button type="button" class="vpEnlace" data-vp-popup="ingresos">Ver ingresos</button></header>
+            <div class="vpDonutCuerpo">
+                <div class="vpDonutCirculo">
+                    <canvas role="img" aria-label="Gráfico circular: ingresos por origen"></canvas>
+                    <div class="vpDonutCentro" aria-hidden="true"></div>
+                </div>
+                <ul class="vpLeyenda"></ul>
+            </div>
+        </section>
+    </div>
+
+    <div class="vpFilaAncha">
+        <section class="patrimonioPanel vpEvolucion">
+            <header class="patrimonioPanelCabecera"><h3>Evolución del año</h3><button type="button" class="vpEnlace" data-vp-popup="ahorro">Ver ahorro</button></header>
+            <div class="vpEvolucionCaja"><canvas id="vpEvolucion" role="img" aria-label="Ingresos, gastos y balance de cada mes"></canvas></div>
+        </section>
+        <section class="patrimonioPanel vpDonut vpDonutVertical" id="vpDonutActivos">
+            <header class="patrimonioPanelCabecera"><h3>Patrimonio</h3><button type="button" class="vpEnlace" data-vp-popup="patrimonio">Ver desglose</button></header>
+            <div class="vpDonutCuerpo">
+                <div class="vpDonutCirculo">
+                    <canvas role="img" aria-label="Gráfico circular: patrimonio"></canvas>
+                    <div class="vpDonutCentro" aria-hidden="true"></div>
+                </div>
+                <ul class="vpLeyenda"></ul>
+            </div>
+            <ul class="vpLista vpNeto" id="vpNeto"></ul>
+        </section>
+    </div>
+
+    <div class="vpFilaAncha">
+        <section class="patrimonioPanel">
+            <header class="patrimonioPanelCabecera"><h3 id="vpMesesTitulo">Mes a mes</h3><span class="vpAyuda">Pulsa un mes para verlo arriba</span></header>
+            <div class="vpTablaCaja">
+                <table class="vpTabla">
+                    <thead id="vpMesesCabeza"></thead>
+                    <tbody id="vpMeses"></tbody>
+                    <tfoot id="vpMesesPie"></tfoot>
+                </table>
+            </div>
+        </section>
+        <section class="patrimonioPanel">
+            <header class="patrimonioPanelCabecera"><h3>Próximos 30 días</h3><button type="button" class="vpEnlace" data-vp-popup="calendario">Ver calendario</button></header>
+            <div class="vpPrevision" id="vpPrevision"></div>
+            <ul class="vpLista" id="vpProximos"></ul>
+        </section>
+    </div>
+
+    <p class="patrimonioNota">
+        Los totales incluyen mensualidades e ingresos recurrentes. Los pagos fraccionados no suman: lo adelantado a otros no es un gasto tuyo.
+    </p>
+</section>

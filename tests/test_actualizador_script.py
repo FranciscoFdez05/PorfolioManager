@@ -27,7 +27,8 @@ pytestmark = pytest.mark.skipif(
 
 def _proyecto(tmp_path, salidaUpdate=""):
     """Un proyecto de mentira con un docker-update.sh que imprime `salida_update`."""
-    (tmp_path / "logs").mkdir()
+    # Puede existir ya: `datosAislados` la crea en el mismo tmp_path.
+    (tmp_path / "logs").mkdir(exist_ok=True)
     actualizar = tmp_path / "docker-update.sh"
     actualizar.write_text(f"#!/bin/sh\nprintf '%b' '{salidaUpdate}'\n", encoding="utf-8")
     actualizar.chmod(0o755)

@@ -212,6 +212,10 @@ services:
     logging: *logging
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
     pids_limit: 100
+    # tini como PID 1: Caddy no recoge procesos huérfanos, y los que deja la
+    # sonda de abajo se quedarían como zombis hasta agotar el pids_limit. Ahí
+    # Docker ya no puede ni lanzar la sonda («procReady not received»).
+    init: true
     security_opt:
       - no-new-privileges:true
     ports:
@@ -240,14 +244,10 @@ services:
       # importan, los `POST /load` con los que la aplicación enciende y apaga el
       # HTTPS.
       #
-      # Dos intentos porque el esquema lo elige el usuario desde Ajustes y este
-      # fichero no puede saberlo: primero cifrado y, si no hay HTTPS, en claro.
-      # Así la sonda habla siempre lo mismo que la aplicación, en vez de
-      # dejarse un puerto suelto en claro para ella sola. Con --no-check-
-      # certificate porque el certificado lo firma la CA interna de Caddy, que
-      # no está en el almacén del contenedor: aquí se comprueba que el proxy
-      # contesta y que el TLS levanta, no a quién pertenece el certificado.
-      test: ["CMD-SHELL", "wget -q --spider --no-check-certificate https://127.0.0.1:${PORT:-5080}/api/health || wget -q --spider http://127.0.0.1:${PORT:-5080}/api/health"]
+      # Solo en claro: el puerto principal nunca habla TLS (el HTTPS va en
+      # CADDY_HTTPS_PORT). Probar antes con https:// fallaba siempre y dejaba un
+      # proceso ssl_client huérfano en cada sonda.
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:${PORT:-5080}/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3

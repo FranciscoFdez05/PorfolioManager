@@ -1,0 +1,316 @@
+// Vista patrimonio (js/finanzas/vista-patrimonio.js): qué entra en los totales
+// de cada mes, qué se anuncia como próximo y que un fallo no deje la página vacía.
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { runInThisContext } from "node:vm"
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { cargarScript } from "./cargar.js"
+
+beforeAll(() => {
+    cargarScript("js/core/dom.js")
+    cargarScript("js/core/shared-utils.js")
+    cargarScript("js/core/app-core.js")
+    cargarScript("js/finanzas/gastos.js")
+    cargarScript("js/finanzas/ingresos.js")
+    cargarScript("js/finanzas/prestamos-comun.js")
+    cargarScript("js/finanzas/patrimonio.js")
+    cargarScript("js/finanzas/calendario.js")
+    cargarScript("js/finanzas/cuentas-graficos.js")
+    cargarScript("js/finanzas/ahorro-calculos.js")
+    cargarScript("js/finanzas/vista-patrimonio.js")
+    cargarScript("js/finanzas/vista-patrimonio-popup.js")
+})
+
+// `let` de primer nivel del script: solo se ve evaluando en el mismo contexto.
+const vpDatosDePrueba = () => runInThisContext("vpDatos")
+
+const GASTOS = {
+    year: "2026",
+    mensualidades: [
+        { nombre: "Luz", diaCobro: "20", meses: { mayo: "50,00", junio: "60,00", julio: "70,00" } },
+        { nombre: "Pausada", diaCobro: "21", activa: false, meses: { junio: "5,00" } },
+        { nombre: "Sin día", meses: { julio: "9,00" } }
+    ],
+    months: {
+        junio: {
+            rows: [
+                { fecha: "02-06-2026", nombre: "Súper", tipo: "Comida", cantidad: "100,00" },
+                { fecha: "03-06-2026", nombre: "Cena (parte de otros)", tipo: "Pagos fraccionados", cantidad: "40,00" },
+                { fecha: "25-06-2026", nombre: "<b>Seguro</b>", tipo: "Coche", cantidad: "35,00" }
+            ]
+        }
+    }
+}
+const INGRESOS = {
+    year: "2026",
+    recurrentes: [{ nombre: "Nómina", diaCobro: "28", meses: { mayo: "1000,00", junio: "1000,00" } }],
+    months: { junio: { rows: [{ nombre: "Cena (Ana)", tipo: "Pagos fraccionados", cantidad: "40,00" }] } }
+}
+const HOY = new Date(2026, 5, 15, 10, 30)
+
+describe("vpResumenMeses", () => {
+    it("suma mensualidades y recurrentes, sin pagos fraccionados ni meses futuros", () => {
+        const meses = vpResumenMeses(GASTOS, INGRESOS, 5)
+        expect(meses).toHaveLength(6)
+        expect(meses[5]).toMatchObject({ key: "junio", ingresos: 1000, gastos: 200, balance: 800 })
+        expect(Object.fromEntries(meses[5].categorias)).toEqual({ Mensualidades: 65, Comida: 100, Coche: 35 })
+        expect(meses[4].balance).toBe(950)
+    })
+
+    it("un año sin datos da ceros", () => {
+        expect(vpResumenMeses(null, null, 0)[0]).toMatchObject({ ingresos: 0, gastos: 0, balance: 0 })
+    })
+})
+
+describe("vpPartes", () => {
+    const anio = new Map(Array.from({ length: 10 }, (_, i) => [`C${i}`, 100 - i]))
+
+    it("cada concepto conserva su color aunque cambie el periodo", () => {
+        const color = (importes) => vpPartes(new Map(importes), anio).find((p) => p.etiqueta === "C3").color
+        expect(color([["C3", 5]])).toBe(color([...anio]))
+    })
+
+    it("junta en gris lo que no cabe en la paleta sin perder importe", () => {
+        const partes = vpPartes(anio, anio)
+        expect(partes).toHaveLength(9)
+        expect(partes[8]).toMatchObject({ etiqueta: "Otras 2", importe: 183, detalle: "C8, C9" })
+        expect(partes.reduce((suma, p) => suma + p.importe, 0)).toBe(955)
+    })
+})
+
+describe("vpTasaAhorro", () => {
+    it("sin ingresos no hay tasa", () => {
+        expect(vpTasaAhorro(0, -50)).toBe("—")
+        expect(vpTasaAhorro(1000, 250)).toContain("25")
+    })
+})
+
+describe("vpProximos", () => {
+    it("de hoy a 30 días, sin pausadas ni apuntes sin día", () => {
+        const nombres = vpProximos([{ year: 2026, gastos: GASTOS, ingresos: INGRESOS }], HOY).map((a) => a.nombre)
+        expect(nombres).toEqual(["Luz", "<b>Seguro</b>", "Nómina"])
+    })
+
+    it("cruza al año siguiente", () => {
+        const enero = { mensualidades: [{ nombre: "Alquiler", diaCobro: "5", meses: { enero: "700,00" } }] }
+        const anios = [
+            { year: 2026, gastos: null, ingresos: null },
+            { year: 2027, gastos: enero, ingresos: null }
+        ]
+        expect(vpProximos(anios, new Date(2026, 11, 23)).map((a) => a.nombre)).toEqual(["Alquiler"])
+    })
+})
+
+describe("initVistaPatrimonioLogic", () => {
+    const lado = { total: 0, grupos: [] }
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: HOY })
+        window._modulosConfig = {}
+        document.body.innerHTML = readFileSync(resolve(process.cwd(), "html/finanzas/vista-patrimonio.html"), "utf-8")
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.unstubAllGlobals()
+    })
+
+    const conApi = (patrimonio) =>
+        vi.stubGlobal("Api", {
+            get: vi.fn(async (url) => {
+                if (url === "/api/patrimonio") return patrimonio()
+                return url.includes("gastos") ? GASTOS : INGRESOS
+            })
+        })
+
+    it("pinta las cifras y escapa el texto del usuario", async () => {
+        conApi(() => ({ activos: lado, pasivos: lado, neto: 1234, avisos: [] }))
+        await initVistaPatrimonioLogic()
+        expect(document.querySelectorAll("#vpTarjetas .patrimonioCard")).toHaveLength(5)
+        expect(document.querySelectorAll("#vpMeses tr")).toHaveLength(6)
+        expect(document.querySelector("#vpProximos b")).toBeNull()
+        expect(document.getElementById("vpError").classList.contains("hidden")).toBe(true)
+    })
+
+    it("los círculos siguen el periodo elegido", async () => {
+        conApi(() => ({ activos: lado, pasivos: lado, neto: 0, avisos: [] }))
+        await initVistaPatrimonioLogic()
+        const total = () => document.querySelector("#vpDonutGastos .vpDonutValor").textContent
+        const filas = () => document.querySelectorAll("#vpDonutGastos .vpLeyenda li")
+        expect(total()).toBe(formatEuro(250))
+
+        const periodo = document.getElementById("vpPeriodo")
+        periodo.value = "junio"
+        periodo.dispatchEvent(new Event("change"))
+        expect(total()).toBe(formatEuro(200))
+        expect(filas()).toHaveLength(3)
+
+        periodo.value = "enero"
+        periodo.dispatchEvent(new Event("change"))
+        expect(document.querySelector("#vpDonutGastos .vpLeyenda").textContent).toContain("Sin gastos")
+    })
+
+    it("las tarjetas siguen el periodo y la tabla lo elige", async () => {
+        conApi(() => ({ activos: lado, pasivos: lado, neto: 0, avisos: [] }))
+        await initVistaPatrimonioLogic()
+        const tarjetas = () => document.getElementById("vpTarjetas").textContent
+        expect(tarjetas()).toContain(`Media al mes: ${formatEuro(250 / 6)}`)
+
+        const junio = () => document.querySelector('[data-vp-mes="junio"]')
+        junio().click()
+        expect(document.getElementById("vpPeriodo").value).toBe("junio")
+        expect(tarjetas()).toContain("Gastos de junio")
+        expect(tarjetas()).toContain(`▲ ${formatEuro(150)} frente a mayo`)
+        expect(document.querySelector("#vpTarjetas .vpPeor").textContent).toContain("Gastos")
+        expect(junio().getAttribute("aria-pressed")).toBe("true")
+
+        junio().click()
+        expect(document.getElementById("vpPeriodo").value).toBe("anio")
+    })
+
+    it("si falla el neto sigue enseñando ingresos y gastos", async () => {
+        conApi(() => Promise.reject(new Error("fallo")))
+        await initVistaPatrimonioLogic()
+        expect(document.getElementById("vpError").textContent).toContain("fallo")
+        expect(document.querySelectorAll("#vpTarjetas .patrimonioCard")).toHaveLength(4)
+    })
+
+    it("no ofrece accesos de un módulo apagado", async () => {
+        window._modulosConfig = { misFinanzas: false }
+        conApi(() => ({ activos: lado, pasivos: lado, neto: 0, avisos: [] }))
+        await initVistaPatrimonioLogic()
+        expect(document.querySelector('[data-vp-popup="cuentas"]').classList.contains("hidden")).toBe(true)
+        expect(document.querySelector('[data-vp-popup="gastos"]').classList.contains("hidden")).toBe(false)
+    })
+
+    describe("contar la inversión como gasto", () => {
+        const conInversion = async (categoriasInversion) => {
+            vi.stubGlobal("Api", {
+                get: vi.fn(async (url) => {
+                    if (url === "/api/patrimonio") return { activos: lado, pasivos: lado, neto: 0, avisos: [] }
+                    if (url === "/api/settings") return { ahorroConfig: { categoriasInversion } }
+                    return url.includes("gastos") ? GASTOS : INGRESOS
+                })
+            })
+            await initVistaPatrimonioLogic()
+        }
+        const interruptor = () => document.getElementById("vpInversionEsGasto")
+        const totalGastos = () => document.querySelector("#vpDonutGastos .vpDonutValor").textContent
+        const color = () =>
+            document.querySelector('#vpDonutGastos [data-etiqueta="Mensualidades"] .vpPunto').getAttribute("style")
+
+        afterEach(() => setChartPref(VP_INVERSION_PREF, null))
+
+        it("al desactivarlo la aparta, sube el balance y se recuerda", async () => {
+            await conInversion(["comida"])
+            expect(interruptor().checked).toBe(true)
+            expect(totalGastos()).toBe(formatEuro(250))
+            const antes = color()
+
+            interruptor().click()
+            expect(totalGastos()).toBe(formatEuro(150))
+            expect(color()).toBe(antes)
+            expect(document.getElementById("vpTarjetas").textContent).toContain("Invertido en 2026")
+            expect(vpDatosDePrueba().meses[5]).toMatchObject({ gastos: 100, inversion: 100, balance: 900 })
+
+            document.body.innerHTML = readFileSync(
+                resolve(process.cwd(), "html/finanzas/vista-patrimonio.html"),
+                "utf-8"
+            )
+            await conInversion(["comida"])
+            expect(interruptor().checked).toBe(false)
+            expect(totalGastos()).toBe(formatEuro(150))
+        })
+
+        it("aparta también una mensualidad de una categoría de inversión", () => {
+            const gastos = { mensualidades: [{ categoria: "Fondo", meses: { enero: "50,00" } }], months: {} }
+            const esInversion = AhorroCalculos.detectorDeInversion(["fondo"])
+            const mesesTodo = vpResumenMeses(gastos, null, 0)
+            const { meses } = vpAplicarInversion({ gastosTodo: gastos, ingresos: null, mesesTodo, esInversion }, false)
+            expect(meses[0]).toMatchObject({ gastos: 0, inversion: 50, balance: 0 })
+        })
+
+        it("sin categorías marcadas no se puede tocar", async () => {
+            await conInversion([])
+            expect(interruptor().disabled).toBe(true)
+            expect(interruptor().checked).toBe(true)
+        })
+    })
+
+    describe("popups", () => {
+        const TRANSFERENCIAS = [
+            { fecha: "10-06-2026", origen_nombre: "Banco", destino_nombre: "Ahorro", cantidad: "30,00", comision: "" },
+            { fecha: "10-06-2025", origen_nombre: "Banco", destino_nombre: "Ahorro", cantidad: "99,00", comision: "" }
+        ]
+        const CUENTAS = [{ nombre: "Banco", saldo: "12,00", entradas: "20,00", salidas: "8,00" }]
+        const activos = {
+            total: 12,
+            grupos: [{ grupo: "cuentas", total: 12, partidas: [{ nombre: "Banco", importe: 12 }] }]
+        }
+
+        beforeEach(async () => {
+            vi.stubGlobal("Api", {
+                get: vi.fn(async (url) => {
+                    if (url === "/api/patrimonio") return { activos, pasivos: lado, neto: 12, avisos: [] }
+                    if (url === "/api/transferencias") return { transferencias: TRANSFERENCIAS }
+                    if (url === "/api/cuentas") return { cuentas: CUENTAS }
+                    return url.includes("gastos") ? GASTOS : INGRESOS
+                })
+            })
+            await initVistaPatrimonioLogic()
+        })
+
+        afterEach(() => vpCerrarPopup())
+
+        const popup = () => document.querySelector(".vpPopup")
+        const filas = () => popup().querySelectorAll("tbody tr")
+        const abrir = async (pagina) => {
+            document.querySelector(`[data-vp-popup="${pagina}"]`).click()
+            await vi.waitFor(() => expect(popup().textContent).not.toContain("Cargando"))
+        }
+
+        it.each([
+            ["ingresos", 2, 2000],
+            ["gastos", 5, 250],
+            ["movimientosCuentas", 1, 30],
+            ["mensualidades", 3, 115],
+            ["ingresosRecurrentes", 1, 2000],
+            ["cuentas", 1, 12],
+            ["ahorro", 6, 1750]
+        ])("%s enseña sus filas y su total", async (pagina, numero, total) => {
+            await abrir(pagina)
+            expect(filas()).toHaveLength(numero)
+            expect(popup().querySelector(".gtPopupTotal").textContent).toContain(formatEuro(total))
+        })
+
+        it("Calendario y Desglose enseñan la propia ventana", async () => {
+            const leer = (url) => readFileSync(resolve(process.cwd(), url.split("?")[0]), "utf-8")
+            vi.stubGlobal("CachePaginas", { obtener: async (url) => leer(url) })
+            vi.stubGlobal("aplicarI18n", () => {})
+            Element.prototype.scrollIntoView = () => {} // jsdom no lo implementa
+            await abrir("calendario")
+            await vi.waitFor(() => expect(popup().querySelectorAll(".calFinMonth")).toHaveLength(12))
+            vpCerrarPopup()
+            await abrir("patrimonio")
+            await vi.waitFor(() => expect(popup().querySelectorAll(".patrimonioPartida")).toHaveLength(1))
+        })
+
+        it("hereda el periodo, escapa el texto, busca y se cierra con Escape", async () => {
+            const periodo = document.getElementById("vpPeriodo")
+            periodo.value = "junio"
+            await abrir("gastos")
+            expect(popup().querySelector("select").value).toBe("junio")
+            expect(filas()).toHaveLength(4)
+            expect(popup().querySelector("td b")).toBeNull()
+
+            const buscador = popup().querySelector(".gtPopupSearch")
+            buscador.value = "súper"
+            buscador.dispatchEvent(new Event("input"))
+            expect(popup().querySelectorAll("tbody tr:not(.hidden)")).toHaveLength(1)
+
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+            expect(popup()).toBeNull()
+        })
+    })
+})

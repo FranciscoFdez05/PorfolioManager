@@ -93,6 +93,33 @@ version_del_codigo() {
     sed -n 's/^__version__ = "\(.*\)"/\1/p' python/core/version.py | head -n 1
 }
 
+# «usuario/nombre» en GitHub, sacado del remoto del que se actualiza.
+repositorio() {
+    git remote get-url origin 2>/dev/null | sed -n 's#.*github\.com[:/]\(.*\)#\1#p' | sed 's#\.git$##; s#/$##'
+}
+
+# Etiqueta de la última release publicada, o nada si no la hay o no se sabe.
+ultima_release() {
+    repo=$(repositorio)
+    [ -n "$repo" ] || return 0
+    curl -fsS --max-time 15 "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null \
+        | sed -n 's/^ *"tag_name": *"\(v[0-9]*\.[0-9]*\.[0-9]*\)".*/\1/p' | head -n 1
+}
+
+# Deja la imagen que publicó GitHub con el nombre que usa docker-compose.yml.
+# Solo si el código es exactamente el de esa release: con cambios propios, la
+# imagen publicada no los llevaría y hay que construir.
+usar_imagen_publicada() {
+    repo=$(repositorio | tr '[:upper:]' '[:lower:]')
+    [ -n "$repo" ] || return 1
+    etiqueta=$(git rev-parse -q --verify "refs/tags/v$VERSION_NUEVA^{commit}" 2>/dev/null) || return 1
+    [ "$(git rev-parse HEAD)" = "$etiqueta" ] || return 1
+    git -c core.fileMode=false diff --quiet HEAD -- \
+        python js css html index.html tools Dockerfile entrypoint.sh requirements.txt || return 1
+    docker pull "ghcr.io/$repo:$VERSION_NUEVA" || return 1
+    docker tag "ghcr.io/$repo:$VERSION_NUEVA" "porfoliomanager:$VERSION_NUEVA"
+}
+
 aviso()  { printf '\n\033[33m%s\033[0m\n' "$*"; }
 error()  { printf '\n\033[31m%s\033[0m\n' "$*" >&2; }
 paso()   { printf '\n\033[36m── %s\033[0m\n' "$*"; }
@@ -152,7 +179,21 @@ echo "Versión instalada: $VERSION_ANTERIOR"
 if [ "$SIN_PULL" -eq 0 ]; then
     paso "Descargando la versión nueva"
     fase descargando
-    git pull --ff-only
+    # Se va a la última release, no a lo último de main: es la que tiene imagen
+    # publicada y la que anuncia Ajustes. `merge --ff-only` deja la rama puesta
+    # (sin HEAD suelto) y no retrocede si el servidor ya va por delante. Sin
+    # releases, sin respuesta o en otra rama, el git pull de siempre.
+    RELEASE=""
+    if [ "$(git rev-parse --abbrev-ref HEAD)" = main ]; then
+        RELEASE=$(ultima_release)
+    fi
+    if [ -n "$RELEASE" ]; then
+        echo "Última release: $RELEASE"
+        git fetch --force origin "refs/tags/$RELEASE:refs/tags/$RELEASE"
+        git merge --ff-only "$RELEASE"
+    else
+        git pull --ff-only
+    fi
 fi
 
 VERSION_NUEVA=$(version_del_codigo)
@@ -256,9 +297,14 @@ if [ -n "$LAN_IP" ]; then
 fi
 
 # ── 6. Construir y levantar ───────────────────────────────────────────────────
-paso "Construyendo la imagen $VERSION_NUEVA"
+paso "Preparando la imagen $VERSION_NUEVA"
 fase construyendo "$VERSION_NUEVA"
-docker compose build
+if usar_imagen_publicada; then
+    echo "Imagen descargada de la release."
+else
+    echo "Sin imagen publicada para este código: se construye aquí."
+    docker compose build
+fi
 
 paso "Levantando"
 fase levantando "$VERSION_NUEVA"

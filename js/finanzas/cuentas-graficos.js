@@ -24,6 +24,7 @@ const CNT_DIA_MS = 86400000
 const CNT_COLOR_LINEA = "#3a7bd5"
 const CNT_COLOR_ENTRADA = "#2e9e6b"
 const CNT_COLOR_SALIDA = "#e5484d"
+const CNT_NOMBRES_FLUJOS = { neto: "Neto", entradas: "Entradas", salidas: "Salidas" }
 const CNT_PALETA = ["#3a7bd5", "#2e9e6b", "#d9a520", "#c44fb4", "#d95926", "#14b8a6", "#8b5cf6", "#e5484d", "#64748b"]
 
 /**
@@ -446,9 +447,12 @@ function cntPintarSaldo(canvas, puntos) {
 
 /**
  * Barras de entradas y salidas por mes, con la línea del neto encima.
+ * @param {HTMLCanvasElement} canvas
+ * @param {Array<{t: number, entradas: number, salidas: number}>} meses
+ * @param {{neto: string, entradas: string, salidas: string}} [nombres] Textos de la leyenda.
  * @returns {Chart|null}
  */
-function cntPintarFlujosMes(canvas, meses) {
+function cntPintarFlujosMes(canvas, meses, nombres = CNT_NOMBRES_FLUJOS) {
     if (!canvas || typeof Chart === "undefined" || !meses.length) return null
     const estilos = cntEstilosGrafica(canvas)
     const etiquetas = meses.map((m) =>
@@ -461,7 +465,7 @@ function cntPintarFlujosMes(canvas, meses) {
             datasets: [
                 {
                     type: "line",
-                    label: "Neto",
+                    label: nombres.neto,
                     data: meses.map((m) => m.entradas - m.salidas),
                     borderColor: estilos.textoFuerte,
                     backgroundColor: estilos.textoFuerte,
@@ -473,7 +477,7 @@ function cntPintarFlujosMes(canvas, meses) {
                 },
                 {
                     type: "bar",
-                    label: "Entradas",
+                    label: nombres.entradas,
                     data: meses.map((m) => m.entradas),
                     backgroundColor: CNT_COLOR_ENTRADA,
                     order: 1,
@@ -481,7 +485,7 @@ function cntPintarFlujosMes(canvas, meses) {
                 },
                 {
                     type: "bar",
-                    label: "Salidas",
+                    label: nombres.salidas,
                     data: meses.map((m) => -m.salidas),
                     backgroundColor: CNT_COLOR_SALIDA,
                     order: 1,
@@ -536,7 +540,7 @@ function cntPintarFlujosMes(canvas, meses) {
                     callbacks: {
                         // Las salidas se dibujan en negativo, pero se leen como importe.
                         label: (item) =>
-                            ` ${item.dataset.label}: ${formatEuro(item.dataset.label === "Salidas" ? -item.parsed.y : item.parsed.y)}`
+                            ` ${item.dataset.label}: ${formatEuro(item.dataset.label === nombres.salidas ? -item.parsed.y : item.parsed.y)}`
                     }
                 }
             }
@@ -551,9 +555,11 @@ function cntPintarFlujosMes(canvas, meses) {
  * @param {(parte: object|null) => void} alResaltar Recibe la porción bajo el
  *     ratón (o null al salir); quien llama la enseña en el centro, por eso no
  *     hay tooltip.
+ * @param {{cutout?: string, porcion?: object}} [estilo] Grosor del anillo y opciones
+ *     del dataset que cambian el aspecto de las porciones.
  * @returns {Chart|null}
  */
-function cntPintarDonut(canvas, partes, alResaltar) {
+function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = {} } = {}) {
     if (!canvas || typeof Chart === "undefined") return null
     const datos = partes.filter((p) => Number.isFinite(p.valor) && p.valor > 0)
     const total = datos.reduce((suma, p) => suma + p.valor, 0)
@@ -573,7 +579,8 @@ function cntPintarDonut(canvas, partes, alResaltar) {
                     borderWidth: 2,
                     borderRadius: 3,
                     hoverOffset: 4,
-                    spacing: 1
+                    spacing: 1,
+                    ...porcion
                 }
             ]
         },
@@ -581,7 +588,7 @@ function cntPintarDonut(canvas, partes, alResaltar) {
             responsive: true,
             maintainAspectRatio: false,
             animation: { duration: 300 },
-            cutout: "76%",
+            cutout,
             layout: { padding: 4 },
             onHover: (_evento, elementos) => {
                 const indice = elementos.length ? elementos[0].index : -1

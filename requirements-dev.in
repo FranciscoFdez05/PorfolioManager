@@ -21,3 +21,6 @@ ruff>=0.16.4
 # en su propio job de CI, informativo: un aviso nuevo no debe bloquear un PR que
 # no lo introdujo, pero sí tiene que verse.
 pip-audit>=2.7.3
+# Solo la pide cyclonedx-python-lib (pip-audit) en Python < 3.13. El lock se
+# genera con uno más nuevo, que no la ve, y el CI de 3.11 y 3.12 no instalaba.
+typing-extensions>=4.6

@@ -80,8 +80,8 @@ while true; do sh ./tools/actualizador/portfolio-actualizador.sh; sleep 30; done
 
 ## Lo que sí funciona sin vigilante
 
-Saber **si hay versión nueva**. Eso es una lectura —`python/core/version.py` de
-la rama en GitHub, comparado con la versión instalada—, así que la hace la
+Saber **si hay versión nueva**. Eso es una lectura —la última release de
+GitHub, comparada con la versión instalada—, así que la hace la
 propia aplicación y se ve en el panel esté instalado esto o no. Lo que no puede
 hacer sin vigilante es instalarla. Se configura en `[actualizacion]` de
 `config.ini`; ojo con `rama`: tiene que ser la que tenga puesta el checkout de

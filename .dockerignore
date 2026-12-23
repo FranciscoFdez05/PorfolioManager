@@ -4,14 +4,25 @@
 .vscode
 .claude
 
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
+# Con **/ porque aquí, a diferencia de .gitignore, un patrón sin él solo mira
+# la raíz.
+**/__pycache__/
+**/*.py[cod]
 
-.env
-.env.*
+**/.env
+**/.env.*
 !.env.example
+
+# Claves, bases de datos y copias, estén donde estén.
+**/*.key
+**/*.pem
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.zip
+**/*.bak
+**/auth.dat*
+**/portfolio-export*.json
 
 .venv/
 venv/
@@ -31,6 +42,7 @@ auditoria/
 .pytest_cache/
 .ruff_cache/
 coverage.xml
+dist/
 .coverage
 
 # Evitar que claves locales entren en la imagen

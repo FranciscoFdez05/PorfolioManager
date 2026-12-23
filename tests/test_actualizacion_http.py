@@ -341,6 +341,7 @@ def _responderGithub(monkeypatch, version="9.9.9", contador=None):
             contador.append(url)
         return f'__version__ = "{version}"'
 
+    monkeypatch.setattr(version_remota, "_versionDeRelease", lambda repositorio: None)
     monkeypatch.setattr(version_remota, "_descargar", _falso)
     monkeypatch.setattr(version_remota, "_descargarChangelog", lambda url: "")
 
@@ -381,6 +382,7 @@ def testUnGithubInalcanzableNoRompeElPanel(cliente, monkeypatch):
     def _falla(url):
         raise URLError("sin ruta al host")
 
+    monkeypatch.setattr(version_remota, "_descargarRelease", _falla)
     monkeypatch.setattr(version_remota, "_descargar", _falla)
 
     datos = client.get("/api/actualizacion").get_json()

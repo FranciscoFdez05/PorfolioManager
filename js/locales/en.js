@@ -38,7 +38,9 @@ window.i18nDiccionarios.en = {
         ingresosAnio: "Income (year)"
     },
     menu: {
-        vistaGeneral: "Overview",
+        vistas: "Overview",
+        vistaGeneral: "Portfolio view",
+        vistaPatrimonio: "Wealth view",
         activos: "Assets",
         mapas: "Heatmaps",
         fundamentales: "Fundamentals",
