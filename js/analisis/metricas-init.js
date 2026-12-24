@@ -212,7 +212,7 @@ async function mRenderAll(payload) {
         () => mRenderDistActivos(summaries, _metricasDisplayType, b, rf, _metricasDistMetric, pm),
         () => mRenderRendTipos(summaries),
         () => mRenderRendActivos(summaries),
-        () => mRenderDividendos(dividendos, colorMap),
+        () => mRenderDividendos(dividendos, colorMap, summaries),
         () => mRenderDivMensual(dividendos, colorMap),
         () => mRenderDivReinvertidos(dividendos),
         () => mRenderInteresesSection(payload.intereses, payload.cuentasRemuneradas),
@@ -619,6 +619,7 @@ async function initMetricasLogic(options = {}) {
     _metricasInteresesYear = getChartPref("metricasInteresesYear", null)
     _metricasDivMensualYear = getChartPref("metricasDivMensualYear", null)
     _metricasDivYear = getChartPref("metricasDivYear", null)
+    _metricasDivModo = getChartPref("metricasDivModo", "dinero")
     _metricasInvertidoYear = getChartPref("metricasInvertidoYear", null)
     _metricasPasivosYear = getChartPref("metricasPasivosYear", null)
     _metricasSortKey = getChartPref("metricasSortKey", "netoActualEur")

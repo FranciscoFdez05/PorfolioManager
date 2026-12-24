@@ -2548,3 +2548,151 @@
 .hCmpCorrNeg {
     background: color-mix(in srgb, var(--color-neg) calc(var(--hCmpCorrAlfa, 0) * 100%), transparent);
 }
+
+/* ── Documentación (docs/herramientas.md) ───────────────────────────────── */
+/* Punta de flecha que gira al desplegar, como en un <details>. */
+.hDocBtn::after {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-left: 8px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+}
+.hDocBtn[aria-expanded="true"]::after {
+    transform: translateY(1px) rotate(225deg);
+}
+/* No contesta a la misma pregunta que las categorías: va al otro extremo. */
+.hDocGuiaBtn {
+    margin-left: auto;
+}
+
+.hDoc[hidden] {
+    display: none;
+}
+.hDoc {
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--text-muted);
+}
+.hDoc h4 {
+    margin: 16px 0 6px;
+    font-size: 0.88rem;
+    color: var(--text-bright);
+}
+.hDoc p,
+.hDoc ul {
+    max-width: 90ch;
+    margin: 0 0 8px;
+}
+.hDoc ul {
+    padding-left: 20px;
+}
+.hDoc strong {
+    color: var(--text-bright);
+}
+.hDoc a,
+.hDocIndice a:hover {
+    color: var(--accent);
+}
+.hDoc code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--btn-bg);
+    overflow-wrap: anywhere;
+}
+.hDoc .hDocNota {
+    margin-top: 14px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--accent);
+    background: var(--btn-bg);
+}
+.hDocTabla {
+    overflow-x: auto;
+}
+.hDocTabla table {
+    border-collapse: collapse;
+}
+.hDocTabla th,
+.hDocTabla td {
+    padding: 6px 18px 6px 0;
+    border-bottom: 1px solid var(--border-soft);
+    text-align: left;
+    vertical-align: top;
+}
+.hDocTabla th {
+    color: var(--text-bright);
+    font-weight: 600;
+}
+.hDocCaptura {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin: 4px 0 8px;
+}
+.hDocCaptura img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+}
+
+.hDocGuia {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+}
+.hDocIndice {
+    font-size: 0.82rem;
+}
+.hDocIndice ul {
+    margin: 0 0 12px;
+    padding: 0;
+    list-style: none;
+}
+.hDocIndice a {
+    display: block;
+    padding: 3px 0;
+    color: var(--text-muted);
+    text-decoration: none;
+}
+.hDocCuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+.hDocCuerpo h2 {
+    margin: 10px 0 0;
+    font-size: 1.1rem;
+    color: var(--text-bright);
+}
+.hDocCuerpo > h2:first-child {
+    margin-top: 0;
+}
+.hDocCabecera {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+}
+.hDocCabecera h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-bright);
+}
+@media (max-width: 900px) {
+    .hDocGuia {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+/* Con la guía abierta no hay herramientas de ninguna categoría que listar. */
+.herramientaCategorias:has(.hDocGuiaBtn.active) + .herramientaLista {
+    display: none;
+}

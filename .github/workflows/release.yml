@@ -1,13 +1,14 @@
 name: Release
 
-# Publicar una versión es subir su etiqueta:
+# Una versión se prepara subiendo su etiqueta:
 #
-#     git tag -a v6.4.0 -m 6.4.0 && git push origin v6.4.0
+#     git tag -a vX.Y.Z -m X.Y.Z && git push origin vX.Y.Z
 #
 # Crear la release desde la web de GitHub también vale, marcada como pre-release:
 # así los servidores no la ven hasta que este workflow la completa.
-# De ahí sale todo solo: tests, imagen Docker en ghcr.io y release con las notas
-# del CHANGELOG y el .tar.gz para instalar sin clonar. docker-update.sh descarga
+# De ahí sale todo solo: tests, imagen Docker en ghcr.io y release en borrador con
+# las notas del CHANGELOG, el .tar.gz para instalar sin clonar y SHA256SUMS. Se
+# publica a mano: gh release edit vX.Y.Z --draft=false --latest. docker-update.sh descarga
 # esa imagen en vez de construirla en el servidor.
 on:
   push:
@@ -62,6 +63,7 @@ jobs:
           sh tools/notas_version.sh "$version" > "$RUNNER_TEMP/notas.md"
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notas.md" \
             || { echo "::error::el CHANGELOG no tiene notas de la $version"; exit 1; }
+          printf '\n### Docker\n\n```bash\ndocker pull %s:%s\n```\n' "$imagen" "$version" >> "$RUNNER_TEMP/notas.md"
           sh tools/paquete_docker.sh "$version" "$imagen" "$RUNNER_TEMP/dist"
 
       # arm64 es la Raspberry Pi: se construye emulada.
@@ -101,19 +103,28 @@ jobs:
       - name: Marcar la imagen como latest
         run: docker buildx imagetools create -t "$IMAGEN:latest" "$IMAGEN:$VERSION"
 
-      # Lo último: la release es lo que Ajustes anuncia como versión nueva, así
-      # que no puede existir antes que la imagen. Si ya existe (creada desde la
-      # web como pre-release), se completa.
-      - name: Publicar la release
+      # Lo último, y en borrador: la release es lo que Ajustes anuncia como versión
+      # nueva, y no lo hace hasta que alguien la revisa y la publica. Si ya existe
+      # (creada desde la web como pre-release), se completa; una publicada no se toca.
+      - name: Crear la release en borrador
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$PAQUETE" --clobber
-            gh release edit "$GITHUB_REF_NAME" --title "$VERSION" \
-              --notes-file "$RUNNER_TEMP/notas.md" --draft=false --prerelease=false --latest
-          else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
-              --title "$VERSION" --notes-file "$RUNNER_TEMP/notas.md" "$PAQUETE"
-          fi
+          titulo="${GITHUB_REPOSITORY#*/} $VERSION"
+          (cd "$(dirname "$PAQUETE")" && sha256sum "$(basename "$PAQUETE")" > SHA256SUMS)
+          sumas="$(dirname "$PAQUETE")/SHA256SUMS"
+          estado=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease \
+            --jq 'if .isDraft or .isPrerelease then "pendiente" else "publicada" end' 2>/dev/null) || estado=""
+          case "$estado" in
+            publicada)
+              echo "::error::la release $GITHUB_REF_NAME ya está publicada: no se sustituye"
+              exit 1 ;;
+            pendiente)
+              gh release edit "$GITHUB_REF_NAME" --title "$titulo" \
+                --notes-file "$RUNNER_TEMP/notas.md" --draft --prerelease=false
+              gh release upload "$GITHUB_REF_NAME" "$PAQUETE" "$sumas" --clobber ;;
+            *)
+              gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+                --title "$titulo" --notes-file "$RUNNER_TEMP/notas.md" "$PAQUETE" "$sumas" ;;
+          esac

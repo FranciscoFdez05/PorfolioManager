@@ -469,8 +469,47 @@ function mRenderRendActivos(summaries) {
 }
 
 let _metricasDivYear = getChartPref("metricasDivYear", null)
+// "dinero" (euros cobrados) o "rendimiento" (% sobre lo invertido).
+let _metricasDivModo = getChartPref("metricasDivModo", "dinero")
 
-function mRenderDividendos(dividendos, colorMap = {}) {
+/**
+ * Rendimiento por dividendo de cada instrumento: lo cobrado entre lo que hay
+ * invertido ahora, el mismo criterio que la rentabilidad sobre coste de la
+ * ventana Dividendos.
+ *
+ * @param {Object<string, number>} cobrado Euros cobrados por instrumento.
+ * @param {Object[]} summaries Activos de la cartera (name, invertidoEur).
+ * @returns {{filas: [string, number][], sinPosicion: string[], global: number|null}}
+ *     Filas [nombre, %] de mayor a menor. Los instrumentos vendidos o que no
+ *     coinciden con ningún activo van en sinPosicion, no con un 0 % inventado,
+ *     y tampoco cuentan en el global.
+ */
+function mCalcularRendimientoDividendos(cobrado, summaries) {
+    const invertido = new Map()
+    summaries.forEach((a) => {
+        const nombre = String(a.name).trim()
+        invertido.set(nombre, (invertido.get(nombre) || 0) + (Number(a.invertidoEur) || 0))
+    })
+    const filas = []
+    const sinPosicion = []
+    let sumaCobrado = 0
+    let sumaInvertido = 0
+    Object.entries(cobrado).forEach(([nombre, importe]) => {
+        const coste = invertido.get(nombre.trim()) || 0
+        // Menos de un céntimo es el resto de redondeo de una posición cerrada.
+        if (coste < 0.01) {
+            sinPosicion.push(nombre)
+            return
+        }
+        filas.push([nombre, (importe / coste) * 100])
+        sumaCobrado += importe
+        sumaInvertido += coste
+    })
+    filas.sort((a, b) => b[1] - a[1])
+    return { filas, sinPosicion, global: sumaInvertido > 0 ? (sumaCobrado / sumaInvertido) * 100 : null }
+}
+
+function mRenderDividendos(dividendos, colorMap = {}, summaries = []) {
     const section = document.getElementById("mSectionDividendos")
     if (!dividendos.length) {
         if (section) section.classList.add("hidden")
@@ -507,15 +546,48 @@ function mRenderDividendos(dividendos, colorMap = {}) {
                 btn.classList.add("active")
                 _metricasDivYear = btn.dataset.divy
                 setChartPref("metricasDivYear", _metricasDivYear)
-                mDrawDividendosCharts(dividendos, colorMap, getYear)
+                mDrawDividendosCharts(dividendos, colorMap, getYear, summaries)
             })
         }
     }
 
-    mDrawDividendosCharts(dividendos, colorMap, getYear)
+    const modoToggle = document.getElementById("mDivModoToggle")
+    if (modoToggle) {
+        const marcar = () =>
+            modoToggle
+                .querySelectorAll("[data-divmodo]")
+                .forEach((b) => b.classList.toggle("active", b.dataset.divmodo === _metricasDivModo))
+        marcar()
+        if (!modoToggle.dataset.bound) {
+            modoToggle.dataset.bound = "true"
+            modoToggle.addEventListener("click", (e) => {
+                const btn = e.target.closest("[data-divmodo]")
+                if (!btn) return
+                _metricasDivModo = btn.dataset.divmodo
+                setChartPref("metricasDivModo", _metricasDivModo)
+                marcar()
+                mDrawDividendosCharts(dividendos, colorMap, getYear, summaries)
+            })
+        }
+    }
+
+    mDrawDividendosCharts(dividendos, colorMap, getYear, summaries)
 }
 
-function mDrawDividendosCharts(dividendos, colorMap, getYear) {
+function mPintarNotaRendimientoDividendos(rendimiento) {
+    const nota = document.getElementById("mDivRendimientoNota")
+    if (!nota) return
+    nota.classList.toggle("hidden", !rendimiento)
+    if (!rendimiento) return
+    const periodo = _metricasDivYear === "total" ? "en total" : `en ${_metricasDivYear}`
+    const partes = [`Lo cobrado ${periodo} entre lo que tienes invertido ahora en cada activo.`]
+    if (rendimiento.global !== null) partes.push(`En conjunto: ${formatPercent(rendimiento.global)}.`)
+    if (rendimiento.sinPosicion.length)
+        partes.push(`Sin rendimiento por no tener posición en la cartera: ${rendimiento.sinPosicion.join(", ")}.`)
+    nota.textContent = partes.join(" ")
+}
+
+function mDrawDividendosCharts(dividendos, colorMap, getYear, summaries = []) {
     const filtered =
         _metricasDivYear === "total" ? dividendos : dividendos.filter((r) => getYear(r) === _metricasDivYear)
 
@@ -525,10 +597,19 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
         map[name] = (map[name] || 0) + parseEuroNumber(r.total || "")
     })
 
-    const sorted = Object.entries(map).sort((a, b) => b[1] - a[1])
+    const colorDe = (label) => colorMap[label] || mPaletteForName(label)
+    const porDinero = Object.entries(map).sort((a, b) => b[1] - a[1])
+
+    // El modo solo cambia las barras: el anillo reparte un total, y los
+    // porcentajes de rendimiento no se pueden sumar entre sí.
+    const rendimiento = _metricasDivModo === "rendimiento" ? mCalcularRendimientoDividendos(map, summaries) : null
+    const formatear = rendimiento ? formatPercent : formatEuro
+    mPintarNotaRendimientoDividendos(rendimiento)
+
+    const sorted = rendimiento ? rendimiento.filas : porDinero
     const labels = sorted.map(([name]) => name)
     const values = sorted.map(([, v]) => v)
-    const colors = labels.map((label) => colorMap[label] || mPaletteForName(label))
+    const colors = labels.map(colorDe)
 
     const ROW_H = 36
     const MAX_ROWS = 9
@@ -550,7 +631,7 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
     if (wrap) {
         mBotonExpandir(wrap, sorted.length > MAX_ROWS, divExpandido, () => {
             setChartPref(divPrefKey, !divExpandido)
-            mRenderDividendos(dividendos, colorMap)
+            mRenderDividendos(dividendos, colorMap, summaries)
         })
     }
 
@@ -562,7 +643,7 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
             labels,
             datasets: [
                 {
-                    label: "Dividendos (€)",
+                    label: rendimiento ? "Rendimiento (%)" : "Dividendos (€)",
                     data: values,
                     backgroundColor: colors.map((c) => c + "bb"),
                     borderColor: colors,
@@ -578,7 +659,14 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
             plugins: {
                 ...M_CHART_DEFAULTS.plugins,
                 legend: { display: false },
-                tooltip: { callbacks: { label: (c) => ` ${formatEuro(c.raw)}` } }
+                tooltip: {
+                    callbacks: {
+                        label: (c) =>
+                            rendimiento
+                                ? ` ${formatear(c.raw)}  (${formatEuro(map[c.label])} cobrados)`
+                                : ` ${formatear(c.raw)}`
+                    }
+                }
             },
             scales: {
                 x: {
@@ -619,7 +707,11 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
                 layout: { padding: { left: mainLeft, right: rightPad, top: 2, bottom: 4 } },
                 scales: {
                     x: {
-                        ticks: { color: "#8899bb", maxTicksLimit: 7 },
+                        ticks: {
+                            color: "#8899bb",
+                            maxTicksLimit: 7,
+                            ...(rendimiento ? { callback: (v) => formatPercent(v) } : {})
+                        },
                         grid: { display: false },
                         border: { display: false },
                         min: 0,
@@ -631,13 +723,22 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
         })
     })
 
-    const donutTotal = values.reduce((a, b) => a + b, 0)
+    const donutLabels = porDinero.map(([name]) => name)
+    const donutValues = porDinero.map(([, v]) => v)
+    const donutColors = donutLabels.map(colorDe)
+    const donutTotal = donutValues.reduce((a, b) => a + b, 0)
     mCreateChart("mChartDividendosDonut", {
         type: "doughnut",
         data: {
-            labels,
+            labels: donutLabels,
             datasets: [
-                { data: values, backgroundColor: colors, borderColor: "#0b1120", borderWidth: 2, hoverOffset: 10 }
+                {
+                    data: donutValues,
+                    backgroundColor: donutColors,
+                    borderColor: "#0b1120",
+                    borderWidth: 2,
+                    hoverOffset: 10
+                }
             ]
         },
         plugins: [mDonutTotalPlugin()],
@@ -652,7 +753,7 @@ function mDrawDividendosCharts(dividendos, colorMap, getYear) {
             }
         }
     })
-    mRenderDonutLeyenda("mChartDividendosDonut", labels, colors, values, donutTotal)
+    mRenderDonutLeyenda("mChartDividendosDonut", donutLabels, donutColors, donutValues, donutTotal)
 }
 
 // ── dividendos mensuales ───────────────────────────────────────────────────
@@ -1227,16 +1328,23 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
     const ocultas = new Set()
     const datasets = mDatasetsPorOrden(categorias, ocultas, "div")
 
-    // Register custom tooltip positioner centered on each bar segment
+    // Tooltip centrado en el segmento y pegado a su columna: a la derecha en la primera
+    // mitad del año y a la izquierda en la segunda, para que en los últimos meses no se
+    // salga del gráfico y acabe tapando la propia columna.
     if (window.Chart && !Chart.Tooltip.positioners.segCenter) {
         Chart.Tooltip.positioners.segCenter = function (elements, _eventPos) {
             if (!elements.length) return false
             const el = elements[0].element
             const cx = el.x
             const cy = (el.y + el.base) / 2
-            // Place tooltip to the right of the bar, vertically centered
-            const barRight = cx + (el.width || 40) / 2
-            return { x: barRight, y: cy }
+            const { left, right } = this.chart.chartArea
+            const aLaDerecha = cx <= (left + right) / 2
+            const medioAncho = (el.width || 40) / 2
+            return {
+                x: aLaDerecha ? cx + medioAncho : cx - medioAncho,
+                y: cy,
+                xAlign: aLaDerecha ? "left" : "right"
+            }
         }
     }
 
@@ -1264,7 +1372,6 @@ function mDrawDivMensualChart(rows, year, dYear, dMonth, colorMap = {}) {
                 }),
                 tooltip: {
                     position: "segCenter",
-                    xAlign: "left",
                     yAlign: "center",
                     callbacks: {
                         title: (items) => {

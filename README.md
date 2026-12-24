@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.4.0-blue" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.5.0-blue" alt="Version"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -86,11 +86,11 @@ python python/server.py   # http://localhost:5080
 Update the version number and `CHANGELOG.md`, push to `main` and, once CI is green, push the tag:
 
 ```bash
-git tag -a v6.5.0 -m 6.5.0
-git push origin v6.5.0
+git tag -a vX.Y.Z -m X.Y.Z
+git push origin vX.Y.Z
 ```
 
-GitHub Actions runs the tests, publishes the image to `ghcr.io` and creates the release with its notes and the `.tar.gz`. Details in [DOCUMENTACION.md](DOCUMENTACION.md#publicar-una-versión).
+GitHub Actions runs the tests, publishes the image to `ghcr.io` and creates a **draft** release with its notes, the `.tar.gz` and `SHA256SUMS`. Check it and publish it: `gh release edit vX.Y.Z --draft=false --latest`. Details in [DOCUMENTACION.md](DOCUMENTACION.md#publicar-una-versión).
 
 ### Environment variables
 
@@ -134,10 +134,13 @@ Secrets live in `.env` (copy `.env.example`; `./docker-setup` does it for you). 
 | **Mi dinero › Patrimonio** | Net worth: investments, accounts and unmatured fixed income minus mortgages, instalment purchases and micro-loans, with the breakdown of each side |
 | **Mi dinero › Hipotecas › Simular amortización** | Compare a mortgage with a hypothetical early repayment, shortening the term or lowering the instalment, without saving anything |
 | **Mi dinero › Calendario › Vencimientos** | Maturities of your fixed income and bonds on the calendar, next to expenses, income and recurring payments |
+| **Vista general › Vista patrimonio** | Your money at a glance: net worth, savings rate, expense and income charts and upcoming payments. Click a slice to see only its entries |
+| **Métricas › Dividendos** | Dividends per asset, by money received or by yield on what you have invested |
 | **Dividendos › Ingresos pasivos** | Dividends of the last 12 months, monthly average and yield on cost per asset and overall |
 | **Dividendos › Reinvertir** | A dividend can be marked as reinvested: it adds a "Reinvertido" purchase to the asset sheet that counts in the position and in FIFO |
 | Asset page **···** › **Registrar fusión o canje** | Enter a merger or share exchange by hand. Under the tax-neutral regime (art. 81 LIS) the new shares keep the cost and purchase date of each lot handed over: cash compensation lowers that cost, and fractional shares paid in cash count as a sale. Under the general regime it is taxed as a swap at market value. The lots are previewed before saving, and the exchange shows up in the position, under Ventas and in the annual report |
 | **Ajustes › Exportar a CSV** | Download expenses, income, dividends, operations and accounts as Excel-ready CSV |
+| **Herramientas › Guía completa** | What each tool does, with an example and a screenshot. Each tool also has its own **Documentación** button |
 | **Herramientas › Proyección** | Compound interest, financial independence (how much you need and when you get there), how long savings last with yearly withdrawals, Monte Carlo with your portfolio's volatility, and real return after tax and inflation |
 | **Herramientas › Cartera / Mercado** | Simulate a purchase (units you get for the amount invested, new average price, position and weight in the portfolio, automatic from your holdings or fully manual), position sizing by risk, how much a holding must rise to recover a drop, dollar-cost averaging versus lump sum with real historical prices, the ratio between any two assets against its own history, a comparison tool that overlays two to eight assets on one chart (from your portfolio or found by ticker with any of the data providers) with their return, volatility, maximum drawdown and correlation, and an equivalence table: type an amount of any currency, stock, ETF, crypto or metal and see what it is worth in all the others, with each one's performance on one chart |
 | **Herramientas › Fiscal** | Simulate a sale, see which losing positions to sell to lower this year's Spanish income tax (and when you may buy back), forecast the savings-base tax with sales, dividends and interest, and work out double taxation on a foreign dividend |
@@ -159,6 +162,7 @@ Extra documentation:
 - [Usage guide](docs/guia-de-uso.md): every screen step by step (wallets, tokens, alerts, money, charts). In Spanish.
 - [DOCUMENTACION.md](DOCUMENTACION.md): full guide (configuration, API keys, backups, HTTPS, Telegram, taxation, development). In Spanish.
 - [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+- [Tools guide](docs/herramientas.md): what each calculator does, its inputs, an example with a screenshot and when to use it. Also inside the app. In Spanish.
 - [iOS Shortcut](docs/atajo-ios.md) and [custom tools](docs/herramientas-extra.md)
 - [Update watcher](tools/actualizador/README.md) to update from the settings page
 

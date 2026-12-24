@@ -23,6 +23,9 @@ def app(tempDb, monkeypatch):
     monkeypatch.setenv("MOVIMIENTOS_SECRET_KEY", CLAVE)
     monkeypatch.setenv("MOVIMIENTOS_REDES_PERMITIDAS", "192.168.1.0/24")
     monkeypatch.setenv("MOVIMIENTOS_ACTIVADO", "true")
+    # Sin portfolios.json, preguntar por la cartera activa inicializa el índice y
+    # cambia la BD activa: el primer test buscaba su gasto en otra base.
+    monkeypatch.setattr("routes.movimientos.getActivePortfolioId", lambda: "principal")
 
     app = Flask(__name__)
     app.config["TESTING"] = True

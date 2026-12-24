@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.4.0-blue" alt="Versión"></a>
+  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.5.0-blue" alt="Versión"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -86,11 +86,11 @@ python python/server.py   # http://localhost:5080
 Sube el número de versión y el `CHANGELOG.md`, haz push a `main` y, con la CI en verde, sube la etiqueta:
 
 ```bash
-git tag -a v6.5.0 -m 6.5.0
-git push origin v6.5.0
+git tag -a vX.Y.Z -m X.Y.Z
+git push origin vX.Y.Z
 ```
 
-GitHub Actions pasa los tests, publica la imagen en `ghcr.io` y crea la release con sus notas y el `.tar.gz`. El detalle está en [DOCUMENTACION.md](../DOCUMENTACION.md#publicar-una-versión).
+GitHub Actions pasa los tests, publica la imagen en `ghcr.io` y crea la release **en borrador** con sus notas, el `.tar.gz` y `SHA256SUMS`. Revísala y publícala: `gh release edit vX.Y.Z --draft=false --latest`. El detalle está en [DOCUMENTACION.md](../DOCUMENTACION.md#publicar-una-versión).
 
 ### Variables de entorno
 
@@ -134,10 +134,13 @@ Los secretos van en `.env` (copia `.env.example`; `./docker-setup` lo hace por t
 | **Mi dinero › Patrimonio** | Patrimonio neto: inversiones, cuentas y renta fija sin vencer menos hipotecas, compras financiadas y microcréditos, con el desglose de cada lado |
 | **Mi dinero › Hipotecas › Simular amortización** | Compara una hipoteca con un pago anticipado hipotético, acortando el plazo o bajando la cuota, sin guardar nada |
 | **Mi dinero › Calendario › Vencimientos** | Vencimientos de tu renta fija y bonos en el calendario, junto a gastos, ingresos y pagos recurrentes |
+| **Vista general › Vista patrimonio** | Tu dinero de un vistazo: patrimonio neto, tasa de ahorro, gráficos de gastos e ingresos y próximos pagos. Pulsa una porción para ver solo sus apuntes |
+| **Métricas › Dividendos** | Dividendos por activo, por dinero cobrado o por rendimiento sobre lo invertido |
 | **Dividendos › Ingresos pasivos** | Dividendos de los últimos 12 meses, media mensual y rentabilidad sobre coste por activo y global |
 | **Dividendos › Reinvertir** | Un dividendo se puede marcar como reinvertido: añade a la ficha del activo una compra «Reinvertido» que cuenta en la posición y en el FIFO |
 | Ficha del activo **···** › **Registrar fusión o canje** | Apunta a mano una fusión o un canje de valores. En el régimen neutral (art. 81 LIS) los títulos recibidos conservan el coste y la fecha de adquisición de cada lote entregado: la compensación en dinero rebaja ese coste, y los picos liquidados en efectivo cuentan como una venta. En el régimen general tributa como una permuta a valor de mercado. Antes de guardar se previsualizan los lotes, y el canje sale en la posición, en Ventas y en el informe anual |
 | **Ajustes › Exportar a CSV** | Descarga gastos, ingresos, dividendos, operaciones y cuentas en CSV listo para Excel |
+| **Herramientas › Guía completa** | Qué hace cada herramienta, con ejemplo y captura. Cada una tiene además su botón **Documentación** |
 | **Herramientas › Proyección** | Interés compuesto, independencia financiera (cuánto necesitas y cuándo llegas), cuánto dura un capital retirando cada año, Monte Carlo con la volatilidad de tu cartera y rentabilidad real tras impuestos e inflación |
 | **Herramientas › Cartera / Mercado** | Simular una compra (unidades que salen por lo invertido, precio medio nuevo, posición y peso en la cartera, en automático desde tus posiciones o todo a mano), tamaño de posición por riesgo, cuánto hay que subir para recuperar una caída, DCA frente a invertir todo de golpe con precios históricos reales, el ratio entre dos activos cualesquiera frente a su historia, un comparador que solapa en un gráfico de dos a ocho activos (de tu cartera o buscados por ticker con cualquiera de las APIs) con su rentabilidad, volatilidad, caída máxima y correlación, y una tabla de equivalencias: escribes una cantidad de cualquier divisa, acción, ETF, cripto o metal y ves cuánto vale en todos los demás, con el rendimiento de cada uno en un gráfico |
 | **Herramientas › Fiscal** | Simular una venta, ver qué posiciones en pérdidas vender para rebajar el IRPF del año (y cuándo recomprar), prever la cuota del ahorro con ventas, dividendos e intereses, y calcular la doble imposición de un dividendo extranjero |
@@ -159,6 +162,7 @@ Documentación adicional:
 - [Guía de uso](guia-de-uso.md): cada pantalla paso a paso (wallets, tokens, avisos, Mi dinero, gráficos).
 - [DOCUMENTACION.md](../DOCUMENTACION.md): guía completa (configuración, claves API, backups, HTTPS, Telegram, fiscalidad, desarrollo).
 - [CHANGELOG.md](../CHANGELOG.md), [SECURITY.md](../SECURITY.md), [CONTRIBUTING.md](../CONTRIBUTING.md)
+- [Guía de las herramientas](herramientas.md): qué hace cada calculadora, qué datos pide, un ejemplo con su captura y cuándo usarla. También dentro de la aplicación.
 - [Atajo de iOS](atajo-ios.md) y [herramientas propias](herramientas-extra.md)
 - [Vigilante de actualización](../tools/actualizador/README.md) para actualizar desde Ajustes
 

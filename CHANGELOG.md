@@ -22,6 +22,40 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.5.0] — 2026-12-24
+
+Las herramientas llevan su documentación dentro de la aplicación, y los gráficos
+de dividendos y de la vista patrimonio dan más detalle.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer.
+
+### Cambiado
+
+- **Cada release incluye `SHA256SUMS`**, con el hash del `.tar.gz` de
+  instalación, para comprobar que la descarga está completa y sin alterar.
+
+### Añadido
+
+- **Documentación de las herramientas**: qué hace cada una, qué datos pide, un
+  ejemplo con su captura, casos de uso y avisos. Se abre con el botón
+  **Documentación** de cada herramienta, o entera con **Guía completa**. También
+  se lee en GitHub: `docs/herramientas.md`.
+- **Rendimiento por dividendo en Métricas › Dividendos**: el selector **Dinero /
+  Rendimiento** ordena las barras por los euros cobrados, como hasta ahora, o por
+  lo que rinde cada activo: lo cobrado en el año elegido (o en total) entre lo que
+  tienes invertido ahora en él. Debajo sale el rendimiento conjunto y los activos
+  que no lo tienen por no quedar posición. La elección se recuerda.
+- **Ver los apuntes de una porción en la Vista patrimonio**: al pulsar una
+  categoría de gasto o un origen de ingresos, en el gráfico o en su leyenda, se
+  abre el popup solo con sus apuntes. Antes había que abrir la ventana entera y
+  buscarlos.
+- **Avisos de licencia de terceros** (`THIRD-PARTY-NOTICES.txt`) dentro de la
+  imagen Docker.
+
+---
+
 ## [6.4.0] — 2026-12-23
 
 Nueva vista del patrimonio y actualizaciones a través de las releases de GitHub,

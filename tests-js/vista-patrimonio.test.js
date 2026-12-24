@@ -284,6 +284,59 @@ describe("initVistaPatrimonioLogic", () => {
             expect(popup().querySelector(".gtPopupTotal").textContent).toContain(formatEuro(total))
         })
 
+        const pulsarLeyenda = async (id, etiqueta) => {
+            document.querySelector(`#${id} [data-etiqueta="${etiqueta}"] button`).click()
+            await vi.waitFor(() => expect(popup().textContent).not.toContain("Cargando"))
+        }
+        const titulo = () => popup().querySelector(".gtPopupTitle").textContent
+        const totalPopup = () => popup().querySelector(".gtPopupTotal").textContent
+
+        it.each([
+            ["vpDonutGastos", "Comida", "Gastos · Comida", 1, 100],
+            ["vpDonutGastos", "Mensualidades", "Gastos · Mensualidades", 3, 115],
+            ["vpDonutIngresos", "Recurrentes", "Ingresos · Recurrentes", 2, 2000]
+        ])("%s: pulsar %s enseña solo sus apuntes", async (id, etiqueta, esperado, numero, total) => {
+            await pulsarLeyenda(id, etiqueta)
+            expect(titulo()).toBe(esperado)
+            expect(filas()).toHaveLength(numero)
+            expect(totalPopup()).toContain(formatEuro(total))
+        })
+
+        it("el filtro por concepto se mantiene al cambiar de periodo en el popup", async () => {
+            await pulsarLeyenda("vpDonutGastos", "Mensualidades")
+            const select = popup().querySelector("select")
+            select.value = "mayo"
+            select.dispatchEvent(new Event("change"))
+            await vi.waitFor(() => expect(filas()).toHaveLength(1))
+            expect(totalPopup()).toContain(formatEuro(50))
+        })
+
+        it("una porción que junta varios conceptos enseña los de todos", async () => {
+            await vpAbrirPopup("gastos", null, { etiqueta: "Otras 2", nombres: ["Comida", "Coche"] })
+            expect(filas()).toHaveLength(2)
+            expect(totalPopup()).toContain(formatEuro(135))
+            expect(popup().querySelector('.vpLeyenda [data-etiqueta="Comida"]')).not.toBeNull()
+        })
+
+        it("pulsar la porción del círculo abre el popup y pulsar fuera no", async () => {
+            let opciones
+            vi.stubGlobal(
+                "Chart",
+                class {
+                    constructor(_canvas, config) {
+                        if (config.data.labels?.includes("Comida")) opciones = { ...config.options, ...config.data }
+                    }
+                    destroy() {}
+                }
+            )
+            vpPintarPeriodo()
+            opciones.onClick({}, [])
+            expect(popup()).toBeNull()
+            opciones.onClick({}, [{ index: opciones.labels.indexOf("Comida") }])
+            await vi.waitFor(() => expect(filas()).toHaveLength(1))
+            expect(titulo()).toBe("Gastos · Comida")
+        })
+
         it("Calendario y Desglose enseñan la propia ventana", async () => {
             const leer = (url) => readFileSync(resolve(process.cwd(), url.split("?")[0]), "utf-8")
             vi.stubGlobal("CachePaginas", { obtener: async (url) => leer(url) })

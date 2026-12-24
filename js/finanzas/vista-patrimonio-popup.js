@@ -55,9 +55,22 @@ function vpApuntes(data, fijas, etiquetaFijas, periodo) {
         .sort((a, b) => b.mes - a.mes || (calFinParseFecha(b.fecha)?.day || 0) - (calFinParseFecha(a.fecha)?.day || 0))
 }
 
-function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo) {
-    const apuntes = vpApuntes(data, fijas, etiquetaFijas, periodo)
-    const importes = vpAcumular(vpMesesDelPeriodo(periodo), campo)
+/**
+ * Con `parte` (una porción del gráfico de la página) solo salen los apuntes de sus
+ * conceptos, y el círculo los reparte por nombre; si junta varios, por concepto.
+ */
+function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
+    const apuntesDe = (cual) =>
+        vpApuntes(data, fijas, etiquetaFijas, cual).filter((a) => !parte || parte.nombres.includes(a.tipo))
+    const apuntes = apuntesDe(periodo)
+    const importesDe = (lista) =>
+        vpMapaDe(
+            lista,
+            (a) => (parte.nombres.length > 1 ? a.tipo : String(a.nombre || "").trim() || "Sin nombre"),
+            (a) => a.importe
+        )
+    const importes = parte ? importesDe(apuntes) : vpAcumular(vpMesesDelPeriodo(periodo), campo)
+    const delAnio = parte ? importesDe(apuntesDe(VP_ANIO)) : vpAcumular(vpDatos.mesesTodo, campo)
     return {
         columnas: ["Fecha", "Concepto", campo === "categorias" ? "Categoría" : "Origen", "Cuenta", "Importe"],
         filas: apuntes.map((a) => [
@@ -67,7 +80,7 @@ function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo) {
             vpTexto(nombreDeCuenta(a.cuenta)),
             vpEuro(a.importe)
         ]),
-        partes: vpPartes(importes, vpAcumular(vpDatos.mesesTodo, campo)),
+        partes: vpPartes(importes, delAnio),
         total: vpSuma(importes)
     }
 }
@@ -189,17 +202,17 @@ const VP_POPUPS = {
     ingresos: {
         titulo: "Ingresos",
         periodo: true,
-        datos: (periodo) => {
+        datos: (periodo, parte) => {
             const fijas = (vpDatos.ingresos?.recurrentes || []).map(normalizeRecurrente)
-            return vpPopupApuntes(vpDatos.ingresos, fijas, "Recurrentes", "fuentes", periodo)
+            return vpPopupApuntes(vpDatos.ingresos, fijas, "Recurrentes", "fuentes", periodo, parte)
         }
     },
     gastos: {
         titulo: "Gastos",
         periodo: true,
-        datos: (periodo) => {
+        datos: (periodo, parte) => {
             const fijas = (vpDatos.gastos?.mensualidades || []).map(normalizeMensualidad)
-            return vpPopupApuntes(vpDatos.gastos, fijas, "Mensualidades", "categorias", periodo)
+            return vpPopupApuntes(vpDatos.gastos, fijas, "Mensualidades", "categorias", periodo, parte)
         }
     },
     movimientosCuentas: { titulo: "Movimientos entre cuentas", periodo: true, datos: vpPopupTransferencias },
@@ -278,14 +291,14 @@ async function vpCargarVentana(pagina) {
     await VP_POPUPS[pagina].iniciar()
 }
 
-async function vpCargarPopup(pagina) {
+async function vpCargarPopup(pagina, parte) {
     const popup = vpPopup
     const periodo = popup.querySelector("select")?.value || VP_ANIO
     try {
         if (VP_POPUPS[pagina].iniciar) return await vpCargarVentana(pagina)
         // Para enseñar el nombre de cada cuenta y no su id.
         if (!window._cuentasDinero.length) await cargarCuentasDinero()
-        const datos = await VP_POPUPS[pagina].datos(periodo)
+        const datos = await VP_POPUPS[pagina].datos(periodo, parte)
         // Mientras llegaban los datos se pudo cerrar o elegir otro periodo.
         if (vpPopup !== popup || (popup.querySelector("select")?.value || VP_ANIO) !== periodo) return
         vpPintarPopup(datos)
@@ -316,20 +329,22 @@ function vpCerrarPopup() {
  *
  * @param {string} pagina Clave de VP_POPUPS (el data-page de la ventana).
  * @param {HTMLElement} [boton] Quien lo abre; recupera el foco al cerrar.
+ * @param {object} [parte] Porción de vpPartes: enseña solo los apuntes de sus conceptos.
  */
-function vpAbrirPopup(pagina, boton = null) {
+function vpAbrirPopup(pagina, boton = null, parte = null) {
     const config = VP_POPUPS[pagina]
     if (!config) return
     vpCerrarPopup()
+    const titulo = parte ? `${config.titulo} · ${parte.etiqueta}` : config.titulo
     const opciones = config.periodo && vpDatos?.meses ? document.getElementById("vpPeriodo") : null
 
     vpPopup = document.createElement("div")
     vpPopup.className = "vpPopupFondo"
     vpPopup._abridoPor = boton
     vpPopup.innerHTML = `
-        <div class="gtPopup vpPopup${config.iniciar ? " vpPopupVentana" : ""}" role="dialog" aria-modal="true" aria-label="${escapeAttr(config.titulo)}">
+        <div class="gtPopup vpPopup${config.iniciar ? " vpPopupVentana" : ""}" role="dialog" aria-modal="true" aria-label="${escapeAttr(titulo)}">
             <div class="gtPopupHeader">
-                <span class="gtPopupTitle">${escapeHtml(config.titulo)}</span>
+                <span class="gtPopupTitle">${escapeHtml(titulo)}</span>
                 ${opciones ? `<div class="vpPeriodo"><select aria-label="Periodo">${opciones.innerHTML}</select></div>` : ""}
                 ${config.iniciar ? "" : '<input type="text" class="gtPopupSearch" placeholder="Buscar..." aria-label="Buscar en la tabla">'}
                 <span class="gtPopupTotal"></span>
@@ -341,7 +356,7 @@ function vpAbrirPopup(pagina, boton = null) {
     const select = vpPopup.querySelector("select")
     if (select) {
         select.value = opciones.value
-        select.addEventListener("change", () => vpCargarPopup(pagina))
+        select.addEventListener("change", () => vpCargarPopup(pagina, parte))
     }
     vpPopup.addEventListener("click", (event) => {
         if (event.target === vpPopup || event.target.closest(".gtPopupClose")) vpCerrarPopup()
@@ -355,5 +370,5 @@ function vpAbrirPopup(pagina, boton = null) {
     document.addEventListener("keydown", vpTeclaPopup)
     document.body.appendChild(vpPopup)
     ;(buscador || vpPopup.querySelector(".gtPopupClose")).focus()
-    return vpCargarPopup(pagina)
+    return vpCargarPopup(pagina, parte)
 }

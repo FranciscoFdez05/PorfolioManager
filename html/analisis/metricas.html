@@ -425,6 +425,10 @@
             <div class="mGastosHeaderLeft">
                 <span class="metricasSectionTitle">Dividendos</span>
                 <div class="mToggleGroup" id="mDivYearToggle"></div>
+                <div class="mToggleGroup" id="mDivModoToggle">
+                    <button class="mToggleBtn" type="button" data-divmodo="dinero">Dinero</button>
+                    <button class="mToggleBtn" type="button" data-divmodo="rendimiento" title="Dividendos cobrados entre lo que tienes invertido ahora en cada activo">Rendimiento</button>
+                </div>
             </div>
         </div>
         <div class="metricasChartsGrid2">
@@ -438,6 +442,7 @@
                         <canvas id="mChartDividendosAxis"></canvas>
                     </div>
                 </div>
+                <div class="mChartNota hidden" id="mDivRendimientoNota"></div>
             </div>
             <div class="metricasChartCard">
                 <div class="metricasChartTitle">Distribución por acción</div>

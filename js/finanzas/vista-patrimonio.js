@@ -106,14 +106,20 @@ function vpAcumular(meses, campo) {
  *
  * @param {Map<string, number>} importes Importes del periodo.
  * @param {Map<string, number>} delAnio Importes de todo el año.
- * @returns {{etiqueta: string, importe: number, color: string, detalle?: string}[]}
+ * @returns {{etiqueta: string, importe: number, color: string, nombres: string[], detalle?: string}[]}
+ *     `nombres` son los conceptos que junta la porción.
  */
 function vpPartes(importes, delAnio) {
     const orden = [...delAnio].sort((a, b) => b[1] - a[1]).map(([nombre]) => nombre)
     const conImporte = (nombre) => Math.abs(importes.get(nombre) || 0) >= PATRIMONIO_UMBRAL_CERO
     const partes = orden
         .slice(0, VP_COLORES)
-        .map((nombre, i) => ({ etiqueta: nombre, importe: importes.get(nombre), color: `--vp-s${i + 1}` }))
+        .map((nombre, i) => ({
+            etiqueta: nombre,
+            importe: importes.get(nombre),
+            color: `--vp-s${i + 1}`,
+            nombres: [nombre]
+        }))
         .filter((p) => conImporte(p.etiqueta))
     const resto = orden.slice(VP_COLORES).filter(conImporte)
     if (resto.length) {
@@ -121,6 +127,7 @@ function vpPartes(importes, delAnio) {
             etiqueta: resto.length === 1 ? resto[0] : `Otras ${resto.length}`,
             importe: resto.reduce((suma, nombre) => suma + importes.get(nombre), 0),
             color: "--vp-resto",
+            nombres: resto,
             detalle: resto.join(", ")
         })
     }
@@ -299,12 +306,16 @@ function vpDonutCuerpoHtml() {
     </div>`
 }
 
-function vpLeyendaFila(parte, base) {
+function vpLeyendaFila(parte, base, pulsable) {
     // Un importe negativo (una devolución, un descubierto) no ocupa porción.
     const pct = parte.valor > 0 ? cntPorcentajeTexto(parte.valor, base) : ""
-    return `<li data-etiqueta="${escapeAttr(parte.etiqueta)}">
+    const titulo = escapeAttr(parte.detalle || parte.etiqueta)
+    const nombre = pulsable
+        ? `<button type="button" class="vpMes vpFilaNombre" title="${titulo}">${escapeHtml(parte.etiqueta)}</button>`
+        : `<span class="vpFilaNombre" title="${titulo}">${escapeHtml(parte.etiqueta)}</span>`
+    return `<li data-etiqueta="${escapeAttr(parte.etiqueta)}"${pulsable ? ' class="vpPulsable"' : ""}>
         <span class="vpPunto" style="background:var(${parte.color})" aria-hidden="true"></span>
-        <span class="vpFilaNombre" title="${escapeAttr(parte.detalle || parte.etiqueta)}">${escapeHtml(parte.etiqueta)}</span>
+        ${nombre}
         ${patrimonioImporte(parte.importe)}
         <span class="vpLeyendaPct">${escapeHtml(pct)}</span>
     </li>`
@@ -319,8 +330,10 @@ function vpLeyendaFila(parte, base) {
  * @param {number} total Cifra del centro.
  * @param {string} vacio Texto cuando no hay nada que dibujar.
  * @param {string} [tituloTotal] Qué es la cifra del centro.
+ * @param {(parte: object, boton: HTMLElement|null) => void} [alPulsar] Al pulsar una
+ *     porción o su fila de la leyenda.
  */
-function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total") {
+function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total", alPulsar = null) {
     const tarjeta = document.getElementById(id)
     if (!tarjeta) return
     vpGraficos[id]?.destroy()
@@ -344,16 +357,21 @@ function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total") {
     }
 
     tarjeta.querySelector(".vpDonutCirculo").classList.toggle("hidden", base <= 0)
-    leyenda.innerHTML = datos.map((p) => vpLeyendaFila(p, base)).join("") || vpVacio(vacio)
+    leyenda.innerHTML = datos.map((p) => vpLeyendaFila(p, base, Boolean(alPulsar))).join("") || vpVacio(vacio)
     resaltar(null)
     const grafico = cntPintarDonut(
         tarjeta.querySelector("canvas"),
         datos.map((p) => ({ ...p, color: p.relleno })),
         resaltar,
         // Una sola porción es un anillo entero: el borde le haría un corte.
-        datos.filter((p) => p.valor > 0).length === 1
-            ? { ...VP_ESTILO_DONUT, porcion: { ...VP_ESTILO_DONUT.porcion, borderWidth: 0 } }
-            : VP_ESTILO_DONUT
+        {
+            ...VP_ESTILO_DONUT,
+            porcion: {
+                ...VP_ESTILO_DONUT.porcion,
+                ...(datos.filter((p) => p.valor > 0).length === 1 ? { borderWidth: 0 } : {})
+            },
+            alPulsar: alPulsar && ((parte) => alPulsar(parte, null))
+        }
     )
     vpGraficos[id] = grafico
 
@@ -369,6 +387,11 @@ function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total") {
     leyenda.onmouseleave = () => {
         cntResaltarPorcion(grafico, null)
         resaltar(null)
+    }
+    leyenda.onclick = (event) => {
+        const fila = event.target.closest("li")
+        const parte = datos.find((p) => p.etiqueta === fila?.dataset.etiqueta)
+        if (parte) alPulsar?.(parte, fila.querySelector("button"))
     }
 }
 
@@ -400,12 +423,15 @@ function vpPintarPeriodo() {
         boton.setAttribute("aria-pressed", String(elegido))
     })
     const elegidos = periodo === VP_ANIO ? meses : meses.filter((m) => m.key === periodo)
-    const pintar = (id, campo, vacio) => {
+    const pintar = (id, campo, vacio, pagina) => {
         const importes = vpAcumular(elegidos, campo)
-        vpPintarDonut(id, vpPartes(importes, vpAcumular(mesesTodo, campo)), vpSuma(importes), vacio)
+        const partes = vpPartes(importes, vpAcumular(mesesTodo, campo))
+        // Como los accesos: un módulo apagado en Ajustes no abre su popup.
+        const alPulsar = paginaVisible(pagina) ? (parte, boton) => vpAbrirPopup(pagina, boton, parte) : null
+        vpPintarDonut(id, partes, vpSuma(importes), vacio, "Total", alPulsar)
     }
-    pintar("vpDonutGastos", "categorias", "Sin gastos en este periodo.")
-    pintar("vpDonutIngresos", "fuentes", "Sin ingresos en este periodo.")
+    pintar("vpDonutGastos", "categorias", "Sin gastos en este periodo.", "gastos")
+    pintar("vpDonutIngresos", "fuentes", "Sin ingresos en este periodo.", "ingresos")
 }
 
 function vpPrepararPeriodo(meses, year) {

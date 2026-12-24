@@ -43,6 +43,10 @@ Un cambio de comportamiento necesita una prueba que falle sin él. Los módulos 
 
 Las pruebas marcadas `@pytest.mark.network` salen a internet y CI las salta. No pongas ahí nada que deba decidir si un PR pasa.
 
+## Si añades una herramienta
+
+Documéntala en [docs/herramientas.md](docs/herramientas.md), en su categoría y en la misma posición que su pestaña: copia el apartado de otra, cambia el ancla a `<categoría>-<data-tool en kebab-case>`, añádela al índice y guarda la captura en `img/documentacion/<categoría>/<herramienta>.webp`. La aplicación lee ese fichero, y `tests/test_documentacion_herramientas.py` falla si falta algo. Las capturas, con una cartera inventada.
+
 ## Si tocas la base de datos
 
 1. Sube `ESQUEMA_VERSION` en `core/db.py`.

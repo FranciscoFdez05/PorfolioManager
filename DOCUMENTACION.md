@@ -1392,11 +1392,15 @@ git tag -a "v$version" -m "$version"
 git push origin "v$version"
 ```
 
-La etiqueta lleva la `v` delante: sin ella el workflow no arranca. También se puede crear desde la web, en *Releases › Draft a new release*, marcando **Set as a pre-release**: el workflow la completa y la pasa a definitiva al terminar.
+La etiqueta lleva la `v` delante: sin ella el workflow no arranca. También se puede crear desde la web, en *Releases › Draft a new release*, marcando **Set as a pre-release**: el workflow la completa y la deja en borrador al terminar.
 
 Si la publicación falla, se ejecuta el `release.yml` del commit de la etiqueta: para que coja una corrección hay que mover la etiqueta al commit nuevo, y solo mientras esa versión no se haya publicado. Un `denied` al subir la imagen que siga tras los tres intentos se mira en *Package settings › Manage Actions access*: el repositorio necesita el rol Write.
 
-Subir la etiqueta **es** publicar. `.github/workflows/release.yml` comprueba que coincide con el código, pasa el CI entero, construye la imagen para amd64 y arm64, la sube a `ghcr.io/franciscofdez05/porfoliomanager` y, solo si todo ha ido bien, crea la release con las notas del CHANGELOG y `porfoliomanager-docker-<versión>.tar.gz`, el paquete para instalar sin clonar que genera `tools/paquete_docker.sh`. No hay que adjuntar nada a mano. Hasta que la release existe, los servidores no ven la versión nueva.
+Subir la etiqueta lo prepara todo menos el último paso. `.github/workflows/release.yml` comprueba que coincide con el código, pasa el CI entero, construye la imagen para amd64 y arm64, la sube a `ghcr.io/franciscofdez05/porfoliomanager` y, solo si todo ha ido bien, crea la release **en borrador** con las notas del CHANGELOG, `porfoliomanager-docker-<versión>.tar.gz` (el paquete para instalar sin clonar que genera `tools/paquete_docker.sh`) y `SHA256SUMS`. No hay que adjuntar nada a mano. Mientras sea un borrador, los servidores no ven la versión nueva. Se revisa y se publica:
+
+```bash
+gh release edit "v$version" --draft=false --latest
+```
 
 La **primera vez**, GitHub crea el paquete como privado: hay que hacerlo público en *Packages › porfoliomanager › Package settings › Change visibility*. Mientras sea privado, `docker-update.sh` no puede descargarlo y construye la imagen en el servidor.
 

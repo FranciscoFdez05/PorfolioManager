@@ -128,6 +128,8 @@ async function initHerramientasLogic() {
     // Las creadas desde la página van detrás, con el botón de crear al final
     // de la categoría «Propias».
     await hCargarHerramientasPropias()
+    // Detrás de las propias: el editor también lleva su botón.
+    await hCargarDocumentacion()
 }
 
 // ── Navegación, reinicio y Enter ───────────────────────────────────────────

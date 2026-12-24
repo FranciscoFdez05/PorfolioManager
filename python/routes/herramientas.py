@@ -32,7 +32,7 @@ from urllib.error import HTTPError, URLError
 
 from flask import Blueprint, jsonify, request
 
-from core import fifo
+from core import documentacion, fifo
 from core.errors import registrarFalloEscritura
 from core.paths import BASE_DIR
 from core.validation import jsonBody
@@ -138,6 +138,15 @@ def listar(directorio=None):
 @herramientasBp.route("/api/herramientas-extra", methods=["GET"])
 def getHerramientasExtra():
     return jsonify({"ok": True, "herramientas": listar()})
+
+
+# ── Documentación ────────────────────────────────────────────────────────────
+
+
+@herramientasBp.route("/api/herramientas/documentacion", methods=["GET"])
+def getDocumentacion():
+    """Guía de las herramientas (docs/herramientas.md) ya en HTML, por categorías."""
+    return jsonify({"ok": True, "categorias": [c.aDict() for c in documentacion.leer()]})
 
 
 # ── Herramientas creadas desde la aplicación ─────────────────────────────────

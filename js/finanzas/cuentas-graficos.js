@@ -559,7 +559,7 @@ function cntPintarFlujosMes(canvas, meses, nombres = CNT_NOMBRES_FLUJOS) {
  *     del dataset que cambian el aspecto de las porciones.
  * @returns {Chart|null}
  */
-function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = {} } = {}) {
+function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = {}, alPulsar = null } = {}) {
     if (!canvas || typeof Chart === "undefined") return null
     const datos = partes.filter((p) => Number.isFinite(p.valor) && p.valor > 0)
     const total = datos.reduce((suma, p) => suma + p.valor, 0)
@@ -594,7 +594,11 @@ function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = 
                 const indice = elementos.length ? elementos[0].index : -1
                 if (indice === resaltada) return
                 resaltada = indice
+                if (alPulsar) canvas.style.cursor = indice === -1 ? "" : "pointer"
                 alResaltar?.(indice === -1 ? null : datos[indice])
+            },
+            onClick: (_evento, elementos) => {
+                if (elementos.length) alPulsar?.(datos[elementos[0].index])
             },
             plugins: { legend: { display: false }, tooltip: { enabled: false } }
         }

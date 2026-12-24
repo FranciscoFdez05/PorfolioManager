@@ -215,7 +215,7 @@ prepararAltaInicial()
 # Directorios y ficheros que nunca deben ser accesibles desde el navegador
 _BLOCKED_PREFIXES = ("python/", "data/", "api/", ".env", ".git/", "__pycache__/",
                      "logs/", ".venv/", "venv/", "node_modules/")
-_ALLOWED_EXTENSIONS = {".html", ".css", ".js", ".ico", ".png", ".jpg", ".jpeg", ".svg", ".woff", ".woff2", ".ttf"}
+_ALLOWED_EXTENSIONS = {".html", ".css", ".js", ".ico", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".woff", ".woff2", ".ttf"}
 
 # index.html versionado en memoria; lo comprueba un hilo cada segundo.
 _indice = estaticos.IndiceVersionado(INDEX_FILE)
