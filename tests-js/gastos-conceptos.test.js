@@ -3,7 +3,7 @@
 //
 // El concepto es texto libre; si las sugerencias o el agrupado distinguen
 // «Amazon» de «amazon», el desglose parte un mismo concepto en dos filas.
-import { beforeAll, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 
 import { cargarModulo, cargarScript } from "./cargar.js"
 
@@ -374,5 +374,79 @@ describe("apilado por fecha", () => {
         expect(porNombre.Mensualidades).toBeLessThan(porNombre.Cafe)
         expect(porNombre.Cafe).toBeLessThan(porNombre.Compras)
         expect(porNombre.Compras).toBe(mClaveOrden(5, 2))
+    })
+})
+
+describe("anillo de recurrentes: modo simple y avanzado", () => {
+    const fila = (nombre, tipo, cantidad) => ({ nombre, tipo, cantidad })
+    const yearData = {
+        year: "2020",
+        months: {
+            enero: {
+                rows: [
+                    fila("Cantina", "Cafe", "2"),
+                    fila("Cantina", "Cafe", "2"),
+                    fila("Steam", "Compras", "10"),
+                    fila("Steam", "Compras", "10")
+                ]
+            }
+        }
+    }
+    let config
+    let chartOriginal
+
+    beforeEach(() => {
+        chartOriginal = globalThis.Chart
+        globalThis.Chart = class {
+            constructor(_canvas, opciones) {
+                config = opciones
+            }
+            destroy() {}
+            resize() {}
+        }
+        setChartPref("metricasGastosRecurrentesModo", null)
+        document.body.innerHTML = `
+            <div id="mGastosRecurrentesTitle"></div>
+            <div id="mGastosRecurrentesModo">
+                <button data-modo="simple"></button><button data-modo="avanzado"></button>
+            </div>
+            <p id="mGastosRecurrentesVacio"></p>
+            <div id="mGastosRecurrentesWrap">
+                <canvas id="mChartGastosRecurrentes"></canvas>
+                <ul id="mChartGastosRecurrentesLeyenda"></ul>
+            </div>`
+    })
+
+    afterEach(() => {
+        setChartPref("metricasGastosRecurrentesModo", null)
+        globalThis.Chart = chartOriginal
+        document.body.innerHTML = ""
+    })
+
+    it("por defecto es avanzado: anillo de conceptos y anillo de tipos", () => {
+        mRenderGastosRecurrentes(yearData, ["enero"])
+        expect(config.data.datasets.map((d) => d.data)).toEqual([
+            [20, 4],
+            [20, 4]
+        ])
+        expect(config.data.labels).toEqual(["Steam", "Cantina"])
+        expect(document.querySelectorAll(".mRecConcepto")).toHaveLength(2)
+        expect(document.querySelector("[data-modo=avanzado]").classList.contains("active")).toBe(true)
+    })
+
+    it("en simple solo quedan las categorías, con el mismo total", () => {
+        setChartPref("metricasGastosRecurrentesModo", "simple")
+        mRenderGastosRecurrentes(yearData, ["enero"])
+        expect(config.data.datasets.map((d) => d.data)).toEqual([[20, 4]])
+        expect(config.data.labels).toEqual(["Compras", "Cafe"])
+        expect(document.querySelectorAll(".mRecTipoFila")).toHaveLength(2)
+        expect(document.querySelectorAll(".mRecConcepto, .mRecConceptos")).toHaveLength(0)
+        expect(config.options.plugins.tooltip.callbacks.title([{ datasetIndex: 0, dataIndex: 0 }])).toBe("Compras")
+    })
+
+    it("pulsar Simple guarda la preferencia", () => {
+        mRenderGastosRecurrentes(yearData, ["enero"])
+        document.querySelector("[data-modo=simple]").click()
+        expect(getChartPref("metricasGastosRecurrentesModo")).toBe("simple")
     })
 })

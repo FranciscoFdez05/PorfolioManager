@@ -492,6 +492,28 @@ html[data-theme="light"] .vpPopup {
     overflow-y: auto;
 }
 
+.vpDonutControles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.vpDonutControles .vpAccesos {
+    flex: 1;
+}
+
+.vpDonutControles .vpAccesos .vpAcceso {
+    height: 28px;
+}
+
+.vpDonutControles .vpAcceso[aria-pressed="true"] {
+    background: var(--bg-elevated);
+    color: var(--text-bright);
+    font-weight: 600;
+}
+
 .vpPopup .vpDonutCuerpo {
     padding-top: 0;
 }

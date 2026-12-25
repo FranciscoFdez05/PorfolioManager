@@ -97,6 +97,11 @@ function vpAcumular(meses, campo) {
     return total
 }
 
+/** Conceptos de mayor a menor importe. */
+function vpOrden(importes) {
+    return [...importes].sort((a, b) => b[1] - a[1]).map(([nombre]) => nombre)
+}
+
 /**
  * Porciones de un gráfico circular.
  *
@@ -106,22 +111,23 @@ function vpAcumular(meses, campo) {
  *
  * @param {Map<string, number>} importes Importes del periodo.
  * @param {Map<string, number>} delAnio Importes de todo el año.
+ * @param {number} [maximo] Conceptos con porción propia; si pasan de VP_COLORES, los colores se repiten.
  * @returns {{etiqueta: string, importe: number, color: string, nombres: string[], detalle?: string}[]}
  *     `nombres` son los conceptos que junta la porción.
  */
-function vpPartes(importes, delAnio) {
-    const orden = [...delAnio].sort((a, b) => b[1] - a[1]).map(([nombre]) => nombre)
+function vpPartes(importes, delAnio, maximo = VP_COLORES) {
+    const orden = vpOrden(delAnio)
     const conImporte = (nombre) => Math.abs(importes.get(nombre) || 0) >= PATRIMONIO_UMBRAL_CERO
     const partes = orden
-        .slice(0, VP_COLORES)
+        .slice(0, maximo)
         .map((nombre, i) => ({
             etiqueta: nombre,
             importe: importes.get(nombre),
-            color: `--vp-s${i + 1}`,
+            color: `--vp-s${(i % VP_COLORES) + 1}`,
             nombres: [nombre]
         }))
         .filter((p) => conImporte(p.etiqueta))
-    const resto = orden.slice(VP_COLORES).filter(conImporte)
+    const resto = orden.slice(maximo).filter(conImporte)
     if (resto.length) {
         partes.push({
             etiqueta: resto.length === 1 ? resto[0] : `Otras ${resto.length}`,
@@ -150,7 +156,8 @@ function vpTasaAhorro(ingresos, balance) {
 }
 
 /**
- * Cobros y pagos con día conocido desde hoy hasta dentro de VP_DIAS_PROXIMOS.
+ * Cobros y pagos con día conocido hasta dentro de VP_DIAS_PROXIMOS. Los pagos
+ * cuentan desde hoy; los cobros desde mañana, que el de hoy ya se da por cobrado.
  *
  * @param {{year: number, gastos: object|null, ingresos: object|null}[]} anios Años
  *     que toca el periodo (a final de año son dos).
@@ -167,6 +174,7 @@ function vpProximos(anios, hoy) {
             ...calFinRecurrentesApuntes(ingresos, year)
         ])
         .filter((a) => a.activa && !a.sinDia && a.date >= desde && a.date <= hasta)
+        .filter((a) => a.date > desde || getCalFinTipo(a.tipo).sign < 0)
         .filter((a) => !mismoTipoGasto(a.detalle, TIPO_GASTO_FRACCIONADO))
         .sort((a, b) => a.date - b.date || a.nombre.localeCompare(b.nombre))
 }
@@ -325,8 +333,9 @@ function vpLeyendaFila(parte, base, pulsable) {
  * Gráfico circular con el total en el centro y la leyenda al lado.
  *
  * @param {string} id Id de la tarjeta (.vpDonut).
- * @param {{etiqueta: string, importe: number, peso?: number, color: string}[]} partes
- *     `peso` es lo que ocupa en el círculo cuando no coincide con el importe.
+ * @param {{etiqueta: string, importe: number, peso?: number, color: string, pulsable?: boolean}[]} partes
+ *     `peso` es lo que ocupa en el círculo cuando no coincide con el importe. Con
+ *     `pulsable` a false la porción no responde aunque haya `alPulsar`.
  * @param {number} total Cifra del centro.
  * @param {string} vacio Texto cuando no hay nada que dibujar.
  * @param {string} [tituloTotal] Qué es la cifra del centro.
@@ -357,7 +366,8 @@ function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total", alPulsar
     }
 
     tarjeta.querySelector(".vpDonutCirculo").classList.toggle("hidden", base <= 0)
-    leyenda.innerHTML = datos.map((p) => vpLeyendaFila(p, base, Boolean(alPulsar))).join("") || vpVacio(vacio)
+    leyenda.innerHTML =
+        datos.map((p) => vpLeyendaFila(p, base, Boolean(alPulsar) && p.pulsable !== false)).join("") || vpVacio(vacio)
     resaltar(null)
     const grafico = cntPintarDonut(
         tarjeta.querySelector("canvas"),
@@ -391,7 +401,7 @@ function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total", alPulsar
     leyenda.onclick = (event) => {
         const fila = event.target.closest("li")
         const parte = datos.find((p) => p.etiqueta === fila?.dataset.etiqueta)
-        if (parte) alPulsar?.(parte, fila.querySelector("button"))
+        if (parte && parte.pulsable !== false) alPulsar?.(parte, fila.querySelector("button"))
     }
 }
 

@@ -22,6 +22,38 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.6.0] — 2026-12-25
+
+Los gráficos circulares de la vista patrimonio y de los gastos recurrentes dejan
+elegir cuánto detalle se ve.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer.
+
+### Añadido
+
+- **Desglosar «Otras» en los popups de la Vista patrimonio**: al pulsar esa
+  porción, o su fila en la leyenda, el círculo se reparte entre los conceptos que
+  junta, y la tabla y el total pasan a ser solo los suyos. Si aún quedan muchos
+  se puede volver a entrar, y **← Volver** deshace cada paso. Antes no había forma
+  de ver en el gráfico qué contenía.
+- **Agrupar en Otras / Mostrar todas** en esos mismos popups: la segunda opción
+  da una porción a cada concepto en vez de juntar los pequeños. Solo sale cuando
+  hay una porción «Otras», y la elección se recuerda.
+- **Simple / Avanzado en Conceptos recurrentes por tipo** (métricas de gastos):
+  **Simple** deja un solo anillo y una leyenda con los tipos; **Avanzado** añade
+  los conceptos de cada tipo, como hasta ahora, y sigue siendo lo que sale de
+  serie. La elección se recuerda.
+
+### Corregido
+
+- **Próximos 30 días de la Vista patrimonio**: un ingreso recurrente con día de
+  cobro hoy ya no sale como pendiente, porque la aplicación ya lo da por cobrado.
+  Los pagos de hoy se siguen mostrando.
+
+---
+
 ## [6.5.0] — 2026-12-24
 
 Las herramientas llevan su documentación dentro de la aplicación, y los gráficos

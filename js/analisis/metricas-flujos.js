@@ -228,6 +228,9 @@ const M_MAX_RECURRENTES_POR_TIPO = 5
 /** Medidas con las que se puede repartir el anillo de recurrentes. */
 const M_MEDIDAS_RECURRENTES = ["importe", "veces"]
 
+/** Detalle del anillo de recurrentes: solo categorías, o categorías y conceptos. */
+const M_MODOS_RECURRENTES = ["simple", "avanzado"]
+
 /**
  * Conceptos que se repiten entre los gastos apuntados, agrupados por su tipo:
  * el mismo concepto en dos tipos («Amazon» en Compras y en Otros) son dos
@@ -330,10 +333,17 @@ function mMedidaRecurrentes() {
     return M_MEDIDAS_RECURRENTES.includes(medida) ? medida : "importe"
 }
 
+/** Detalle elegido para el anillo de recurrentes (preferencia guardada). */
+function mModoRecurrentes() {
+    const modo = getChartPref("metricasGastosRecurrentesModo", "avanzado")
+    return M_MODOS_RECURRENTES.includes(modo) ? modo : "avanzado"
+}
+
 /**
- * Anillo doble de conceptos recurrentes: dentro los tipos, fuera sus conceptos
- * en tonos del color del tipo. Sigue el año y el mes elegidos en el anillo por
- * tipo; los botones Importe/Veces cambian qué reparte.
+ * Anillo de conceptos recurrentes. En modo avanzado es doble: dentro los tipos,
+ * fuera sus conceptos en tonos del color del tipo; en modo simple solo quedan
+ * los tipos. Sigue el año y el mes elegidos en el anillo por tipo; los botones
+ * Importe/Veces cambian qué reparte.
  *
  * @param {object|null} yearData Gastos del año.
  * @param {string[]} monthScope Meses de la vista.
@@ -341,9 +351,10 @@ function mMedidaRecurrentes() {
 function mRenderGastosRecurrentes(yearData, monthScope) {
     const titulo = document.getElementById("mGastosRecurrentesTitle")
     if (!titulo) return
-    mBindMedidaRecurrentes()
+    mBindControlesRecurrentes()
 
     const medida = mMedidaRecurrentes()
+    const simple = mModoRecurrentes() === "simple"
     const mes = M_GASTOS_LABELS[M_GASTOS_KEYS.indexOf(_metricasGastosMonth)] || _metricasGastosMonth
     titulo.textContent = `Conceptos recurrentes por tipo ${_metricasGastosMonth === "all" ? "(anual)" : `— ${mes}`}`
 
@@ -358,32 +369,27 @@ function mRenderGastosRecurrentes(yearData, monthScope) {
     }
 
     const total = tipos.reduce((s, t) => s + t.valor, 0)
-    const porciones = tipos.flatMap((t) => {
-        const color = mGastosTipoColor(t.tipo)
-        return t.conceptos.map((c, i) => ({ ...c, tipo: t.tipo, color: mTonoConcepto(color, i, c.resto) }))
-    })
+    const porciones = simple
+        ? []
+        : tipos.flatMap((t) => {
+              const color = mGastosTipoColor(t.tipo)
+              return t.conceptos.map((c, i) => ({ ...c, tipo: t.tipo, color: mTonoConcepto(color, i, c.resto) }))
+          })
+    // Un grupo de porciones por dataset. El primero es el anillo exterior: los
+    // conceptos, agrupados en el mismo orden que sus tipos para quedar encima de ellos.
+    const anilloTipos = tipos.map((t) => ({ ...t, color: mGastosTipoColor(t.tipo) }))
+    const anillos = simple ? [anilloTipos] : [porciones, anilloTipos]
     mCreateChart("mChartGastosRecurrentes", {
         type: "doughnut",
         data: {
-            labels: porciones.map((p) => p.concepto),
-            datasets: [
-                {
-                    // El primer dataset es el anillo exterior: los conceptos, agrupados
-                    // en el mismo orden que sus tipos para quedar encima de ellos.
-                    data: porciones.map((p) => p.valor),
-                    backgroundColor: porciones.map((p) => p.color),
-                    borderColor: "#0b1120",
-                    borderWidth: 1.5,
-                    hoverOffset: 6
-                },
-                {
-                    data: tipos.map((t) => t.valor),
-                    backgroundColor: tipos.map((t) => mGastosTipoColor(t.tipo)),
-                    borderColor: "#0b1120",
-                    borderWidth: 2,
-                    hoverOffset: 4
-                }
-            ]
+            labels: anillos[0].map((p) => p.concepto || p.tipo),
+            datasets: anillos.map((anillo) => ({
+                data: anillo.map((p) => p.valor),
+                backgroundColor: anillo.map((p) => p.color),
+                borderColor: "#0b1120",
+                borderWidth: anillo === anilloTipos ? 2 : 1.5,
+                hoverOffset: anillo === anilloTipos ? 4 : 6
+            }))
         },
         options: {
             ...M_CHART_DEFAULTS,
@@ -391,12 +397,8 @@ function mRenderGastosRecurrentes(yearData, monthScope) {
             onClick: (_e, elements) => {
                 if (!elements.length) return
                 const { datasetIndex, index } = elements[0]
-                if (datasetIndex === 1) {
-                    openGastosTipoPopup(tipos[index].tipo)
-                    return
-                }
-                const porcion = porciones[index]
-                openGastosTipoPopup(porcion.tipo, porcion.resto ? "" : porcion.concepto)
+                const porcion = anillos[datasetIndex][index]
+                openGastosTipoPopup(porcion.tipo, porcion.resto ? "" : porcion.concepto || "")
             },
             plugins: {
                 ...M_CHART_DEFAULTS.plugins,
@@ -404,17 +406,10 @@ function mRenderGastosRecurrentes(yearData, monthScope) {
                 tooltip: {
                     callbacks: {
                         title: (items) => {
-                            const { datasetIndex, dataIndex } = items[0]
-                            return datasetIndex === 1
-                                ? tipos[dataIndex].tipo
-                                : `${porciones[dataIndex].concepto} · ${porciones[dataIndex].tipo}`
+                            const porcion = anillos[items[0].datasetIndex][items[0].dataIndex]
+                            return porcion.concepto ? `${porcion.concepto} · ${porcion.tipo}` : porcion.tipo
                         },
-                        label: (c) =>
-                            mTooltipRecurrente(
-                                c.datasetIndex === 1 ? tipos[c.dataIndex] : porciones[c.dataIndex],
-                                total,
-                                medida
-                            )
+                        label: (c) => mTooltipRecurrente(anillos[c.datasetIndex][c.dataIndex], total, medida)
                     }
                 }
             }
@@ -445,7 +440,8 @@ function mTooltipRecurrente(grupo, total, medida) {
 
 /**
  * Leyenda agrupada: cada tipo con sus conceptos recurrentes debajo. Pulsar un
- * tipo o un concepto abre sus gastos (el concepto, ya filtrado).
+ * tipo o un concepto abre sus gastos (el concepto, ya filtrado). Sin porciones
+ * (modo simple) solo lista los tipos.
  *
  * @param {HTMLElement|null} lista Contenedor `ul` de la leyenda.
  * @param {object[]} tipos Resultado de mRecurrentesPorTipo.
@@ -475,7 +471,7 @@ function mRenderLeyendaRecurrentes(lista, tipos, porciones, total) {
             return `
                 <li class="mRecTipo">
                     ${fila("mRecTipoFila", mGastosTipoColor(t.tipo), t.tipo, t, `data-tipo="${escapeHtml(t.tipo)}"`)}
-                    <ul class="mRecConceptos">${conceptos}</ul>
+                    ${conceptos ? `<ul class="mRecConceptos">${conceptos}</ul>` : ""}
                 </li>`
         })
         .join("")
@@ -490,18 +486,34 @@ function mRenderLeyendaRecurrentes(lista, tipos, porciones, total) {
     })
 }
 
-/** Enlaza una vez los botones Importe/Veces y marca el activo. */
-function mBindMedidaRecurrentes() {
-    const grupo = document.getElementById("mGastosRecurrentesMedida")
+/** Prepara los botones Simple/Avanzado e Importe/Veces del anillo de recurrentes. */
+function mBindControlesRecurrentes() {
+    mBindGrupoRecurrentes("mGastosRecurrentesModo", "modo", "metricasGastosRecurrentesModo", mModoRecurrentes)
+    mBindGrupoRecurrentes("mGastosRecurrentesMedida", "medida", "metricasGastosRecurrentesMedida", mMedidaRecurrentes)
+}
+
+/**
+ * Marca el botón activo de un grupo y, la primera vez, enlaza sus clics.
+ *
+ * @param {string} id Id del grupo de botones.
+ * @param {string} dato Atributo data-* con el valor de cada botón.
+ * @param {string} pref Clave de la preferencia donde se guarda.
+ * @param {() => string} leer Devuelve el valor elegido ahora.
+ */
+function mBindGrupoRecurrentes(id, dato, pref, leer) {
+    const grupo = document.getElementById(id)
     if (!grupo) return
-    const medida = mMedidaRecurrentes()
-    grupo.querySelectorAll("[data-medida]").forEach((b) => b.classList.toggle("active", b.dataset.medida === medida))
+    const activo = leer()
+    grupo.querySelectorAll(`[data-${dato}]`).forEach((b) => {
+        b.classList.toggle("active", b.dataset[dato] === activo)
+        b.setAttribute("aria-pressed", String(b.dataset[dato] === activo))
+    })
     if (grupo.dataset.bound) return
     grupo.dataset.bound = "true"
     grupo.addEventListener("click", (e) => {
-        const boton = e.target.closest("[data-medida]")
-        if (!boton || boton.dataset.medida === mMedidaRecurrentes()) return
-        setChartPref("metricasGastosRecurrentesMedida", boton.dataset.medida)
+        const boton = e.target.closest(`[data-${dato}]`)
+        if (!boton || boton.dataset[dato] === leer()) return
+        setChartPref(pref, boton.dataset[dato])
         const cache = _mGastosChartsCache
         if (cache) mRenderGastosRecurrentes(cache.yearData, mGastosMonthScope())
     })

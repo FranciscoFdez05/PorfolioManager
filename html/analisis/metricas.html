@@ -970,9 +970,15 @@
             <div class="metricasChartCard mGastosRecurrentesCard">
                 <div class="mActivosHeader">
                     <div class="metricasChartTitle" id="mGastosRecurrentesTitle">Conceptos recurrentes</div>
-                    <div class="mToggleGroup" id="mGastosRecurrentesMedida">
-                        <button type="button" class="mToggleBtn" data-medida="importe">Importe</button>
-                        <button type="button" class="mToggleBtn" data-medida="veces">Veces</button>
+                    <div class="mGastosRecurrentesControles">
+                        <div class="mToggleGroup" id="mGastosRecurrentesModo" role="group" aria-label="Detalle del gráfico">
+                            <button type="button" class="mToggleBtn" data-modo="simple" title="Solo las categorías">Simple</button>
+                            <button type="button" class="mToggleBtn" data-modo="avanzado" title="Las categorías y sus conceptos">Avanzado</button>
+                        </div>
+                        <div class="mToggleGroup" id="mGastosRecurrentesMedida" role="group" aria-label="Medida del gráfico">
+                            <button type="button" class="mToggleBtn" data-medida="importe">Importe</button>
+                            <button type="button" class="mToggleBtn" data-medida="veces">Veces</button>
+                        </div>
                     </div>
                 </div>
                 <p class="mGastosRecurrentesVacio" id="mGastosRecurrentesVacio" hidden>Ningún concepto se repite en este periodo.</p>

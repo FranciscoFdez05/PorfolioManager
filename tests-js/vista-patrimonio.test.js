@@ -100,6 +100,18 @@ describe("vpProximos", () => {
         ]
         expect(vpProximos(anios, new Date(2026, 11, 23)).map((a) => a.nombre)).toEqual(["Alquiler"])
     })
+
+    it("el cobro de hoy no está por cobrar, el pago de hoy sí está por pagar", () => {
+        const gastos = { mensualidades: [{ nombre: "Alquiler", diaCobro: "25", meses: { diciembre: "700,00" } }] }
+        const ingresos = {
+            recurrentes: [
+                { nombre: "Hoy", diaCobro: "25", meses: { diciembre: "50,00" } },
+                { nombre: "Mañana", diaCobro: "26", meses: { diciembre: "60,00" } }
+            ]
+        }
+        const nombres = vpProximos([{ year: 2026, gastos, ingresos }], new Date(2026, 11, 25)).map((a) => a.nombre)
+        expect(nombres).toEqual(["Alquiler", "Mañana"])
+    })
 })
 
 describe("initVistaPatrimonioLogic", () => {
@@ -316,6 +328,66 @@ describe("initVistaPatrimonioLogic", () => {
             expect(filas()).toHaveLength(2)
             expect(totalPopup()).toContain(formatEuro(135))
             expect(popup().querySelector('.vpLeyenda [data-etiqueta="Comida"]')).not.toBeNull()
+        })
+
+        const conVeinteCompras = () => {
+            const rows = Array.from({ length: 20 }, (_, i) => ({
+                fecha: "02-06-2026",
+                nombre: `N${i}`,
+                tipo: "Compras",
+                cantidad: `${100 - i},00`
+            }))
+            vpDatosDePrueba().gastos = { months: { junio: { rows } } }
+        }
+
+        it("pulsar «Otras» reparte en el círculo lo que junta, y se puede volver", async () => {
+            conVeinteCompras()
+            await vpAbrirPopup("gastos", null, { etiqueta: "Compras", nombres: ["Compras"] })
+            const etiquetas = () => [...popup().querySelectorAll(".vpLeyenda li")].map((li) => li.dataset.etiqueta)
+            const entrar = async (etiqueta) => {
+                popup().querySelector(`.vpLeyenda [data-etiqueta="${etiqueta}"] button`).click()
+                await vi.waitFor(() => expect(etiquetas()).not.toContain(etiqueta))
+            }
+            // Las porciones de un solo concepto no se pulsan.
+            expect(popup().querySelectorAll(".vpLeyenda button")).toHaveLength(1)
+
+            await entrar("Otras 12")
+            expect(etiquetas()).toEqual(["N8", "N9", "N10", "N11", "N12", "N13", "N14", "N15", "Otras 4"])
+            expect(filas()).toHaveLength(12)
+            expect(totalPopup()).toContain(formatEuro(1038))
+
+            await entrar("Otras 4")
+            expect(etiquetas()).toEqual(["N16", "N17", "N18", "N19"])
+            expect(filas()).toHaveLength(4)
+
+            popup().querySelector(".vpVolver").click()
+            popup().querySelector(".vpVolver").click()
+            expect(etiquetas()).toContain("Otras 12")
+            expect(filas()).toHaveLength(20)
+            expect(popup().querySelector(".vpVolver")).toBeNull()
+        })
+
+        it("«Mostrar todas» da una porción a cada concepto y se recuerda", async () => {
+            conVeinteCompras()
+            const abrirCompras = () => vpAbrirPopup("gastos", null, { etiqueta: "Compras", nombres: ["Compras"] })
+            const porciones = () => popup().querySelectorAll(".vpLeyenda li").length
+            await abrirCompras()
+            expect(porciones()).toBe(9)
+
+            popup().querySelector('[data-vp-todas="true"]').click()
+            expect(porciones()).toBe(20)
+            expect(filas()).toHaveLength(20)
+            await abrirCompras()
+            expect(porciones()).toBe(20)
+
+            popup().querySelector('[data-vp-todas="false"]').click()
+            expect(porciones()).toBe(9)
+            setChartPref(VP_TODAS_PREF, null)
+        })
+
+        it("sin porción «Otras» no se ofrece elegir", async () => {
+            await abrir("gastos")
+            expect(popup().querySelector("[data-vp-todas]")).toBeNull()
         })
 
         it("pulsar la porción del círculo abre el popup y pulsar fuera no", async () => {

@@ -7,6 +7,9 @@
 
 let vpPopup = null
 
+// Si el círculo enseña todos los conceptos en vez de juntar los pequeños en «Otras».
+const VP_TODAS_PREF = "vistaPatrimonioPopupTodas"
+
 const vpTexto = (texto) => ({ texto: String(texto ?? "").trim() || "—" })
 const vpEuro = (importe, clase = "") => ({ importe, clase })
 const vpEuroSigno = (importe) => vpEuro(importe, vpClaseSigno(importe))
@@ -63,12 +66,8 @@ function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
     const apuntesDe = (cual) =>
         vpApuntes(data, fijas, etiquetaFijas, cual).filter((a) => !parte || parte.nombres.includes(a.tipo))
     const apuntes = apuntesDe(periodo)
-    const importesDe = (lista) =>
-        vpMapaDe(
-            lista,
-            (a) => (parte.nombres.length > 1 ? a.tipo : String(a.nombre || "").trim() || "Sin nombre"),
-            (a) => a.importe
-        )
+    const claveDe = (a) => (!parte || parte.nombres.length > 1 ? a.tipo : String(a.nombre || "").trim() || "Sin nombre")
+    const importesDe = (lista) => vpMapaDe(lista, claveDe, (a) => a.importe)
     const importes = parte ? importesDe(apuntes) : vpAcumular(vpMesesDelPeriodo(periodo), campo)
     const delAnio = parte ? importesDe(apuntesDe(VP_ANIO)) : vpAcumular(vpDatos.mesesTodo, campo)
     return {
@@ -80,24 +79,27 @@ function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
             vpTexto(nombreDeCuenta(a.cuenta)),
             vpEuro(a.importe)
         ]),
-        partes: vpPartes(importes, delAnio),
+        claves: apuntes.map(claveDe),
+        importes,
+        delAnio,
         total: vpSuma(importes)
     }
 }
 
 /** Mensualidades o recurrentes: una fila por cada uno con lo cobrado en el periodo. */
 function vpPopupFijas(fijas, frecuencia, periodo) {
-    const importes = (meses) => {
+    const nombreDe = (fila) => fila.nombre || "Sin nombre"
+    const importesDe = (meses) => {
         const mapa = new Map()
         fijas.forEach((fila) => {
             const suma = meses.reduce((total, { key }) => total + parseEuroNumber(fila.meses?.[key] || ""), 0)
-            const nombre = fila.nombre || "Sin nombre"
+            const nombre = nombreDe(fila)
             mapa.set(nombre, (mapa.get(nombre) || 0) + suma)
         })
         return mapa
     }
     const meses = vpMesesDelPeriodo(periodo)
-    const delPeriodo = importes(meses)
+    const importes = importesDe(meses)
     return {
         columnas: ["Nombre", "Frecuencia", "Día", "Cuenta", "Estado", "Cuota", "En el periodo"],
         filas: fijas.map((fila) => [
@@ -109,8 +111,10 @@ function vpPopupFijas(fijas, frecuencia, periodo) {
             vpEuro(parseEuroNumber(fila.importe)),
             vpEuro(meses.reduce((total, { key }) => total + parseEuroNumber(fila.meses?.[key] || ""), 0))
         ]),
-        partes: vpPartes(delPeriodo, importes(vpDatos.meses)),
-        total: vpSuma(delPeriodo)
+        claves: fijas.map(nombreDe),
+        importes,
+        delAnio: importesDe(vpDatos.meses),
+        total: vpSuma(importes)
     }
 }
 
@@ -144,7 +148,9 @@ async function vpPopupTransferencias(periodo) {
             vpEuro(parseEuroNumber(t.comision)),
             vpEuro(parseEuroNumber(t.cantidad))
         ]),
-        partes: vpPartes(importes, porDestino(delAnio)),
+        claves: elegidas.map((t) => t.destino_nombre),
+        importes,
+        delAnio: porDestino(delAnio),
         total: vpSuma(importes)
     }
 }
@@ -165,7 +171,9 @@ async function vpPopupCuentas() {
             vpEuro(parseEuroNumber(c.salidas)),
             vpEuro(parseEuroNumber(c.saldo))
         ]),
-        partes: vpPartes(saldos, saldos),
+        claves: cuentas.map((c) => c.nombre),
+        importes: saldos,
+        delAnio: saldos,
         total: vpSuma(saldos)
     }
 }
@@ -269,14 +277,77 @@ function vpFiltrarPopup() {
     })
 }
 
-function vpPintarPopup(datos) {
-    const { filas, partes, total, tituloTotal = "Total" } = datos
+/**
+ * Lo que se enseña al entrar `nivel` veces en «Otras»: solo los conceptos que no
+ * cabían en los círculos anteriores, con sus filas y su total.
+ *
+ * @param {object} datos Lo que devuelve `datos` en VP_POPUPS: `claves` es el concepto
+ *     de cada fila; `importes` y `delAnio`, lo que recibe vpPartes. Los que traen sus
+ *     `partes` hechas no tienen «Otras».
+ */
+function vpNivelPopup(datos, nivel) {
+    if (datos.partes) return datos
+    const { filas, claves, importes, delAnio } = datos
+    const nombres = new Set(vpOrden(delAnio).slice(nivel * VP_COLORES))
+    const deEsteNivel = (mapa) => new Map([...mapa].filter(([nombre]) => nombres.has(nombre)))
+    const delNivel = deEsteNivel(importes)
+    return {
+        ...datos,
+        filas: nivel ? filas.filter((_fila, i) => nombres.has(claves[i])) : filas,
+        partes: vpPartes(delNivel, deEsteNivel(delAnio)),
+        total: nivel ? vpSuma(delNivel) : datos.total
+    }
+}
+
+/** Lo que va sobre el círculo: volver de «Otras» y elegir si se agrupa o salen todas. */
+function vpControlesDonutHtml(nivel, todas) {
+    const opcion = (valor, texto) =>
+        `<button type="button" class="vpAcceso" data-vp-todas="${valor}" aria-pressed="${valor === todas}">${texto}</button>`
+    return `<div class="vpDonutControles">
+        ${nivel ? '<button type="button" class="vpAcceso vpVolver">← Volver</button>' : ""}
+        <div class="vpAccesos" role="group" aria-label="Porciones del círculo">
+            ${opcion(false, "Agrupar en Otras")}${opcion(true, "Mostrar todas")}
+        </div>
+    </div>`
+}
+
+function vpPintarPopup(datos, nivel = 0) {
+    const visible = vpNivelPopup(datos, nivel)
+    // Sin porción «Otras» no hay nada que elegir.
+    const hayOtras = nivel > 0 || visible.partes.some((p) => p.nombres?.length > 1)
+    const todas = hayOtras && getChartPref(VP_TODAS_PREF, false)
+    if (todas) visible.partes = vpPartes(datos.importes, datos.delAnio, Infinity)
+    const { filas, total } = visible
+    const tituloTotal = nivel ? "Total otras" : datos.tituloTotal || "Total"
+    // Solo se entra en la porción que junta varios conceptos.
+    const partes = visible.partes.map((p) => ({ ...p, pulsable: p.nombres?.length > 1 }))
     vpPopup.querySelector(".gtPopupTotal").innerHTML =
         `${escapeHtml(tituloTotal)}: ${patrimonioImporte(total)} · ${filas.length} ${filas.length === 1 ? "fila" : "filas"}`
     vpPopup.querySelector(".vpPopupCuerpo").innerHTML = `
-        <section class="vpDonut vpDonutVertical" id="vpPopupDonut">${vpDonutCuerpoHtml()}</section>
-        <div class="vpTablaCaja">${vpTablaHtml(datos)}</div>`
-    vpPintarDonut("vpPopupDonut", partes, total, "Nada que dibujar en este periodo.", tituloTotal)
+        <section class="vpDonut vpDonutVertical" id="vpPopupDonut">
+            ${hayOtras ? vpControlesDonutHtml(nivel, todas) : ""}
+            ${vpDonutCuerpoHtml()}
+        </section>
+        <div class="vpTablaCaja">${vpTablaHtml(visible)}</div>`
+    // Aplazado: repintar destruye el gráfico, que aún está atendiendo la pulsación.
+    const entrar = () =>
+        queueMicrotask(() => {
+            vpPintarPopup(datos, nivel + 1)
+            vpPopup.querySelector(".vpVolver").focus()
+        })
+    vpPintarDonut("vpPopupDonut", partes, total, "Nada que dibujar en este periodo.", tituloTotal, entrar)
+    vpPopup.querySelectorAll("[data-vp-todas]").forEach((boton) =>
+        boton.addEventListener("click", () => {
+            const { vpTodas } = boton.dataset
+            setChartPref(VP_TODAS_PREF, vpTodas === "true")
+            vpPintarPopup(datos)
+            vpPopup.querySelector(`[data-vp-todas="${vpTodas}"]`).focus()
+        })
+    )
+    vpPopup.querySelector(".vpVolver")?.addEventListener("click", () => {
+        vpPintarPopup(datos, nivel - 1)
+        vpPopup.querySelector(".vpLeyenda button")?.focus()
+    })
     bindTableSort(vpPopup.querySelector(".vpPopupTabla"), null)
     vpFiltrarPopup()
 }

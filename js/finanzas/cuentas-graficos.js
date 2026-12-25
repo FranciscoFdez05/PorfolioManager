@@ -207,6 +207,8 @@ function cntSerieTotal(series) {
 // Fracción mínima del círculo que ocupa una porción: una cuenta con 3 € al lado
 // de otra con 30.000 € no se vería. El tooltip y la leyenda dan el valor real.
 const CNT_DONUT_MIN_FRACCION = 0.015
+// Lo que pueden sumar esos mínimos: con 40 porciones deformarían el reparto.
+const CNT_DONUT_MAX_MINIMOS = 0.15
 const CNT_DONUT_MAX_PARTES = 5
 const CNT_COLOR_OTRAS = "#64748b"
 
@@ -565,6 +567,7 @@ function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = 
     const total = datos.reduce((suma, p) => suma + p.valor, 0)
     if (!datos.length || total <= 0) return null
     const estilos = cntEstilosGrafica(canvas)
+    const minimo = total * Math.min(CNT_DONUT_MIN_FRACCION, CNT_DONUT_MAX_MINIMOS / datos.length)
     let resaltada = -1
 
     return new Chart(canvas, {
@@ -573,7 +576,7 @@ function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = 
             labels: datos.map((p) => p.etiqueta),
             datasets: [
                 {
-                    data: datos.map((p) => Math.max(p.valor, total * CNT_DONUT_MIN_FRACCION)),
+                    data: datos.map((p) => Math.max(p.valor, minimo)),
                     backgroundColor: datos.map((p) => p.color),
                     borderColor: estilos.fondo,
                     borderWidth: 2,
@@ -594,11 +597,12 @@ function cntPintarDonut(canvas, partes, alResaltar, { cutout = "76%", porcion = 
                 const indice = elementos.length ? elementos[0].index : -1
                 if (indice === resaltada) return
                 resaltada = indice
-                if (alPulsar) canvas.style.cursor = indice === -1 ? "" : "pointer"
+                if (alPulsar) canvas.style.cursor = indice === -1 || datos[indice].pulsable === false ? "" : "pointer"
                 alResaltar?.(indice === -1 ? null : datos[indice])
             },
             onClick: (_evento, elementos) => {
-                if (elementos.length) alPulsar?.(datos[elementos[0].index])
+                const parte = datos[elementos[0]?.index]
+                if (parte && parte.pulsable !== false) alPulsar?.(parte)
             },
             plugins: { legend: { display: false }, tooltip: { enabled: false } }
         }
