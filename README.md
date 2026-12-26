@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.6.0-blue" alt="Version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-6.7.0-blue" alt="Version"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -129,12 +129,13 @@ Secrets live in `.env` (copy `.env.example`; `./docker-setup` does it for you). 
 | Asset page › **Mercado** | Market cap, supply, FDV and volume; futures (open interest, funding) for crypto; trend and fundamentals for the rest |
 | **Activos › Fundamentales** | Table of your assets in the same format as Técnicos: last quarterly results against consensus (EPS and revenue surprise), next release date, year-over-year growth, analyst price target and next ex-dividend date; each row expands to show results, estimates, dividends and the latest headlines in the app language (click one for its summary). Three more views: a merged news feed, a monthly calendar with earnings, ex-dividend and dividend payment dates of the assets you hold, and **Macro**, an economic calendar like Investing's (CPI, GDP, jobs, rate decisions...) with importance, actual, forecast and previous, filterable by day or week, importance and country. Data from TradingView, no API key |
 | **Activos › Técnicos** | Screener of your assets: technical rating, ratios (P/E, P/B, EPS, ROE...) and, per row, moving averages, oscillators, pivots and performance. Each asset uses its own market provider (TradingView by default): when TradingView's scanner lacks a ticker, or the asset is priced with Yahoo Finance, the technical data is calculated from that provider's daily candles; providers without this data (Finnhub, EODHD, Alpha Vantage) show "Sin datos en <provider>" |
-| **Mi dinero › Cuentas / Movimientos / Cuenta remunerada** | Balance and history of each account, transfers and interest earned |
+| **Mi dinero › Cuentas / Movimientos / Cuenta remunerada** | Balance and history of each account, transfers and interest earned. **Paso a paso** follows the balance entry by entry |
 | **Mi dinero › Hipotecas / Compras financiadas** | Amortization schedule and metrics of each mortgage (fixed or variable with Euribor reviews and early repayments) and your instalment purchases (charged monthly as labelled recurring payments from the account you choose, with early repayments and a schedule of instalments) |
 | **Mi dinero › Patrimonio** | Net worth: investments, accounts and unmatured fixed income minus mortgages, instalment purchases and micro-loans, with the breakdown of each side |
 | **Mi dinero › Hipotecas › Simular amortización** | Compare a mortgage with a hypothetical early repayment, shortening the term or lowering the instalment, without saving anything |
 | **Mi dinero › Calendario › Vencimientos** | Maturities of your fixed income and bonds on the calendar, next to expenses, income and recurring payments |
 | **Vista general › Vista patrimonio** | Your money at a glance: net worth, savings rate, expense and income charts and upcoming payments. Click a slice to see only its entries, and **Otras** to break it down |
+| **··· › Wrapped del año** | Your year in review, out every 20 December: best and worst investments, or income, expenses and where the money went |
 | **Métricas › Dividendos** | Dividends per asset, by money received or by yield on what you have invested |
 | **Dividendos › Ingresos pasivos** | Dividends of the last 12 months, monthly average and yield on cost per asset and overall |
 | **Dividendos › Reinvertir** | A dividend can be marked as reinvested: it adds a "Reinvertido" purchase to the asset sheet that counts in the position and in FIFO |

@@ -46,7 +46,7 @@ from decimal import Decimal
 from core.cache_foto import CachePorFoto
 from core.centimos import escribirImporte, importeSql, leerImporte, leerImporteCanonico
 from core.db import getDb, transactional
-from core.dinero import ImporteInvalido, aDecimal, aDecimalONulo, aTexto, aTextoEs
+from core.dinero import ImporteInvalido, aDecimal, aDecimalONulo, aTexto, aTextoEs, redondear
 
 TIPOS = ("banco", "ahorro", "exchange", "broker", "metalico")
 ETIQUETAS_TIPO = {
@@ -113,7 +113,8 @@ def normalizarFecha(valor):
 
 def _importePositivo(valor, campo="cantidad"):
     try:
-        cantidad = aDecimal(valor, campo)
+        # Redondeada antes de comparar: 0,001 € se guardaría como 0,00 €.
+        cantidad = redondear(aDecimal(valor, campo))
     except ImporteInvalido:
         raise CuentaInvalida("La cantidad no es un número válido") from None
     if cantidad <= 0:
@@ -520,11 +521,25 @@ def modificarCuenta(
     etiquetas extra (`None` deja cada uno como está; `remunerada=''` la
     desvincula). El identificador no cambia con el tipo: solo se usó para
     crearlo. La cuenta de ahorro principal no deja de serlo: la ventana de
-    ahorro guarda su configuración con ella."""
+    ahorro guarda su configuración con ella.
+
+    Quitar la fecha de inicio sin cambiar el saldo inicial lo recalcula: era el
+    saldo de ese día, que ya incluye la historia que vuelve a contar. El saldo
+    de hoy no cambia."""
     conn = getDb()
     cuenta = obtenerCuenta(cuentaId, conn)
     if cuenta is None:
         raise CuentaInvalida("La cuenta no existe")
+
+    if inicio is not None:
+        inicio = _normalizarInicio(inicio)
+        mismoSaldo = saldoInicial is None or _decimal(_saldoInicial(saldoInicial)) == _decimal(cuenta["saldo_inicial"])
+        if cuenta["inicio"] and not inicio and mismoSaldo:
+            # Aquí y no arriba: cuentas_historico importa este módulo. Y antes de
+            # escribir nada: puede pedir el cambio de divisa a la red.
+            from stores.cuentas_historico import saldoDePartida
+
+            saldoInicial = saldoDePartida(cuentaId, conn)
 
     if nombre is not None:
         nombre = normalizarNombre(nombre)
@@ -541,7 +556,7 @@ def modificarCuenta(
         )
 
     if inicio is not None:
-        conn.execute("UPDATE cuentas SET inicio = ? WHERE id = ?", (_normalizarInicio(inicio), cuentaId))
+        conn.execute("UPDATE cuentas SET inicio = ? WHERE id = ?", (inicio, cuentaId))
 
     if tipo is not None or etiquetas is not None:
         nuevoTipo = _normalizarTipo(tipo) if tipo is not None else cuenta["tipo"]
@@ -569,8 +584,9 @@ def modificarCuenta(
 def reiniciarCuentas(fecha, saldosNuevos):
     """Empieza a llevar varias cuentas desde `fecha` con el saldo que tenían ese día.
 
-    Para cuando las cuentas llegaron después que Gastos e Ingresos: lo anterior
-    deja de contar en ellas, pero no se borra nada.
+    Para cuando las cuentas llegaron después que Gastos e Ingresos: el saldo parte
+    del real de ese día. Lo anterior no se borra ni lo cambia, y las cifras de
+    un periodo que empieza antes se calculan hacia atrás desde él.
 
     Args:
         fecha: Día (dd-mm-aaaa o aaaa-mm-dd) al final del cual tenían esos saldos.
@@ -580,8 +596,9 @@ def reiniciarCuentas(fecha, saldosNuevos):
         Las cuentas reiniciadas, ya actualizadas.
 
     Raises:
-        CuentaInvalida: si la fecha o algún saldo no valen, o una cuenta no
-            existe. No se guarda ninguna: o todas o ninguna.
+        CuentaInvalida: si la fecha o algún saldo no valen (tampoco vacío: una
+            cuenta sin dinero se dice con un 0), o una cuenta no existe. No se
+            guarda ninguna: o todas o ninguna.
     """
     if not isinstance(saldosNuevos, dict) or not saldosNuevos:
         raise CuentaInvalida("Indica el saldo de al menos una cuenta")
@@ -589,13 +606,16 @@ def reiniciarCuentas(fecha, saldosNuevos):
     if not inicio:
         raise CuentaInvalida("Indica la fecha de inicio")
     conn = getDb()
-    existentes = {c["id"] for c in listarCuentas(conn)}
+    existentes = {c["id"]: c["nombre"] for c in listarCuentas(conn)}
     # Validar todo antes de escribir nada.
     preparados = []
     for cuentaId, saldo in saldosNuevos.items():
         if cuentaId not in existentes:
             raise CuentaInvalida("Alguna de las cuentas no existe")
-        preparados.append((cuentaId, escribirImporte(_saldoInicial(saldo))))
+        inicial = _saldoInicial(saldo)
+        if not inicial:
+            raise CuentaInvalida(f"Escribe el saldo de «{existentes[cuentaId]}» (0 si estaba vacía)")
+        preparados.append((cuentaId, escribirImporte(inicial)))
     for cuentaId, (inicialCent, inicialLegado) in preparados:
         conn.execute(
             "UPDATE cuentas SET saldo_inicial = ?, saldo_inicial_cent = ?, inicio = ? WHERE id = ?",
@@ -696,7 +716,7 @@ def _comision(valor):
     if valor is None or str(valor).strip() == "":
         return ""
     try:
-        importe = aDecimal(valor, "comisión")
+        importe = redondear(aDecimal(valor, "comisión"))
     except ImporteInvalido:
         raise CuentaInvalida("La comisión no es un número válido") from None
     if importe < 0:

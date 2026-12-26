@@ -36,6 +36,9 @@ MAX_CAMPO_CLIENTE = 2000
 
 _NIVELES = {"CRITICAL": 50, "ERROR": 40, "WARNING": 30, "INFO": 20, "DEBUG": 10}
 _MARCA_HANDLER = "registroInternoArchivo"
+# Delante de cada línea del stack del navegador: ese texto lo escribe el cliente, y
+# sin la marca podría pasar por una entrada propia del log.
+_PREFIJO_STACK = "    | "
 
 _procesoActivo: str | None = None
 _erroresCliente: deque[float] = deque()
@@ -119,6 +122,8 @@ def estadoArchivos() -> list[dict]:
 
 
 def _nivelDeLinea(linea: str) -> int:
+    if linea.startswith(_PREFIJO_STACK):
+        return 0
     for nombre, valor in _NIVELES.items():
         if f"[{nombre}]" in linea:
             return valor
@@ -161,7 +166,14 @@ def leerCola(proceso: str, maxLineas: int = LINEAS_POR_DEFECTO, nivelMinimo: str
 
 
 def _recortar(valor: object) -> str:
-    return str(valor if valor is not None else "")[:MAX_CAMPO_CLIENTE].replace("\r", " ")
+    """Campo del navegador en una sola línea, para que no pueda falsificar entradas del log."""
+    return " ".join(str(valor if valor is not None else "")[:MAX_CAMPO_CLIENTE].splitlines())
+
+
+def _recortarStack(valor: object) -> str:
+    """Stack del navegador, que sí ocupa varias líneas, con cada una marcada."""
+    lineas = str(valor if valor is not None else "")[:MAX_CAMPO_CLIENTE].splitlines()
+    return "\n".join(_PREFIJO_STACK + linea for linea in lineas)
 
 
 def registrarErrorCliente(datos: dict) -> bool:
@@ -185,7 +197,7 @@ def registrarErrorCliente(datos: dict) -> bool:
         _recortar(datos.get("origen")),
         _recortar(datos.get("pagina")),
         _recortar(datos.get("contexto")),
-        _recortar(datos.get("stack")),
+        _recortarStack(datos.get("stack")),
     )
     return True
 

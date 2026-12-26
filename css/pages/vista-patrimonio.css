@@ -173,6 +173,11 @@ html[data-theme="light"] .vpPopup {
     width: 180px;
 }
 
+#vpActionsMenu .pageActionsItem:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
 .vpDosColumnas {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));

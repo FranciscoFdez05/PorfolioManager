@@ -10,6 +10,16 @@
                 <span class="ajustesSwitch"><input type="checkbox" id="vpInversionEsGasto" checked disabled><span class="ajustesSwitchTrack"></span></span>
             </label>
             <div class="vpPeriodo"><select id="vpPeriodo" aria-label="Periodo"></select></div>
+            <div class="pageActionsMenu" id="vpActionsMenu">
+                <button class="pageActionsMenuTrigger" type="button" aria-label="Opciones" aria-haspopup="true">···</button>
+                <div class="pageActionsDropdown" id="vpActionsDropdown">
+                    <button class="pageActionsItem" type="button" data-wrapped="dinero">Wrapped del año</button>
+                    <div class="pageActionsDivider"></div>
+                    <button class="pageActionsItem" type="button" data-abrir-categorias>Gestionar categorías</button>
+                    <button id="vpCsvBtn" class="pageActionsItem" type="button" disabled>Descargar CSV</button>
+                    <button id="vpInformeBtn" class="pageActionsItem" type="button">Descargar informe (PDF)</button>
+                </div>
+            </div>
         </div>
     </header>
 

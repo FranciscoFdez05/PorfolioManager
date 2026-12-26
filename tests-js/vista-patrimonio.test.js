@@ -352,19 +352,31 @@ describe("initVistaPatrimonioLogic", () => {
             expect(popup().querySelectorAll(".vpLeyenda button")).toHaveLength(1)
 
             await entrar("Otras 12")
-            expect(etiquetas()).toEqual(["N8", "N9", "N10", "N11", "N12", "N13", "N14", "N15", "Otras 4"])
+            // Salen las doce, sin otra «Otras» dentro.
+            expect(etiquetas()).toEqual(Array.from({ length: 12 }, (_, i) => `N${i + 8}`))
+            expect(popup().querySelectorAll(".vpLeyenda button")).toHaveLength(0)
             expect(filas()).toHaveLength(12)
             expect(totalPopup()).toContain(formatEuro(1038))
 
-            await entrar("Otras 4")
-            expect(etiquetas()).toEqual(["N16", "N17", "N18", "N19"])
-            expect(filas()).toHaveLength(4)
-
-            popup().querySelector(".vpVolver").click()
             popup().querySelector(".vpVolver").click()
             expect(etiquetas()).toContain("Otras 12")
             expect(filas()).toHaveLength(20)
             expect(popup().querySelector(".vpVolver")).toBeNull()
+        })
+
+        it("desde la «Otras» de la página salen todos sus conceptos sin volver a agrupar", async () => {
+            const nombres = Array.from({ length: 12 }, (_, i) => `T${i}`)
+            const rows = nombres.map((tipo, i) => ({
+                fecha: "02-06-2026",
+                nombre: "x",
+                tipo,
+                cantidad: `${100 - i},00`
+            }))
+            vpDatosDePrueba().gastos = { months: { junio: { rows } } }
+            await vpAbrirPopup("gastos", null, { etiqueta: "Otras 12", nombres })
+            const etiquetas = [...popup().querySelectorAll(".vpLeyenda li")].map((li) => li.dataset.etiqueta)
+            expect(etiquetas).toEqual(nombres)
+            expect(popup().querySelector("[data-vp-todas]")).toBeNull()
         })
 
         it("«Mostrar todas» da una porción a cada concepto y se recuerda", async () => {

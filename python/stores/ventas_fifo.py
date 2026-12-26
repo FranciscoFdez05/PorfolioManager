@@ -984,6 +984,8 @@ def _calcularTodoSinCache():
         "lotes_vivos": lotesVivos,
         "permutas": permutas,
         "canjes": canjesPorAnio,
+        # Todas las transmisiones, también las que no declaran (ficha y operaciones).
+        "resultados": list(resultadosPorRef.values()),
     }
 
 

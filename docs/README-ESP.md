@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.6.0-blue" alt="Versión"></a>
+  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.7.0-blue" alt="Versión"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -129,12 +129,13 @@ Los secretos van en `.env` (copia `.env.example`; `./docker-setup` lo hace por t
 | Ficha de un activo › **Mercado** | Capitalización, suministro, FDV y volumen; futuros (interés abierto, financiación) en cripto; tendencia y fundamentales en el resto |
 | **Activos › Fundamentales** | Tabla de tus activos con el mismo formato que Técnicos: último trimestre frente al consenso (sorpresa en BPA y ventas), próximos resultados, crecimiento interanual, precio objetivo de los analistas y próximo ex-dividendo; cada fila se despliega con resultados, estimaciones, dividendos y los últimos titulares en el idioma de la app (pulsa uno para ver su resumen). Tres vistas más: todas las noticias juntas, un calendario mensual con fechas de resultados, ex-dividendo y pago de dividendo de los activos que tienes, y **Macro**, un calendario económico como el de Investing (IPC, PIB, empleo, tipos de interés...) con importancia, dato real, previsión y anterior, filtrable por día o semana, importancia y país. Datos de TradingView, sin clave |
 | **Activos › Técnicos** | Screener de tus activos: rating técnico, ratios (PER, P/VC, BPA, ROE...) y, por fila, medias móviles, osciladores, pivotes y rendimiento. Cada activo usa su propio proveedor de mercado (TradingView por defecto): si el scanner de TradingView no tiene el ticker, o el activo cotiza con Yahoo Finance, el técnico se calcula con las velas diarias de ese proveedor; los proveedores sin estos datos (Finnhub, EODHD, Alpha Vantage) muestran "Sin datos en <proveedor>" |
-| **Mi dinero › Cuentas / Movimientos / Cuenta remunerada** | Saldo e histórico de cada cuenta, transferencias e intereses cobrados |
+| **Mi dinero › Cuentas / Movimientos / Cuenta remunerada** | Saldo e histórico de cada cuenta, transferencias e intereses cobrados. **Paso a paso** sigue el saldo movimiento a movimiento |
 | **Mi dinero › Hipotecas / Compras financiadas** | Cuadro de amortización y métricas de cada hipoteca (fija o variable con revisiones de Euríbor y amortizaciones anticipadas) y tus compras a plazos (se cobran cada mes como mensualidades etiquetadas desde la cuenta que elijas, con pagos anticipados y calendario de cuotas) |
 | **Mi dinero › Patrimonio** | Patrimonio neto: inversiones, cuentas y renta fija sin vencer menos hipotecas, compras financiadas y microcréditos, con el desglose de cada lado |
 | **Mi dinero › Hipotecas › Simular amortización** | Compara una hipoteca con un pago anticipado hipotético, acortando el plazo o bajando la cuota, sin guardar nada |
 | **Mi dinero › Calendario › Vencimientos** | Vencimientos de tu renta fija y bonos en el calendario, junto a gastos, ingresos y pagos recurrentes |
 | **Vista general › Vista patrimonio** | Tu dinero de un vistazo: patrimonio neto, tasa de ahorro, gráficos de gastos e ingresos y próximos pagos. Pulsa una porción para ver solo sus apuntes, y **Otras** para desglosarla |
+| **··· › Wrapped del año** | El resumen de tu año, cada 20 de diciembre: mejores y peores inversiones, o ingresos, gastos y en qué se fue el dinero |
 | **Métricas › Dividendos** | Dividendos por activo, por dinero cobrado o por rendimiento sobre lo invertido |
 | **Dividendos › Ingresos pasivos** | Dividendos de los últimos 12 meses, media mensual y rentabilidad sobre coste por activo y global |
 | **Dividendos › Reinvertir** | Un dividendo se puede marcar como reinvertido: añade a la ficha del activo una compra «Reinvertido» que cuenta en la posición y en el FIFO |

@@ -65,14 +65,21 @@ describe("cntDesglose", () => {
         expect(grupos.enviadas).toBe(307)
     })
 
-    it("lo anterior al inicio de la cuenta no cuenta ni en el periodo ni en el saldo de partida", () => {
+    it("lo anterior al inicio de la cuenta cuenta en su periodo sin cambiar el saldo final", () => {
         const movimientos = [
+            // Sin día no se sabe de cuándo es: no cuenta en ningún periodo.
+            mov("ingreso", "entrada", "9.00", "", { anterior: true }),
             mov("ingreso", "entrada", "100.00", "2026-01-05", { anterior: true }),
             mov("gasto", "salida", "30.00", "2026-02-05")
         ]
 
-        expect(cntDesglose(movimientos, null, 500)).toMatchObject({ inicio: 500, final: 470 })
+        expect(cntDesglose(movimientos, null, 500)).toMatchObject({
+            inicio: 400,
+            final: 470,
+            grupos: { ingresos: 100, gastos: 30 }
+        })
         expect(cntDesglose(movimientos, t(2026, 2, 1), 500)).toMatchObject({ inicio: 500, final: 470 })
+        expect(cntTotalesLista(movimientos)).toMatchObject({ entradas: 100, salidas: 30 })
     })
 
     it("lo pendiente no cuenta", () => {

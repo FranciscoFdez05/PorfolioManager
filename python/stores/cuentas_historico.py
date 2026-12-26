@@ -14,8 +14,12 @@ tiempo. Cada movimiento cae en su día, con la misma regla que `saldos`
     partida, junto al saldo inicial.
 
 Lo que tiene un día posterior a hoy todavía no ha pasado y no cuenta. En una
-cuenta con fecha de inicio, tampoco lo de ese día o anterior (ni lo que no
-tiene día): su saldo inicial ya lo incluye.
+cuenta con fecha de inicio, el saldo inicial es el del final de ese día: lo
+anterior no cambia el saldo de hoy, pero la serie sigue hacia atrás desde él,
+descontando cada movimiento (la misma regla que `cuentas_store.saldosDelMes`).
+Así un reinicio a mitad de año no borra de las cifras del año los meses
+anteriores. Lo que no tiene día no cuenta en esas cuentas: no se sabe a qué lado
+del inicio cae.
 
 `movimientosDetallados` recorre los mismos movimientos, uno a uno, para la
 ventana de una cuenta: así su lista y su saldo tras cada movimiento cuadran por
@@ -80,11 +84,15 @@ class _Acumulador:
             return
         anterior = esAnteriorAlInicio(self.inicios, cuentaId, dia)
         self._registrar(cuentaId, dia, importe, posicion, {**(detalle or {}), "anterior": anterior})
-        if anterior:
-            return
+        conSigno = importe if posicion == 0 else -importe
         if dia is _SIN_DIA:
-            self.base[cuentaId] += importe if posicion == 0 else -importe
+            if not anterior:
+                self.base[cuentaId] += conSigno
             return
+        if anterior:
+            # El saldo inicial ya lo incluye: se descuenta de la partida para que
+            # la serie, al llegar al día de inicio, valga justo ese saldo.
+            self.base[cuentaId] -= conSigno
         self.porDia[cuentaId][dia][posicion] += importe
 
     def _registrar(
@@ -257,14 +265,15 @@ def _serie(
     base: Decimal, dias: dict[datetime.date, list[Decimal]], hoy: datetime.date, inicio: datetime.date | None = None
 ) -> list[dict]:
     """Puntos `{fecha, entradas, salidas, saldo}` ordenados, del punto de
-    partida (solo el saldo inicial) hasta hoy. La partida es la fecha de inicio
-    de la cuenta si la tiene, o el día anterior al primer movimiento."""
+    partida hasta hoy. La partida es el día anterior al primer movimiento. Una
+    cuenta con fecha de inicio tiene siempre un punto ese día, con su saldo
+    inicial; si no hay nada anterior, la serie empieza en él."""
     saldo = base
+    if inicio is not None:
+        dias = {min(inicio, hoy): [_CERO, _CERO], **dias}
     fechas = sorted(dias)
     puntos = []
-    if inicio is not None:
-        puntos.append({"fecha": min(inicio, hoy), "entradas": _CERO, "salidas": _CERO, "saldo": saldo})
-    elif fechas:
+    if fechas and any(dias[fechas[0]]):
         puntos.append({"fecha": fechas[0] - datetime.timedelta(days=1), "entradas": _CERO, "salidas": _CERO, "saldo": saldo})
     for fecha in fechas:
         entradas, salidas = dias[fecha]
@@ -333,8 +342,8 @@ def movimientosDetallados(
         mensualidad, recurrente, transferencia, comision, interes, dividendo),
         `kind` (entrada o salida), `cantidad`, `saldo` (textos canónicos),
         `dia` (aaaa-mm-dd, vacío si no tiene), `year`, `month`, `pendiente`,
-        `anterior` (de antes de la fecha de inicio de la cuenta: no cuenta y
-        su `saldo` va vacío) y el detalle de su origen (`id`, `fecha`,
+        `anterior` (de antes de la fecha de inicio de la cuenta: ya está en
+        el saldo inicial y su `saldo` va vacío) y el detalle de su origen (`id`, `fecha`,
         `nombre`, `contraparte`, `nota`).
     """
     conn = conn or getDb()
@@ -368,6 +377,32 @@ def movimientosDetallados(
             "pendiente": not anterior and dia is not _SIN_DIA and dia > hoy,
         })
     return resultado
+
+
+def saldoDePartida(cuentaId: str, conn=None, aEuros: Callable | None = None) -> Decimal:
+    """Saldo inicial que tendría una cuenta con fecha de inicio si se le quitara.
+
+    Es el saldo del día de inicio menos todo lo que ese saldo ya incluye. Con él,
+    volver a contar la historia entera da el mismo saldo de hoy; dejar el saldo
+    del día de inicio la contaría dos veces.
+
+    Args:
+        cuentaId: Identificador de una cuenta que existe.
+        conn: Conexión a la base de datos; por defecto la del portfolio activo.
+        aEuros: Conversión `(importe, moneda) -> Decimal` para los dividendos.
+
+    Returns:
+        El saldo inicial equivalente, sin redondear.
+    """
+    conn = conn or getDb()
+    cuentas = listarCuentas(conn)
+    registro = _Registro(cuentas, cuentaId)
+    _recorrer(conn, registro, _SIN_LIMITE, aEuros, {})
+    saldo = next(_decimal(c["saldo_inicial"]) for c in cuentas if c["id"] == cuentaId)
+    for movimiento in registro.movimientos:
+        if movimiento["anterior"]:
+            saldo -= movimiento["importe"] if movimiento["kind"] == "entrada" else -movimiento["importe"]
+    return saldo
 
 
 SIN_CATEGORIA = "Sin categoría"

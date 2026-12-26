@@ -154,8 +154,16 @@ function getCuentaAhorroMovs() {
     return cuentaAhorroMovs.filter((m) => m.cuenta === cuentaAhorroCuenta)
 }
 
-function getCuentaAhorroSaldoInicial() {
-    return parseEuroNumber(getCuentaAhorroActual()?.saldo_inicial || "")
+/**
+ * Saldo con el que empieza la historia de la cuenta. Con fecha de inicio, el
+ * inicial es el de ese día y ya incluye lo anterior: se descuenta, para que
+ * cada año cuente lo suyo sin que cambie el saldo de hoy.
+ * @param {Array<{importe: number, anterior: boolean}>} flows De buildCuentaAhorroFlows.
+ * @param {string} [saldoInicial]
+ * @returns {number}
+ */
+function getCuentaAhorroSaldoInicial(flows, saldoInicial = getCuentaAhorroActual()?.saldo_inicial) {
+    return flows.filter((f) => f.anterior).reduce((saldo, f) => saldo - f.importe, parseEuroNumber(saldoInicial || ""))
 }
 
 // ── Datos ────────────────────────────────────────────────────────────────
@@ -291,41 +299,49 @@ function cuentaAhorroAntesDelInicio(p, inicio = getCuentaAhorroActual()?.inicio)
     return new Date(Number(p.year), p.month, p.day || 1).getTime() <= new Date(anio, mes - 1, dia).getTime()
 }
 
-// Todo lo que entra o sale de la cuenta seleccionada, con su año y mes.
+// Todo lo que entra o sale de la cuenta seleccionada, con su año y mes. Lo de
+// antes de su fecha de inicio va marcado: ya está en el saldo inicial.
 function buildCuentaAhorroFlows() {
     const flows = []
 
     getCuentaAhorroMovs().forEach((m) => {
         const month = CUENTA_AHORRO_MONTH_KEYS.indexOf(m.month)
-        // Lo que aún no ha llegado su día no está todavía en la cuenta, y lo de
-        // antes de su fecha de inicio ya está en el saldo inicial.
-        if (month < 0 || m.pendiente || m.anterior) return
+        // Lo que aún no ha llegado su día no está todavía en la cuenta.
+        if (month < 0 || m.pendiente) return
         const sign = m.kind === "salida" ? -1 : 1
         flows.push({
             type: "aporte",
             year: m.year,
             month,
-            importe: sign * parseEuroNumber(m.cantidad || "")
+            importe: sign * parseEuroNumber(m.cantidad || ""),
+            anterior: Boolean(m.anterior)
         })
     })
 
     getCuentaAhorroRemuneradasVinculadas().forEach((cuenta) => {
         ;(cuenta.rows || []).forEach((row) => {
             const p = splitCuentaAhorroFecha(row.fecha)
-            if (!p || !cuentaAhorroYaOcurrido(p) || cuentaAhorroAntesDelInicio(p)) return
+            if (!p || !cuentaAhorroYaOcurrido(p)) return
             flows.push({
                 type: "remunerada",
                 year: p.year,
                 month: p.month,
-                importe: parseEuroNumber(row.acumulado || "") - parseEuroNumber(row.impuestos || "")
+                importe: parseEuroNumber(row.acumulado || "") - parseEuroNumber(row.impuestos || ""),
+                anterior: cuentaAhorroAntesDelInicio(p)
             })
         })
     })
 
     cuentaAhorroDivEur.forEach(({ row, importe }) => {
         const p = splitCuentaAhorroFecha(row.fecha)
-        if (!p || !cuentaAhorroYaOcurrido(p) || cuentaAhorroAntesDelInicio(p)) return
-        flows.push({ type: "dividendo", year: p.year, month: p.month, importe })
+        if (!p || !cuentaAhorroYaOcurrido(p)) return
+        flows.push({
+            type: "dividendo",
+            year: p.year,
+            month: p.month,
+            importe,
+            anterior: cuentaAhorroAntesDelInicio(p)
+        })
     })
 
     return flows
@@ -602,7 +618,7 @@ function renderCuentaAhorroSummary() {
     const hastaAnio = flows.filter((f) => Number(f.year) <= year)
     const delAnio = flows.filter((f) => Number(f.year) === year)
 
-    const saldoInicial = getCuentaAhorroSaldoInicial()
+    const saldoInicial = getCuentaAhorroSaldoInicial(flows)
     const saldo = saldoInicial + sum(hastaAnio.filter((f) => f.type === "aporte"))
     const anadido = sum(delAnio.filter((f) => f.type === "aporte" && f.importe > 0))
     const retirado = -sum(delAnio.filter((f) => f.type === "aporte" && f.importe < 0))

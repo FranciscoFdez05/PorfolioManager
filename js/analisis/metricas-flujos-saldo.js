@@ -22,6 +22,25 @@ function mCuentaDeMovimiento(cuenta) {
     return cuenta && existe ? cuenta : M_CUENTA_BANCO
 }
 
+/**
+ * Día del mes en que cuenta un apunte, con la regla del servidor
+ * (`cuentas_store._diaEfectivo`): el de su fecha si cae en ese mes; si no, el 1.
+ * @param {string} fecha dd-mm-aaaa o aaaa-mm-dd.
+ * @param {string|number} year
+ * @param {number} monthIdx Mes de la fila, de 0 a 11.
+ * @returns {number}
+ */
+function mDiaDelMes(fecha, year, monthIdx) {
+    const partes = String(fecha || "")
+        .trim()
+        .split(/[-/.]/)
+        .map(Number)
+    if (partes.length !== 3) return 1
+    const [anio, mes, dia] = partes[0] > 31 ? partes : [...partes].reverse()
+    const diasDelMes = new Date(Number(year), monthIdx + 1, 0).getDate()
+    return anio === Number(year) && mes === monthIdx + 1 && dia >= 1 && dia <= diasDelMes ? dia : 1
+}
+
 function mComputeSaldoMesSeries(ingresosYearData, gastosYearData, year, monthKey, cuentaSel, saldosMes) {
     const monthIdx = M_GASTOS_KEYS.indexOf(monthKey)
     const daysInMonth = new Date(Number(year), monthIdx + 1, 0).getDate()
@@ -33,10 +52,7 @@ function mComputeSaldoMesSeries(ingresosYearData, gastosYearData, year, monthKey
 
     const deltaPorDia = Array(daysInMonth + 1).fill(0)
     const movs = Array.from({ length: daysInMonth + 1 }, () => [])
-    const dayOf = (fecha) => {
-        const d = parseInt(String(fecha || "").split("-")[0], 10)
-        return d >= 1 && d <= daysInMonth ? d : 1
-    }
+    const dayOf = (fecha) => mDiaDelMes(fecha, year, monthIdx)
     const diaCobro = (dia) => Math.min(Number(normalizeMensualidadDia(dia)) || 1, daysInMonth)
     const anotar = (d, nombre, importe) => {
         deltaPorDia[d] += importe
@@ -45,23 +61,24 @@ function mComputeSaldoMesSeries(ingresosYearData, gastosYearData, year, monthKey
 
     ;(ingresosYearData?.recurrentes || []).forEach((r) => {
         const val = parseEuroNumber(r.meses?.[monthKey] || "")
-        if (val <= 0 || !esDeLaCuenta(r.cuentasCobro?.[monthKey] || r.cuenta)) return
+        // Un importe negativo (una devolución) también mueve el saldo, como en el servidor.
+        if (!val || !esDeLaCuenta(r.cuentasCobro?.[monthKey] || r.cuenta)) return
         anotar(diaCobro(r.diaCobro), r.nombre || "Ingreso recurrente", val)
     })
     ;(ingresosYearData?.months?.[monthKey]?.rows || []).forEach((row) => {
         const val = parseEuroNumber(row.cantidad || "")
-        if (val <= 0 || !esDeLaCuenta(row.cuenta)) return
+        if (!val || !esDeLaCuenta(row.cuenta)) return
         anotar(dayOf(row.fecha), row.nombre || row.tipo || "Ingreso", val)
     })
 
     ;(gastosYearData?.mensualidades || []).forEach((m) => {
         const val = parseEuroNumber(m.meses?.[monthKey] || "")
-        if (val <= 0 || !esDeLaCuenta(m.cuentasCobro?.[monthKey] || m.cuenta)) return
+        if (!val || !esDeLaCuenta(m.cuentasCobro?.[monthKey] || m.cuenta)) return
         anotar(diaCobro(getMensualidadDiaMes(m, monthKey)), m.nombre || "Mensualidad", -val)
     })
     ;(gastosYearData?.months?.[monthKey]?.rows || []).forEach((row) => {
         const val = parseEuroNumber(row.cantidad || "")
-        if (val <= 0 || !esDeLaCuenta(row.cuenta)) return
+        if (!val || !esDeLaCuenta(row.cuenta)) return
         anotar(dayOf(row.fecha), row.nombre || row.tipo || "Gasto", -val)
     })
 

@@ -1,8 +1,8 @@
 """Fecha de inicio de las cuentas («Reiniciar cuentas»).
 
 Las cuentas llegaron después que Gastos e Ingresos. Con una fecha de inicio, el
-saldo inicial es el del final de ese día y solo cuenta lo posterior; lo de antes
-no se borra: sigue en Gastos e Ingresos y la lista de la cuenta lo marca.
+saldo inicial es el del final de ese día y solo lo cambia lo posterior; lo de
+antes no se borra: las series lo recorren hacia atrás desde ese saldo.
 """
 
 import datetime
@@ -75,15 +75,71 @@ def test_intereses_y_dividendos_anteriores_no_cuentan(conn):
     assert resultado["broker"]["dividendos"] == Decimal("8.25")
 
 
-def test_historico_empieza_en_el_inicio_y_acaba_en_el_saldo(conn):
+def _serie(conn, cuentaId, hoy=HOY):
     from stores.cuentas_historico import historicoSaldos
+
+    return historicoSaldos(conn, hoy=hoy, aEuros=_aEuros)[cuentaId]
+
+
+def _saldoEl(serie, dia):
+    """Saldo al terminar `dia` según la serie (la partida, si es anterior a todo)."""
+    return next((p["saldo"] for p in reversed(serie) if p["fecha"] <= dia), serie[0]["saldo"])
+
+
+def test_historico_pasa_por_el_saldo_del_inicio_y_acaba_en_el_de_hoy(conn):
     from stores.cuentas_store import reiniciarCuentas
 
     reiniciarCuentas("01-03-2026", {"banco": "500"})
-    serie = historicoSaldos(conn, hoy=HOY, aEuros=_aEuros)["banco"]
+    serie = _serie(conn, "banco")
 
-    assert serie[0] == {"fecha": datetime.date(2026, 3, 1), "entradas": Decimal(0), "salidas": Decimal(0), "saldo": Decimal("500")}
+    assert _saldoEl(serie, datetime.date(2026, 3, 1)) == Decimal("500")
     assert serie[-1]["saldo"] == _saldos(conn)["banco"]["saldo"]
+
+
+def test_un_reinicio_a_mitad_de_anio_conserva_los_flujos_del_anio(conn):
+    from stores.cuentas_store import reiniciarCuentas
+
+    def flujos(serie):
+        return {p["fecha"]: (p["entradas"], p["salidas"]) for p in serie if p["entradas"] or p["salidas"]}
+
+    antes = _serie(conn, "banco")
+    reiniciarCuentas("15-02-2026", {"banco": "500"})
+    despues = _serie(conn, "banco")
+
+    assert flujos(despues) == flujos(antes)
+    finDeAnio = datetime.date(2025, 12, 31)
+    assert despues[-1]["saldo"] - _saldoEl(despues, finDeAnio) == antes[-1]["saldo"] - _saldoEl(antes, finDeAnio)
+
+
+def test_sin_movimientos_anteriores_la_serie_empieza_en_el_inicio(tempDb):
+    from core.db import getDb
+    from stores.cuentas_store import reiniciarCuentas
+
+    reiniciarCuentas("01-03-2026", {"ahorro": "50"})
+    serie = _serie(getDb(), "ahorro")
+    assert [(p["fecha"], p["saldo"]) for p in serie] == [
+        (datetime.date(2026, 3, 1), Decimal("50")), (HOY, Decimal("50")),
+    ]
+
+
+@pytest.mark.parametrize("inicio", ["31-12-2025", "01-01-2026", "15-02-2026", "01-03-2026", "20-03-2026"])
+def test_todas_las_vistas_cuadran_tras_reiniciar(conn, inicio):
+    """Saldo, histórico, Métricas y lista de la cuenta cuentan el mismo dinero."""
+    from stores.cuentas_historico import movimientosDetallados
+    from stores.cuentas_store import reiniciarCuentas, saldosDelMes
+
+    reiniciarCuentas(inicio, {"banco": "500", "ahorro": "-20,5", "broker": "0"})
+    saldos = _saldos(conn)
+    for cuentaId in saldos:
+        serie = _serie(conn, cuentaId)
+        assert serie[-1]["saldo"] == saldos[cuentaId]["saldo"], cuentaId
+        contados = [m for m in movimientosDetallados(cuentaId, conn, hoy=HOY, aEuros=_aEuros)
+                    if not m["anterior"] and not m["pendiente"]]
+        if contados:
+            assert Decimal(contados[-1]["saldo"]) == pytest.approx(saldos[cuentaId]["saldo"], abs=Decimal("0.01"))
+        for mes, vispera in (("enero", (2025, 12, 31)), ("febrero", (2026, 1, 31)), ("marzo", (2026, 2, 28))):
+            inicial = saldosDelMes("2026", mes, conn, aEuros=_aEuros)[cuentaId]["inicial"]
+            assert _saldoEl(serie, datetime.date(*vispera)) == inicial, (cuentaId, mes)
 
 
 def test_detallados_marcan_lo_anterior_y_cuadran(conn):
@@ -114,14 +170,57 @@ def test_reiniciar_valida_todo_antes_de_guardar(conn):
     assert obtenerCuenta("banco", conn)["inicio"] == ""
 
 
-def test_quitar_la_fecha_vuelve_a_contar_toda_la_historia(conn):
+@pytest.mark.parametrize("saldoEnviado", [None, "500", "500,00"])
+def test_quitar_la_fecha_cuenta_la_historia_sin_duplicarla(conn, saldoEnviado):
+    from stores.cuentas_store import modificarCuenta, reiniciarCuentas
+
+    # El formulario manda siempre el saldo inicial, aunque no se haya tocado.
+    entradas = _saldos(conn)["banco"]["entradas"]
+    reiniciarCuentas("01-03-2026", {"banco": "500"})
+    antes = _saldos(conn)["banco"]["saldo"]
+    modificarCuenta("banco", inicio="", saldoInicial=saldoEnviado)
+
+    banco = _saldos(conn)["banco"]
+    assert banco["saldo"] == antes
+    assert banco["entradas"] == entradas
+
+
+def test_reiniciar_con_lo_calculado_y_quitar_la_fecha_deja_todo_igual(conn):
+    from stores.cuentas_store import modificarCuenta, reiniciarCuentas
+
+    antes = _saldos(conn)["banco"]
+    calculado = _saldos(conn, hoy=datetime.date(2026, 2, 15))["banco"]["saldo"]
+    reiniciarCuentas("15-02-2026", {"banco": str(calculado)})
+    modificarCuenta("banco", inicio="")
+
+    assert _saldos(conn)["banco"] == antes
+
+
+def test_quitar_la_fecha_con_otro_saldo_inicial_usa_el_escrito(conn):
     from stores.cuentas_store import modificarCuenta, reiniciarCuentas
 
     antes = _saldos(conn)["banco"]["saldo"]
-    reiniciarCuentas("01-03-2026", {"banco": "1.500,25"})
-    modificarCuenta("banco", inicio="")
+    reiniciarCuentas("01-03-2026", {"banco": "500"})
+    modificarCuenta("banco", inicio="", saldoInicial="1.500,25")
 
     assert _saldos(conn)["banco"]["saldo"] == antes
+
+
+@pytest.mark.parametrize("vacio", ["", "  ", None])
+def test_reiniciar_no_toma_un_saldo_vacio_por_cero(conn, vacio):
+    from stores.cuentas_store import CuentaInvalida, obtenerCuenta, reiniciarCuentas
+
+    with pytest.raises(CuentaInvalida, match="Cuenta bancaria"):
+        reiniciarCuentas("01-03-2026", {"ahorro": "10", "banco": vacio})
+    assert obtenerCuenta("ahorro", conn)["inicio"] == ""
+
+
+def test_una_transferencia_no_puede_redondear_a_cero(tempDb):
+    from stores.cuentas_store import CuentaInvalida, crearTransferencia
+
+    with pytest.raises(CuentaInvalida):
+        crearTransferencia("banco", "ahorro", "01-03-2026", "0,001")
+    assert crearTransferencia("banco", "ahorro", "01-03-2026", "5", comision="0,001")["comision"] == ""
 
 
 _MESES_METRICAS = [("2025", "diciembre"), ("2026", "enero"), ("2026", "febrero"), ("2026", "marzo"), ("2026", "abril")]
@@ -205,6 +304,12 @@ def test_post_reiniciar_y_editar_inicio(cliente):
     res = client.put("/api/cuentas/banco", json={"inicio": ""}, headers=cabeceras)
     assert res.status_code == 200
     assert res.get_json()["cuenta"]["inicio"] == ""
+
+
+@pytest.mark.parametrize("year", ["0000", "0001", "9999", "99999", "²"])
+def test_saldos_mes_rechaza_anios_imposibles(cliente, year):
+    client, _cabeceras = cliente
+    assert client.get("/api/cuentas/saldos-mes", query_string={"year": year, "month": "enero"}).status_code == 400
 
 
 def test_post_reiniciar_rechaza_datos_malos(cliente):

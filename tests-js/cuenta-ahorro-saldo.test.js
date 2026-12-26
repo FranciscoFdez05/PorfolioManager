@@ -53,3 +53,22 @@ describe("cuentaAhorroYaOcurrido", () => {
         expect(cuentaAhorroYaOcurrido({ year: "2026", month: 11, day: 0 }, hoy)).toBe(false)
     })
 })
+
+describe("getCuentaAhorroSaldoInicial", () => {
+    const flows = [
+        { year: "2026", month: 0, importe: 200, anterior: true },
+        { year: "2026", month: 1, importe: -50, anterior: true },
+        { year: "2026", month: 5, importe: 30, anterior: false }
+    ]
+
+    it("descuenta lo que el saldo del día de inicio ya incluye, sin cambiar el de hoy", () => {
+        const partida = getCuentaAhorroSaldoInicial(flows, "1000.00")
+
+        expect(partida).toBe(850)
+        expect(partida + flows.reduce((suma, f) => suma + f.importe, 0)).toBe(1030)
+    })
+
+    it("sin nada anterior es el saldo inicial de la cuenta", () => {
+        expect(getCuentaAhorroSaldoInicial([flows[2]], "1000.00")).toBe(1000)
+    })
+})

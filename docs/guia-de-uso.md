@@ -123,6 +123,7 @@ Una tarjeta por cuenta con su tipo, su saldo y una miniatura del saldo en lo que
 - **Icono de ampliar:** gráfica del saldo con rangos **1 mes**, **3 meses**, **6 meses**, **1 año**, **YTD** y **Todo**.
 - **Pulsar la tarjeta:** ventana de la cuenta con estas pestañas:
   - **Resumen**: lo que entró y salió en el periodo elegido, separado por vía (ingresos, transferencias, intereses y dividendos / gastos, transferencias, comisiones), la gráfica del saldo y el desglose del saldo: saldo al empezar el periodo, cada vía y saldo al final.
+  - **Paso a paso** (también en el menú ··· de la tarjeta, **Seguir paso a paso**): el saldo movimiento a movimiento, del más antiguo al más reciente, por mes o por año. Arriba, con cuánto empezó el periodo, qué entró, qué salió y cómo acabó; debajo, cada paso en verde (suma) o rojo (resta) con una barra que dibuja el tramo que recorre el saldo y lo que queda. La escala de las barras se ajusta al periodo elegido. Marca el día del reinicio y separa lo que aún no ha llegado. Pulsar un paso abre su detalle.
   - **Movimientos**: todo lo que mueve la cuenta mezclado (ingresos, gastos, mensualidades, recurrentes, transferencias, comisiones, intereses y dividendos), con buscador, filtros por entrada/salida, año (o **Todos**, para ver toda la historia) y mes, y la columna **Saldo** con el saldo de la cuenta justo después de cada movimiento.
   - **Ingresos y gastos**: lo mismo sin transferencias ni comisiones.
 
@@ -133,7 +134,7 @@ Una tarjeta por cuenta con su tipo, su saldo y una miniatura del saldo en lo que
 
   Lo que todavía no ha llegado su día sale como **Pendiente**: no cuenta en el saldo actual ni en los totales, y su columna Saldo es el saldo previsto. Los datos van en `GET /api/cuentas/<id>/movimientos`.
 
-**Reiniciar cuentas** (menú ··· de Cuentas): si empezaste a usar las cuentas después que Gastos e Ingresos, elige un día y escribe lo que tenía de verdad cada cuenta al terminarlo (cada casilla trae el saldo calculado a esa fecha; las cuentas sin marcar no se tocan). Desde entonces solo cuenta lo posterior. No se borra nada: lo anterior sigue en Gastos, Ingresos y Transferencias, y en la ventana de la cuenta sale como **Antes del inicio**, sin saldo y fuera de los totales. Cada cuenta tiene también su **Contar desde** en Editar cuenta; vaciarlo vuelve a contar toda su historia. Ruta: `POST /api/cuentas/reiniciar` con `{"fecha": "dd-mm-aaaa", "saldos": {"<id>": "1.234,56"}}`.
+**Reiniciar cuentas** (menú ··· de Cuentas): si empezaste a usar las cuentas después que Gastos e Ingresos, elige un día y escribe lo que tenía de verdad cada cuenta al terminarlo (cada casilla trae el saldo calculado a esa fecha; las cuentas sin marcar no se tocan, y en las marcadas hay que escribir algo: 0 si estaba vacía). El saldo parte de ahí y solo lo cambia lo posterior. No se borra nada: la variación del año, las gráficas, el desglose, los totales de la ventana de la cuenta, la Cuenta de ahorro y Métricas siguen contando los meses anteriores, calculados hacia atrás desde ese saldo. En la ventana de la cuenta esos movimientos salen como **Antes del inicio**, sin saldo propio. Cada cuenta tiene también su **Contar desde** en Editar cuenta; al vaciarlo sin tocar el saldo inicial, este se recalcula para que la historia entera dé el mismo saldo de hoy. Ruta: `POST /api/cuentas/reiniciar` con `{"fecha": "dd-mm-aaaa", "saldos": {"<id>": "1.234,56"}}`.
 
 El saldo y el histórico (`GET /api/cuentas/historico`) cuentan cada apunte desde su día, nunca antes:
 
@@ -169,6 +170,17 @@ El panel **Simular amortización anticipada** (bajo las amortizaciones) pregunta
 ### Vista patrimonio
 
 El desplegable **Vista general** del menú tiene dos vistas: **Vista inversiones** (la tabla de activos) y **Vista patrimonio**, que resume el dinero: patrimonio neto, ingresos, gastos, balance y tasa de ahorro del mes y de lo que va de año, gráficos circulares de gastos e ingresos (con un selector para ver un mes o todo el año, que también cambia las tarjetas), de lo que tienes y de lo que debes, la evolución mes a mes y los cobros y pagos de los próximos 30 días que tienen día puesto (los pagos, desde hoy; los cobros, desde mañana). Los totales siguen el mismo criterio que las tablas de Gastos e Ingresos: cuentan mensualidades e ingresos recurrentes, no los pagos fraccionados ni los meses futuros. Los botones abren un popup con los datos de cada ventana, con buscador y, en las que van por fechas, selector de periodo (Calendario y Desglose se ven completos). Al pulsar una porción de los gráficos de gastos o de ingresos, o su fila en la leyenda, el popup enseña solo los apuntes de esa categoría u origen. En el popup, pulsar **Otras** reparte en el círculo los conceptos que junta, con sus filas y su total, y **← Volver** deshace el paso; **Mostrar todas** da una porción a cada concepto y **Agrupar en Otras** vuelve a juntar los pequeños (la elección se recuerda). Es solo para consultar, y «Abrir ventana» lleva a donde se gestiona. El interruptor **Contar la inversión como gasto** decide qué se hace con las categorías marcadas como inversión en Ahorro: activado suman en los gastos, como en la ventana Gastos; desactivado salen aparte y no restan en el balance ni en la tasa de ahorro. En **Ajustes › Módulos** se puede ocultar cualquiera de las dos y elegir cuál se abre al iniciar.
+
+El menú **···** abre el wrapped, gestiona las categorías y descarga los meses en CSV o el informe en PDF.
+
+### Wrapped del año
+
+En el menú **···** de **Vista inversiones** (inversiones) y en el de **Vista patrimonio**, **Gastos** e **Ingresos** (dinero). El de cada año aparece solo a partir del **20 de diciembre** y se queda para siempre: arriba hay un botón por cada año. Hasta el 31 sigue contando lo que pase.
+
+- **Inversiones:** resultado del año, mejores y peores por rendimiento, la que más euros ganó y perdió, mejor y peor día y resultado de cada mes. Cuenta solo lo ganado o perdido **dentro del año**, así que no coincide con el rendimiento de la tabla, que es desde la compra. No incluye dividendos. Si el histórico empezó con el año en marcha, lo que ya tenías se mide desde el primer dato y se avisa.
+- **Ingresos y gastos:** totales comparados con el año anterior, balance, tasa de ahorro, mejor y peor mes, mayor gasto y principales categorías y orígenes. Sigue el criterio de Vista patrimonio, también el interruptor de la inversión.
+
+Al purgar el histórico de snapshots se guarda antes el wrapped de los años cerrados. Solo **borrar todo** el histórico los elimina.
 
 ### Patrimonio
 

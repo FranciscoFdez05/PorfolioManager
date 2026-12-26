@@ -82,6 +82,7 @@ function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
         claves: apuntes.map(claveDe),
         importes,
         delAnio,
+        sinAgrupar: parte?.nombres.length > 1,
         total: vpSuma(importes)
     }
 }
@@ -278,61 +279,64 @@ function vpFiltrarPopup() {
 }
 
 /**
- * Lo que se enseña al entrar `nivel` veces en «Otras»: solo los conceptos que no
- * cabían en los círculos anteriores, con sus filas y su total.
+ * Lo que enseña el popup o, con `enOtras`, solo los conceptos que junta su porción
+ * «Otras», con sus filas y su total. Dentro de «Otras» cada concepto tiene su
+ * porción, para no encadenar otra «Otras».
  *
  * @param {object} datos Lo que devuelve `datos` en VP_POPUPS: `claves` es el concepto
  *     de cada fila; `importes` y `delAnio`, lo que recibe vpPartes. Los que traen sus
- *     `partes` hechas no tienen «Otras».
+ *     `partes` hechas no tienen «Otras». `sinAgrupar`: ya se viene de una «Otras».
+ * @param {boolean} enOtras
  */
-function vpNivelPopup(datos, nivel) {
+function vpVistaPopup(datos, enOtras) {
     if (datos.partes) return datos
     const { filas, claves, importes, delAnio } = datos
-    const nombres = new Set(vpOrden(delAnio).slice(nivel * VP_COLORES))
-    const deEsteNivel = (mapa) => new Map([...mapa].filter(([nombre]) => nombres.has(nombre)))
-    const delNivel = deEsteNivel(importes)
+    if (!enOtras) return { ...datos, partes: vpPartes(importes, delAnio, datos.sinAgrupar ? Infinity : VP_COLORES) }
+    const nombres = new Set(vpOrden(delAnio).slice(VP_COLORES))
+    const deOtras = (mapa) => new Map([...mapa].filter(([nombre]) => nombres.has(nombre)))
+    const importesOtras = deOtras(importes)
     return {
         ...datos,
-        filas: nivel ? filas.filter((_fila, i) => nombres.has(claves[i])) : filas,
-        partes: vpPartes(delNivel, deEsteNivel(delAnio)),
-        total: nivel ? vpSuma(delNivel) : datos.total
+        filas: filas.filter((_fila, i) => nombres.has(claves[i])),
+        partes: vpPartes(importesOtras, deOtras(delAnio), Infinity),
+        total: vpSuma(importesOtras)
     }
 }
 
 /** Lo que va sobre el círculo: volver de «Otras» y elegir si se agrupa o salen todas. */
-function vpControlesDonutHtml(nivel, todas) {
+function vpControlesDonutHtml(enOtras, todas) {
     const opcion = (valor, texto) =>
         `<button type="button" class="vpAcceso" data-vp-todas="${valor}" aria-pressed="${valor === todas}">${texto}</button>`
     return `<div class="vpDonutControles">
-        ${nivel ? '<button type="button" class="vpAcceso vpVolver">← Volver</button>' : ""}
+        ${enOtras ? '<button type="button" class="vpAcceso vpVolver">← Volver</button>' : ""}
         <div class="vpAccesos" role="group" aria-label="Porciones del círculo">
             ${opcion(false, "Agrupar en Otras")}${opcion(true, "Mostrar todas")}
         </div>
     </div>`
 }
 
-function vpPintarPopup(datos, nivel = 0) {
-    const visible = vpNivelPopup(datos, nivel)
+function vpPintarPopup(datos, enOtras = false) {
+    const visible = vpVistaPopup(datos, enOtras)
     // Sin porción «Otras» no hay nada que elegir.
-    const hayOtras = nivel > 0 || visible.partes.some((p) => p.nombres?.length > 1)
+    const hayOtras = enOtras || visible.partes.some((p) => p.nombres?.length > 1)
     const todas = hayOtras && getChartPref(VP_TODAS_PREF, false)
     if (todas) visible.partes = vpPartes(datos.importes, datos.delAnio, Infinity)
     const { filas, total } = visible
-    const tituloTotal = nivel ? "Total otras" : datos.tituloTotal || "Total"
+    const tituloTotal = enOtras ? "Total otras" : datos.tituloTotal || "Total"
     // Solo se entra en la porción que junta varios conceptos.
     const partes = visible.partes.map((p) => ({ ...p, pulsable: p.nombres?.length > 1 }))
     vpPopup.querySelector(".gtPopupTotal").innerHTML =
         `${escapeHtml(tituloTotal)}: ${patrimonioImporte(total)} · ${filas.length} ${filas.length === 1 ? "fila" : "filas"}`
     vpPopup.querySelector(".vpPopupCuerpo").innerHTML = `
         <section class="vpDonut vpDonutVertical" id="vpPopupDonut">
-            ${hayOtras ? vpControlesDonutHtml(nivel, todas) : ""}
+            ${hayOtras ? vpControlesDonutHtml(enOtras, todas) : ""}
             ${vpDonutCuerpoHtml()}
         </section>
         <div class="vpTablaCaja">${vpTablaHtml(visible)}</div>`
     // Aplazado: repintar destruye el gráfico, que aún está atendiendo la pulsación.
     const entrar = () =>
         queueMicrotask(() => {
-            vpPintarPopup(datos, nivel + 1)
+            vpPintarPopup(datos, true)
             vpPopup.querySelector(".vpVolver").focus()
         })
     vpPintarDonut("vpPopupDonut", partes, total, "Nada que dibujar en este periodo.", tituloTotal, entrar)
@@ -345,7 +349,7 @@ function vpPintarPopup(datos, nivel = 0) {
         })
     )
     vpPopup.querySelector(".vpVolver")?.addEventListener("click", () => {
-        vpPintarPopup(datos, nivel - 1)
+        vpPintarPopup(datos)
         vpPopup.querySelector(".vpLeyenda button")?.focus()
     })
     bindTableSort(vpPopup.querySelector(".vpPopupTabla"), null)

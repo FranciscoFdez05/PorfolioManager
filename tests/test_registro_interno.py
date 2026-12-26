@@ -99,6 +99,26 @@ def test_registrarErrorClienteRecortaCamposLargos(caplog, monkeypatch):
     assert len(caplog.text) < 3 * registro_interno.MAX_CAMPO_CLIENTE
 
 
+@pytest.mark.parametrize("campo", ["mensaje", "origen", "pagina", "contexto", "stack"])
+@pytest.mark.parametrize("salto", ["\n", "\r\n", "\r", "\u2028"])
+def test_registrarErrorClienteNoPermiteFalsificarLineas(campo, salto, caplog, monkeypatch, carpetaLogs):
+    monkeypatch.setattr(registro_interno, "_erroresCliente", registro_interno.deque())
+    falsa = "2026-01-01 00:00:00,000 [CRITICAL] core.auth - acceso falso"
+    with caplog.at_level(logging.ERROR, logger="cliente"):
+        registro_interno.registrarErrorCliente({campo: f"boom{salto}{falsa}"})
+    lineas = caplog.messages[0].splitlines()
+    assert any("acceso falso" in linea for linea in lineas)
+    assert not any(linea.startswith("2026-01-01") for linea in lineas)
+
+
+def test_stackDelNavegadorNoCambiaElNivelAlFiltrar(caplog, monkeypatch, carpetaLogs):
+    monkeypatch.setattr(registro_interno, "_erroresCliente", registro_interno.deque())
+    with caplog.at_level(logging.ERROR, logger="cliente"):
+        registro_interno.registrarErrorCliente({"mensaje": "boom", "stack": "at a [DEBUG]\nat b"})
+    _escribir("web", [f"2026-01-01 [ERROR] cliente - {caplog.messages[0]}"])
+    assert "at b" in registro_interno.leerCola("web", nivelMinimo="ERROR")[-1]
+
+
 @pytest.fixture
 def cliente(clienteAutenticado, datosAislados, tempDb, monkeypatch):
     from routes.registro_interno import registroInternoBp

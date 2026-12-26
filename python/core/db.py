@@ -699,6 +699,13 @@ CREATE TABLE IF NOT EXISTS asset_price_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_asset_price_snapshots_ts ON asset_price_snapshots(ts);
 
+-- Wrapped de inversiones de los años cerrados cuyo histórico se ha purgado
+-- (stores/wrapped_inversiones.py): mientras hay snapshots se calcula al vuelo.
+CREATE TABLE IF NOT EXISTS wrapped_anual (
+    anio  INTEGER PRIMARY KEY,
+    datos TEXT NOT NULL
+);
+
 -- Reserva del hueco horario que va a rellenar el scheduler del servidor. Con
 -- varios workers de gunicorn cada uno arranca su propio hilo: sin esta tabla
 -- todos pedirían cotizaciones a los proveedores para el mismo bucket y solo

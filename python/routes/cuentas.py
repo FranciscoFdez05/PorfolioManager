@@ -173,7 +173,8 @@ def getSaldosMes():
     """Saldo con el que cada cuenta entra en un mes, para la gráfica de Métricas."""
     year = request.args.get("year", "")
     month = request.args.get("month", "")
-    if not year.isdigit() or month not in MONTH_KEYS:
+    # Los años de los extremos no tienen mes anterior o siguiente que calcular.
+    if not year.isdecimal() or not 1 < int(year) < datetime.MAXYEAR or month not in MONTH_KEYS:
         return _error("Falta el año o el mes")
     calculados = saldosDelMes(year, month)
     return jsonify({
@@ -208,7 +209,7 @@ def postReiniciarCuentas():
     """Empieza a llevar las cuentas indicadas desde una fecha con su saldo real.
 
     Cuerpo: `{"fecha": "dd-mm-aaaa", "saldos": {"<id>": "1.234,56"}}`. Lo
-    anterior a esa fecha deja de contar en esas cuentas; no se borra nada.
+    anterior a esa fecha ya está en ese saldo y no lo cambia; no se borra nada.
     """
     datos = jsonBody(required=False)
     try:

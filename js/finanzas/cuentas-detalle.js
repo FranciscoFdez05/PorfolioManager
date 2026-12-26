@@ -3,6 +3,7 @@
 // pestañas.
 //   · «resumen»: lo que ha entrado y salido en el periodo, de dónde, el
 //     desglose del saldo y la gráfica;
+//   · «pasos»: el saldo movimiento a movimiento, dibujado (cuentas-pasos.js);
 //   · «todos»: todo lo que mueve la cuenta, mezclado, con el saldo tras cada uno;
 //   · «ingresosGastos»: lo apuntado en Gastos e Ingresos con esta cuenta, más
 //     mensualidades, recurrentes, intereses y dividendos;
@@ -30,6 +31,7 @@ const CNT_MESES_CLAVE = [
 ]
 const CNT_PESTANAS = [
     { vista: "resumen", etiqueta: "Resumen" },
+    { vista: "pasos", etiqueta: "Paso a paso" },
     { vista: "todos", etiqueta: "Movimientos" },
     { vista: "ingresosGastos", etiqueta: "Ingresos y gastos" },
     { vista: "movimientos", etiqueta: "Transferencias" },
@@ -134,7 +136,7 @@ function cntSerieDe(cuentaId) {
 
 /**
  * Abre la ventana de una cuenta en una pestaña, o cambia de pestaña.
- * @param {"resumen"|"ingresosGastos"|"movimientos"|"graficos"} vista
+ * @param {"resumen"|"pasos"|"todos"|"ingresosGastos"|"movimientos"|"graficos"} vista
  * @param {string} cuentaId
  */
 function cntAbrirPanel(vista, cuentaId) {
@@ -157,6 +159,7 @@ function cntAbrirPanel(vista, cuentaId) {
         buscaMov: "",
         // Cada lista guarda sus filtros: cambiar de pestaña no los mezcla.
         filtros: {
+            pasos: { year: "", mes: "" },
             todos: { tipo: "", year: "", mes: "", busca: "" },
             ingresosGastos: { tipo: "", year: "", mes: "", busca: "" }
         }
@@ -178,9 +181,20 @@ function cntMovInstante(movimiento) {
 }
 
 /**
+ * ¿Cuenta el movimiento en las cifras de su periodo? Lo pendiente aún no ha
+ * pasado, y sin día no se sabe si es de antes o de después del inicio de la cuenta.
+ * @param {{pendiente?: boolean, anterior?: boolean, dia?: string}} m
+ * @returns {boolean}
+ */
+function cntCuentaEnPeriodo(m) {
+    return !m.pendiente && !(m.anterior && !m.dia)
+}
+
+/**
  * Desglose del saldo en un periodo: con qué saldo empezó, qué entró y salió
- * por cada vía y con cuál acaba. Lo pendiente (aún no ha llegado) y lo
- * anterior a la fecha de inicio de la cuenta no cuentan.
+ * por cada vía y con cuál acaba. Lo pendiente (aún no ha llegado) no cuenta. En
+ * una cuenta con fecha de inicio el saldo inicial es el de ese día: lo anterior
+ * se descuenta de la partida y cuenta en su periodo, como en la gráfica.
  * @param {Array<object>} movimientos Los de /api/cuentas/<id>/movimientos.
  * @param {number|null} desde Primer instante del periodo; null para todo.
  * @param {number} saldoInicial Saldo inicial de la cuenta.
@@ -189,20 +203,18 @@ function cntMovInstante(movimiento) {
 function cntDesglose(movimientos, desde, saldoInicial) {
     const grupos = Object.fromEntries(CNT_GRUPOS_DESGLOSE.map((g) => [g.clave, 0]))
     let inicio = saldoInicial
-    ;(movimientos || [])
-        // Lo pendiente aún no ha pasado y lo anterior al inicio ya está en el saldo inicial.
-        .filter((m) => !m.pendiente && !m.anterior)
-        .forEach((m) => {
-            const importe = parseEuroNumber(m.cantidad)
-            const t = cntMovInstante(m)
-            // Lo que no tiene día forma parte del saldo de partida, como en la gráfica.
-            if (desde !== null && desde !== undefined && (t === null || t < desde)) {
-                inicio += m.kind === "entrada" ? importe : -importe
-                return
-            }
-            const grupo = CNT_GRUPOS_DESGLOSE.find((g) => g.es(m))
-            if (grupo) grupos[grupo.clave] += importe
-        })
+    ;(movimientos || []).filter(cntCuentaEnPeriodo).forEach((m) => {
+        const importe = parseEuroNumber(m.cantidad)
+        const t = cntMovInstante(m)
+        if (m.anterior) inicio -= m.kind === "entrada" ? importe : -importe
+        // Lo que no tiene día forma parte del saldo de partida, como en la gráfica.
+        if (desde !== null && desde !== undefined && (t === null || t < desde)) {
+            inicio += m.kind === "entrada" ? importe : -importe
+            return
+        }
+        const grupo = CNT_GRUPOS_DESGLOSE.find((g) => g.es(m))
+        if (grupo) grupos[grupo.clave] += importe
+    })
     const final = CNT_GRUPOS_DESGLOSE.reduce((saldo, g) => saldo + g.signo * grupos[g.clave], inicio)
     return { inicio, final, grupos }
 }
@@ -266,6 +278,7 @@ function cntRenderPanel() {
     cntDestruirChartsPanel()
     const vistas = {
         resumen: cntVistaResumen,
+        pasos: cntVistaPasos,
         todos: cntVistaLista,
         ingresosGastos: cntVistaLista,
         movimientos: cntVistaMovimientos,
@@ -584,7 +597,7 @@ function cntFiltrarLista() {
 
 function cntTotalesLista(filas) {
     const suma = (lista) => lista.reduce((s, m) => s + parseEuroNumber(m.cantidad), 0)
-    const ocurridas = filas.filter((m) => !m.pendiente && !m.anterior)
+    const ocurridas = filas.filter(cntCuentaEnPeriodo)
     const pendientes = filas.filter((m) => m.pendiente)
     return {
         entradas: suma(ocurridas.filter((m) => m.kind === "entrada")),
@@ -672,7 +685,7 @@ function cntFilaLista(m) {
             ? '<span class="gastosMensualidadTag cntTagPendiente" title="Todavía no ha llegado su día: no cuenta en el saldo actual">Pendiente</span>'
             : "",
         m.anterior
-            ? '<span class="gastosMensualidadTag cntTagPendiente" title="Anterior a la fecha de inicio de la cuenta: ya está en su saldo inicial y no cuenta otra vez">Antes del inicio</span>'
+            ? '<span class="gastosMensualidadTag cntTagPendiente" title="Anterior a la fecha de inicio de la cuenta: ya está en su saldo inicial. Cuenta en los totales de su periodo, no en el saldo actual">Antes del inicio</span>'
             : ""
     ].join("")
     const opciones = esTransferencia
@@ -1030,7 +1043,8 @@ function cntMontarVista(modal, cuenta) {
     if (cntPanel.vista === "resumen") {
         cntMontarResumen(modal, cuenta)
         if (cntHistorico) cntMontarDesglose(modal, cuenta)
-    } else if (cntPanel.vista === "graficos") cntMontarGraficos(modal, cuenta)
+    } else if (cntPanel.vista === "pasos") cntMontarPasos(modal, cuenta)
+    else if (cntPanel.vista === "graficos") cntMontarGraficos(modal, cuenta)
     else if (cntPanel.vista === "todos" || cntPanel.vista === "ingresosGastos") cntMontarLista(modal, cuenta)
     else if (cntPanel.vista === "movimientos") cntMontarMovimientos(modal, cuenta)
 }
@@ -1059,6 +1073,7 @@ function cntPanelClick(event) {
     }
 
     const filtros = cntPanel.filtros[cntPanel.vista]
+    const repintar = cntPanel.vista === "pasos" ? cntRenderPasos : cntRenderLista
     const tipo = event.target.closest("[data-cnt-tipo]")
     if (tipo && filtros) {
         filtros.tipo = tipo.dataset.cntTipo
@@ -1069,13 +1084,13 @@ function cntPanelClick(event) {
     if (year && filtros) {
         filtros.year = year.dataset.cntYear
         filtros.mes = ""
-        return cntRenderLista(modal)
+        return repintar(modal, cuenta)
     }
 
     const mes = event.target.closest("[data-cnt-mes]")
     if (mes && filtros) {
         filtros.mes = mes.dataset.cntMes
-        return cntRenderLista(modal)
+        return repintar(modal, cuenta)
     }
 
     const pagina = event.target.closest("[data-cnt-ver-pagina]")
@@ -1087,7 +1102,7 @@ function cntPanelClick(event) {
 
     if (event.target.closest("[data-cnt-nueva-transferencia]")) return cntAbrirModalTransferencia(null, cuenta.id)
 
-    const fila = event.target.closest("tr[data-transferencia], tr[data-orden]")
+    const fila = event.target.closest("tr[data-transferencia], [data-orden]")
     if (!fila) return
     const transferencia = cntTransferencias.find((t) => String(t.id) === fila.dataset.transferencia)
     if (transferencia && event.target.closest("[data-cnt-editar]")) return cntAbrirModalTransferencia(transferencia)

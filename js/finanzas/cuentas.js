@@ -105,7 +105,9 @@ function cntRenderCuentas() {
     if (total) total.textContent = formatEuro(suma)
 
     // Las comisiones van por su lado: no son entradas ni salidas de ninguna cuenta.
-    const comisiones = cntCuentas.reduce((acc, c) => acc + parseEuroNumber(c.comisiones), 0)
+    // De las transferencias y no de las cuentas: las de una cuenta reiniciada solo
+    // traen lo pagado desde su inicio.
+    const comisiones = cntComisionesPagadas(cntTransferencias)
     const totalComisiones = document.getElementById("cuentasComisiones")
     if (totalComisiones) totalComisiones.textContent = formatEuro(comisiones)
 
@@ -135,6 +137,7 @@ function cntRenderCuentas() {
                             <button type="button" class="rowMenuTrigger" title="Opciones">···</button>
                             <div class="rowMenuDropdown">
                                 <button type="button" class="rowMenuItem" data-cnt-editar-cuenta>Editar</button>
+                                <button type="button" class="rowMenuItem" data-cnt-seguir>Seguir paso a paso</button>
                                 ${c.ahorro ? '<button type="button" class="rowMenuItem" data-cnt-abrir-ahorro>Abrir cuenta de ahorro</button>' : ""}
                                 ${c.protegida ? "" : '<hr><button type="button" class="rowMenuItem rowMenuItemDanger" data-cnt-eliminar-cuenta>Eliminar</button>'}
                             </div>
@@ -151,6 +154,18 @@ function cntRenderCuentas() {
                 </div>`
         })
         .join("")
+}
+
+/**
+ * Comisiones de las transferencias que ya han ocurrido.
+ * @param {Array<{fecha: string, comision: string}>} transferencias
+ * @param {Date} [hoy]
+ * @returns {number}
+ */
+function cntComisionesPagadas(transferencias, hoy = new Date()) {
+    return transferencias
+        .filter((t) => cntFechaClave(t.fecha) <= hoy.getTime())
+        .reduce((suma, t) => suma + parseEuroNumber(t.comision), 0)
 }
 
 // Variación de la cuenta desde el 1 de enero, o null sin histórico.
@@ -525,7 +540,7 @@ function cntAbrirModalCuenta(cuenta = null, { titulo = "", alGuardar = null } = 
                     <label class="assetModalLabel" for="cntCuentaInicio">Contar desde <span class="assetModalLabelHint">opcional</span></label>
                     <input id="cntCuentaInicio" class="assetModalInput" type="text" value="${escapeGastosHtml(cntFechaInicioTexto(cuenta?.inicio))}" placeholder="dd-mm-aaaa">
                 </div>
-                <p class="cuentasHint mensFormFieldWide">Sin fecha, el saldo inicial es lo que había antes de empezar a apuntar movimientos. Con fecha, es el saldo que tenía la cuenta al terminar ese día y solo cuenta lo posterior: lo anterior sigue en Gastos e Ingresos, pero no en esta cuenta. Las cuentas de ahorro aparecen también en la ventana Cuenta de ahorro.</p>
+                <p class="cuentasHint mensFormFieldWide">Sin fecha, el saldo inicial es lo que había antes de empezar a apuntar movimientos. Con fecha, es el saldo que tenía la cuenta al terminar ese día: solo lo cambia lo posterior. Si quitas la fecha sin tocar el saldo, el inicial se recalcula para que el saldo de hoy sea el mismo. Las cuentas de ahorro aparecen también en la ventana Cuenta de ahorro.</p>
                 <div class="gastosCreateModalField">
                     <label class="assetModalLabel">Cuenta remunerada</label>
                     <label class="cuentaAhorroCheck">
@@ -620,9 +635,10 @@ function cntSaldoAlFinalDe(cuentaId, t) {
     return saldo ?? (serie.length ? serie[0].saldo : null)
 }
 
-// Fecha dd-mm-aaaa a medianoche local, o null si no es una fecha.
+// Fecha dd-mm-aaaa (o con / o ., como admite el servidor) a medianoche local, o
+// null si no es una fecha.
 function cntInstanteDeTexto(texto) {
-    const coincide = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(String(texto || "").trim())
+    const coincide = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(String(texto || "").trim())
     if (!coincide) return null
     const [, dia, mes, anio] = coincide.map(Number)
     const fecha = new Date(anio, mes - 1, dia)
@@ -653,24 +669,20 @@ function cntAbrirModalReiniciar() {
         title: "Reiniciar cuentas",
         modalClass: "gastosCreateModalWide mensFormModal",
         bodyHtml: `
-            <p class="cuentasHint">Para cuando empezaste a usar las cuentas después que Gastos e Ingresos: escribe lo que tenía de verdad cada cuenta al terminar el día elegido. Desde entonces solo cuenta lo posterior. No se borra nada: lo anterior sigue en Gastos, Ingresos y Transferencias, y en la ventana de cada cuenta sale como «Antes del inicio».</p>
+            <p class="cuentasHint">Para cuando empezaste a usar las cuentas después que Gastos e Ingresos: escribe lo que tenía de verdad cada cuenta al terminar el día elegido. El saldo parte de ahí y solo lo cambia lo posterior. No se borra nada: las cifras del año y las gráficas siguen contando los meses anteriores, calculados hacia atrás desde ese saldo.</p>
             <div class="gastosCreateModalField">
                 <label class="assetModalLabel" for="cntReinicioFecha">Saldos al terminar el día</label>
                 <input id="cntReinicioFecha" class="assetModalInput" type="text" value="${escapeGastosHtml(todayDateString())}" placeholder="dd-mm-aaaa">
             </div>
             <div class="cntReinicioLista">${filas}</div>
-            <p class="cuentasHint">Cada casilla trae el saldo calculado a esa fecha: cámbialo por el real. Las cuentas sin marcar no se tocan. Para volver a contar toda la historia de una cuenta, borra su «Contar desde» en Editar cuenta.</p>
+            <p class="cuentasHint">Cada casilla trae el saldo calculado a esa fecha: cámbialo por el real. Si una estaba vacía, escribe 0. Las cuentas sin marcar no se tocan.</p>
         `,
         submitLabel: "Reiniciar",
         onReady: cntBindModalReiniciar,
         onSubmit: async ({ modal, getValue, setFeedback }) => {
-            const saldos = {}
-            modal.querySelectorAll(".cntReinicioFila").forEach((fila) => {
-                if (fila.querySelector("[data-cnt-reinicio-marca]")?.checked)
-                    saldos[fila.dataset.cuenta] = fila.querySelector("[data-cnt-reinicio-saldo]").value.trim() || "0"
-            })
-            if (!Object.keys(saldos).length) {
-                setFeedback("Marca al menos una cuenta.", true)
+            const { saldos, error: aviso } = cntSaldosDelReinicio(modal, getValue("cntReinicioFecha"))
+            if (aviso) {
+                setFeedback(aviso, true)
                 return false
             }
             try {
@@ -685,6 +697,31 @@ function cntAbrirModalReiniciar() {
     })
 }
 
+/**
+ * Saldos escritos en el modal de reinicio, o el aviso de lo que falta. Una
+ * casilla vacía no vale 0: dejaría la cuenta sin dinero por un descuido.
+ * @param {HTMLElement} modal
+ * @param {string} fecha
+ * @returns {{saldos: Object<string, string>, error: string}}
+ */
+function cntSaldosDelReinicio(modal, fecha) {
+    const saldos = {}
+    const instante = cntInstanteDeTexto(fecha)
+    if (instante === null) return { saldos, error: "Escribe la fecha como dd-mm-aaaa." }
+    if (instante > Date.now()) return { saldos, error: "La fecha no puede ser posterior a hoy." }
+    const marcadas = [...modal.querySelectorAll(".cntReinicioFila")].filter(
+        (fila) => fila.querySelector("[data-cnt-reinicio-marca]")?.checked
+    )
+    if (!marcadas.length) return { saldos, error: "Marca al menos una cuenta." }
+    for (const fila of marcadas) {
+        const saldo = fila.querySelector("[data-cnt-reinicio-saldo]").value.trim()
+        if (!saldo)
+            return { saldos, error: `Escribe el saldo de «${cntNombre(fila.dataset.cuenta)}» (0 si estaba vacía).` }
+        saldos[fila.dataset.cuenta] = saldo
+    }
+    return { saldos, error: "" }
+}
+
 function cntBindModalReiniciar(modal) {
     const fecha = modal.querySelector("#cntReinicioFecha")
     const rellenar = () => {
@@ -692,10 +729,8 @@ function cntBindModalReiniciar(modal) {
         modal.querySelectorAll(".cntReinicioFila").forEach((fila) => {
             const casilla = fila.querySelector("[data-cnt-reinicio-saldo]")
             if (casilla.dataset.editado) return
-            const cuenta = cntCuentas.find((c) => c.id === fila.dataset.cuenta)
-            casilla.value = cntImporteTexto(
-                t === null ? null : (cntSaldoAlFinalDe(fila.dataset.cuenta, t) ?? parseEuroNumber(cuenta?.saldo))
-            )
+            // Sin histórico no se sabe el saldo de ese día: se deja en blanco.
+            casilla.value = cntImporteTexto(t === null ? null : cntSaldoAlFinalDe(fila.dataset.cuenta, t))
         })
     }
     fecha?.addEventListener("input", rellenar)
@@ -909,6 +944,7 @@ function cntBind() {
         const cuenta = tarjeta && cntCuentas.find((c) => c.id === tarjeta.dataset.cuenta)
         if (!cuenta) return
         if (event.target.closest("[data-cnt-editar-cuenta]")) return cntAbrirModalCuenta(cuenta)
+        if (event.target.closest("[data-cnt-seguir]")) return cntAbrirPanel("pasos", cuenta.id)
         if (event.target.closest("[data-cnt-eliminar-cuenta]")) return cntEliminarCuenta(cuenta)
         if (event.target.closest("[data-cnt-abrir-ahorro]")) {
             document.querySelector('[data-page="cuentaAhorro"]')?.click()

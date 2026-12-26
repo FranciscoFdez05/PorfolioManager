@@ -22,6 +22,68 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.7.0] — 2026-12-26
+
+Resumen del año en inversiones y en dinero, el saldo de cada cuenta paso a paso y
+reinicios de cuentas que ya no recortan las cifras del año.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**). La tabla nueva
+`wrapped_anual` se crea sola y la versión anterior la ignora.
+
+**Al actualizar:** nada que hacer.
+
+### Añadido
+
+- **Wrapped del año**, en el menú ··· de Vista inversiones, Vista patrimonio, Gastos e
+  Ingresos. El de inversiones enseña las mejores y peores del año, la que más ganó y
+  perdió, los días extremos y el resultado de cada mes; el de dinero, ingresos, gastos,
+  balance, mejores y peores meses y en qué se fue. El de cada año sale solo el 20 de
+  diciembre y se queda junto a los anteriores, también si se purga el histórico (solo
+  se pierde al borrarlo entero).
+- **Menú ··· en Vista patrimonio**: wrapped, categorías, CSV de los meses e informe en PDF.
+- **Paso a paso**, pestaña nueva en la ventana de cada cuenta y en el menú ··· de su
+  tarjeta: sigue el saldo movimiento a movimiento (ingresos, gastos, mensualidades,
+  transferencias, comisiones, intereses y dividendos), con una barra que dibuja cuánto
+  sube o baja y lo que queda. Por mes o por año, con el resumen del periodo arriba, el
+  día del reinicio marcado y lo pendiente aparte.
+
+### Cambiado
+
+- **Reiniciar cuentas a mitad de año ya no recorta las cifras del año.** El
+  histórico de una cuenta reiniciada empezaba el día del reinicio, así que la
+  variación del año, las gráficas, las entradas y salidas, el desglose y la Cuenta
+  de ahorro perdían los meses anteriores. Ahora esos meses se calculan hacia atrás
+  desde el saldo real, con la misma regla que ya usaba Métricas. El saldo de hoy no
+  cambia.
+- **Al entrar en «Otras» en los popups de la Vista patrimonio**, cada concepto tiene ya
+  su porción. Antes los pequeños se volvían a juntar en otra «Otras» y había que entrar
+  varias veces.
+
+### Corregido
+
+- **Una casilla vacía al reiniciar dejaba la cuenta a 0 €.** Pasaba también con
+  todas a la vez al escribir la fecha con barras (`01/03/2026`), que vaciaba las
+  casillas y se guardaba igual. Ahora se avisa de la que falta, en la ventana y en
+  `POST /api/cuentas/reiniciar`, y las barras y los puntos valen como en el servidor.
+- **Quitar «Contar desde» contaba dos veces la historia.** El saldo de ese día se
+  quedaba como inicial y se le volvía a sumar todo lo anterior. Ahora el inicial se
+  recalcula y el saldo de hoy no cambia, salvo que se escriba otro.
+- **Reiniciar otra vez a una fecha anterior** proponía el saldo del primer reinicio
+  en vez del que había ese día.
+- **Saldo durante el mes (Métricas)** no contaba los importes negativos, como una
+  devolución, y ponía en otro día los apuntes con fecha aaaa-mm-dd o de otro mes: el
+  final de un mes podía no coincidir con el inicio del siguiente.
+- **Comisiones pagadas (Cuentas)** olvidaba las anteriores al reinicio.
+- Una transferencia de menos de medio céntimo se guardaba como 0,00 €; ahora se
+  rechaza. `GET /api/cuentas/saldos-mes` responde 400 y no 500 con años imposibles.
+- **Registro de errores**: el texto que manda el navegador ya no puede hacerse pasar por
+  una entrada propia del log. Sus saltos de línea se quitan y cada línea del stack va
+  marcada con `|`.
+- **Página Activos**: el color y el ticker de cada tarjeta se escapan antes de pintarlos,
+  como ya se hacía con el nombre.
+
+---
+
 ## [6.6.0] — 2026-12-25
 
 Los gráficos circulares de la vista patrimonio y de los gastos recurrentes dejan

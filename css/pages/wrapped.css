@@ -1,0 +1,211 @@
+/* Wrapped: resumen de un año (js/core/wrapped.js).
+   El marco es el de los popups de Vista patrimonio; aquí va lo de dentro. */
+
+/* Con dos clases: .vpPopup y .gtPopupBody están en hojas que se cargan después. */
+.vpPopup.wrPopup {
+    width: min(1040px, 100%);
+    height: auto;
+    max-height: 100%;
+}
+
+.wrPopup .gtPopupClose {
+    margin-left: auto;
+}
+
+.wrAnios {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.wrAnios .vpAcceso[aria-pressed="true"] {
+    border-color: var(--accent);
+    color: var(--text-bright);
+    font-weight: 600;
+}
+
+.wrPopup .wrCuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 20px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* El popup no encoge sus secciones: se desplaza. */
+.wrCuerpo > * {
+    flex: none;
+}
+
+.wrRejilla {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+    gap: 12px;
+}
+
+/* Seis tarjetas: tres de lo mejor y, debajo, tres de lo peor. */
+.wrRejilla.wrTres {
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+}
+
+.wrColumnas {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+    gap: 16px;
+}
+
+.wrTarjeta,
+.wrPanel {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--border-inset);
+    border-radius: 10px;
+    background: var(--bg-surface);
+}
+
+.wrTarjeta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.wrEtiqueta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.wrTexto,
+.wrNombre {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-bright);
+}
+
+.wrTexto {
+    font-size: 1.05rem;
+}
+
+.wrCifras {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    font-size: 0.88rem;
+    color: var(--text-subtle);
+}
+
+.wrResumen .wrCifras > :first-child {
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.wrResumen .wrCifras > :first-child:not(.vpPositivo, .vpNegativo) {
+    color: var(--text-bright);
+}
+
+.wrFrente {
+    flex-basis: 100%;
+    font-size: 0.75rem;
+}
+
+.wrPanel h3 {
+    margin: 0 0 8px;
+    font-size: 0.95rem;
+    color: var(--text-bright);
+}
+
+.wrLista,
+.wrMeses {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.wrLista {
+    counter-reset: puesto;
+}
+
+.wrLista li {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 8px 0;
+    counter-increment: puesto;
+}
+
+.wrLista li + li {
+    border-top: 1px solid var(--border-inset);
+}
+
+.wrLista li::before {
+    content: counter(puesto);
+    width: 1.2em;
+    color: var(--text-muted);
+}
+
+.wrNombre {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.88rem;
+}
+
+.wrLista .wrCifras {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.wrLista .wrCifras > :last-child {
+    min-width: 86px;
+    text-align: right;
+}
+
+.wrMeses {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(68px, 1fr));
+    overflow-x: auto;
+    text-align: center;
+}
+
+.wrMeses li {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.wrBarraCaja {
+    position: relative;
+    height: 110px;
+    margin-bottom: 4px;
+    background: linear-gradient(var(--border-soft), var(--border-soft)) center / 100% 1px no-repeat;
+}
+
+.wrBarraSube,
+.wrBarraBaja {
+    position: absolute;
+    left: 50%;
+    width: 22px;
+    transform: translateX(-50%);
+}
+
+.wrBarraSube {
+    bottom: 50%;
+    border-radius: 4px 4px 0 0;
+    background: var(--color-pos);
+}
+
+.wrBarraBaja {
+    top: 50%;
+    border-radius: 0 0 4px 4px;
+    background: var(--color-neg);
+}
+
+.wrMes {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.wrMesImporte {
+    font-size: 0.7rem;
+    white-space: nowrap;
+}

@@ -98,7 +98,7 @@ function avBuildCard(asset) {
         <div class="avCardTop">
             <span class="avBadge" style="background:${color}22;color:${color};border-color:${color}44">${typeLabel}</span>
             <div class="avCardActions">
-                ${assetColor ? `<span class="avColorDot" style="background:${assetColor};--dot-color:${assetColor}" title="Color del activo"></span>` : ""}
+                ${assetColor ? `<span class="avColorDot" style="background:${escapeAttr(assetColor)};--dot-color:${escapeAttr(assetColor)}" title="Color del activo"></span>` : ""}
                 <div class="rowMenu">
                     <button type="button" class="rowMenuTrigger" title="Opciones">···</button>
                     <div class="rowMenuDropdown">
@@ -113,7 +113,7 @@ function avBuildCard(asset) {
         <div class="avCardSymbol">${escapeHtml(asset.symbol || asset.name)}</div>
         <div class="avCardName">${escapeHtml(asset.name || asset.symbol || "Activo")}</div>
         <div class="avCardPrice">${formatMoney(price, currency)}</div>
-        <div class="avCardTicker">${provider || "Sin ticker"}</div>
+        <div class="avCardTicker">${escapeHtml(provider || "Sin ticker")}</div>
         <div class="avCardMetrics">
             <div class="avMetricItem">
                 <span class="avMetricLabel">Posición</span>

@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, jsonify, request
 from core import dias_extremos, dinero, rentabilidad, settings
 from core.cache_foto import CachePorFoto
 from core.db import getDb, transaction
-from stores import historico_snapshots, historico_tipos
+from stores import historico_snapshots, historico_tipos, wrapped_inversiones
 from stores.ajustes_store import DEFAULT_SNAPSHOT_MINUTES, _readAjustes
 from stores.flujos_snapshot import flujoCoherente, tomarFlujo
 
@@ -441,6 +441,21 @@ def getDiasExtremos():
     return current_app.response_class(cuerpo, mimetype="application/json")
 
 
+@snapshotsBp.route("/api/portfolio/wrapped", methods=["GET"])
+def getWrappedAnios():
+    """Años con wrapped de inversiones. Desde qué día se enseña cada uno lo decide el navegador."""
+    return jsonify({"ok": True, "anios": wrapped_inversiones.aniosConDatos()})
+
+
+@snapshotsBp.route("/api/portfolio/wrapped/<int:anio>", methods=["GET"])
+def getWrapped(anio):
+    """Resultado del año por activo, por mes y días extremos (ver `stores.wrapped_inversiones`)."""
+    datos = wrapped_inversiones.resumen(anio) if 1970 < anio < 9999 else None
+    if datos is None:
+        return jsonify({"ok": False, "error": "No hay datos de ese año"}), 404
+    return jsonify({"ok": True, **datos})
+
+
 def _safetyCopySnapshots():
     """Vuelca los snapshots a JSON antes de un borrado destructivo."""
     from core.db import getActiveDbPath
@@ -489,11 +504,13 @@ def purgeSnapshots():
             cur = conn.execute("DELETE FROM portfolio_snapshots")
             conn.execute("DELETE FROM asset_snapshots")
             conn.execute("DELETE FROM asset_price_snapshots")
+            conn.execute("DELETE FROM wrapped_anual")
         return jsonify({"ok": True, "deleted": cur.rowcount, "safetyCopy": safety})
     if days not in {30, 90, 180, 365}:
         return jsonify({"ok": False, "error": "Valor de días no permitido"}), 400
     cutoff = int(time.time()) - days * 86400
     with transaction() as conn:
+        wrapped_inversiones.guardarAntesDePurgar(conn, cutoff)
         cur = conn.execute("DELETE FROM portfolio_snapshots WHERE ts < ?", (cutoff,))
         conn.execute("DELETE FROM asset_snapshots WHERE ts < ?", (cutoff,))
     return jsonify({"ok": True, "deleted": cur.rowcount})

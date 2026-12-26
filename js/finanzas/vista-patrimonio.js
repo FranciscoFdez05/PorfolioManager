@@ -561,6 +561,39 @@ function vpActivarAccesos() {
     })
 }
 
+// Los meses del año tal como se ven en la tabla, con el interruptor de la inversión.
+function vpDescargarCsv() {
+    const { meses, year, inversionAparte } = vpDatos
+    const filas = meses.map((m) => ({
+        Mes: m.label,
+        Ingresos: m.ingresos,
+        Gastos: m.gastos,
+        ...(inversionAparte ? { Invertido: m.inversion } : {}),
+        Balance: m.balance
+    }))
+    downloadCsvFile(`resumen-dinero-${year}.csv`, filas)
+}
+
+function vpActivarMenu() {
+    const boton = document.querySelector("#vpActionsMenu .pageActionsMenuTrigger")
+    const menu = document.getElementById("vpActionsDropdown")
+    if (!boton || !menu) return
+    boton.addEventListener("click", (event) => {
+        event.stopPropagation()
+        menu.classList.toggle("open")
+    })
+    // El listener es del documento, que sobrevive a la página: se retira solo
+    // en cuanto el menú ya no está en pantalla.
+    const cerrar = () => {
+        menu.classList.remove("open")
+        if (!menu.isConnected) document.removeEventListener("click", cerrar)
+    }
+    document.addEventListener("click", cerrar)
+    document.getElementById("vpCsvBtn").addEventListener("click", vpDescargarCsv)
+    const informe = document.getElementById("vpInformeBtn")
+    informe.addEventListener("click", () => descargarInformeFinanzas("", informe))
+}
+
 function vpCargarAnio(year) {
     return Promise.all([calFinLoadYear("gastos", year), calFinLoadYear("ingresos", year)]).then(
         ([gastos, ingresos]) => ({ year, gastos, ingresos })
@@ -578,6 +611,7 @@ async function initVistaPatrimonioLogic() {
         vpObservadorTema.observe(document.documentElement, { attributeFilter: ["data-theme"] })
     }
     vpActivarAccesos()
+    vpActivarMenu()
     document.getElementById("vpInversionEsGasto")?.addEventListener("change", vpCambiarInversion)
 
     const hoy = new Date()
@@ -618,6 +652,8 @@ async function initVistaPatrimonioLogic() {
     if (datos.mesesTodo) vpPintarCuentas()
     vpPintarGraficos()
     vpHabilitarPopups()
+    const csv = document.getElementById("vpCsvBtn")
+    if (csv) csv.disabled = !datos.meses
 
     const errorEl = document.getElementById("vpError")
     if (errorEl) {

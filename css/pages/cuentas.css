@@ -1157,6 +1157,206 @@
     color: var(--text-bright);
 }
 
+/* ── Paso a paso: el saldo, movimiento a movimiento ── */
+.cntPasosResumen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    background: var(--bg-surface);
+}
+
+.cntPasosResumen:empty {
+    display: none;
+}
+
+.cntPasosBloque {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.cntPasosBloque strong {
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+}
+
+.cntPasosBloque strong:not(.cuentasPos, .cuentasNeg) {
+    color: var(--text-bright);
+}
+
+.cntPasosSigno {
+    font-size: 18px;
+    color: var(--text-muted);
+}
+
+.cntPasosLista {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cntPasoDia {
+    padding: 14px 0 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.cntPasoMarca {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #3a7bd5;
+}
+
+.cntPasoMarca::before,
+.cntPasoMarca::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed #3a7bd5;
+}
+
+.cntPaso {
+    --cnt-paso-color: #2e9e6b;
+    position: relative;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1.3fr) minmax(120px, 1fr) 110px 110px;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 8px 10px 8px 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.cntPasoBaja {
+    --cnt-paso-color: #e5484d;
+}
+
+.cntPaso:hover,
+.cntPaso:focus-visible {
+    background: var(--bg-elevated);
+}
+
+/* La línea que une cada paso con el siguiente. */
+.cntPaso::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 11px;
+    border-left: 2px solid var(--border-soft);
+}
+
+.cntPasoPunto {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--cnt-paso-color);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.cntPasoTexto {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.cntPasoNombre,
+.cntPasoOrigen {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cntPasoNombre {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-bright);
+}
+
+.cntPasoOrigen,
+.cntPasoSaldoTitulo {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.cntPasoBarra {
+    position: relative;
+    height: 10px;
+    border-radius: 5px;
+    background: var(--border-soft);
+}
+
+.cntPasoTramo {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 2px;
+    border-radius: 3px;
+    background: var(--cnt-paso-color);
+}
+
+/* Dónde queda el saldo: de aquí sale el tramo del paso siguiente. */
+.cntPasoFin {
+    position: absolute;
+    top: -3px;
+    width: 4px;
+    height: 16px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--text-bright);
+}
+
+.cntPasoImporte,
+.cntPasoSaldo {
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.cntPasoSaldo {
+    display: flex;
+    flex-direction: column;
+}
+
+.cntPasoSaldo > span:last-child:not(.cuentasNeg) {
+    color: var(--text-bright);
+}
+
+.cntPasoPendiente {
+    opacity: 0.6;
+}
+
+.cntPasoPendiente .cntPasoPunto {
+    border: 2px dashed var(--cnt-paso-color);
+    background: var(--bg-panel);
+    color: var(--cnt-paso-color);
+}
+
 @media (max-width: 1100px) {
     .cuentasLayout {
         grid-template-columns: minmax(0, 1fr);
@@ -1193,5 +1393,14 @@
     }
     .cntBuscarCaja {
         width: 100%;
+    }
+    /* La barra baja a su propia línea, bajo el texto y los importes. */
+    .cntPaso {
+        grid-template-columns: 24px minmax(0, 1fr) auto auto;
+        gap: 6px 10px;
+    }
+    .cntPasoBarra {
+        grid-column: 2 / -1;
+        grid-row: 2;
     }
 }
