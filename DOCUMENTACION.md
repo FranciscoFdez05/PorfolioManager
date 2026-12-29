@@ -1,6 +1,6 @@
 # Documentación
 
-Referencia completa de PorfolioManager: instalación, configuración, operación, seguridad y desarrollo. Para una visión general del proyecto, consulta el [README](README.md); para las novedades de cada versión, el [CHANGELOG](CHANGELOG.md).
+Referencia completa de PorfolioManager: instalación, configuración, operación, seguridad y desarrollo. Para una visión general del proyecto, consulta el [README](README.md); para las novedades de cada versión, el [CHANGELOG](CHANGELOG.md). También [en inglés](DOCUMENTATION.en.md).
 
 ## Índice
 
@@ -11,6 +11,7 @@ Referencia completa de PorfolioManager: instalación, configuración, operación
 | [Instalación sin Docker](#quick-start--sin-docker) | [Efecto activo y efecto divisa](#efecto-activo-y-efecto-divisa) | [Base de datos y backups](#base-de-datos-y-backups) |
 | [Claves API](#claves-api-opcional) | [Histórico del portfolio](#histórico-del-portfolio) | [Seguridad](#seguridad) |
 | [Atajo de iOS](#atajo-de-ios--apuntar-gastos-desde-el-móvil) | [Telegram](#telegram-avisos-alertas-de-precio-y-comandos) | [Desarrollo](#desarrollo) |
+| [Pantallas de la aplicación](#pantallas-de-la-aplicación) | [Rutas de la API](#rutas-de-la-api) | [Todos los ajustes](#todos-los-ajustes) |
 
 ---
 
@@ -33,7 +34,60 @@ Referencia completa de PorfolioManager: instalación, configuración, operación
 - **Atajo de iOS** — alta rápida de gastos e ingresos desde el Centro de Control, restringida a la LAN y a WireGuard ([guía](docs/atajo-ios.md))
 - **Cualquier pantalla** — se amplía sola en monitores de 27" y 4K, el lateral pasa a ser un cajón en tablet y móvil, y las tablas parten sus cabeceras para caber en un iPad
 
-Las cotizaciones se obtienen opcionalmente vía **Finnhub**, **EODHD**, **Yahoo Finance** y **Alpha Vantage** (basta con dejar los archivos de clave vacíos para funcionar sin ellas).
+Las cotizaciones se obtienen opcionalmente vía **TradingView** y **Yahoo Finance**, que no piden clave, o **Finnhub**, **EODHD** y **Alpha Vantage**, que sí.
+
+---
+
+## Pantallas de la aplicación
+
+| Dónde | Qué haces ahí |
+| --- | --- |
+| Ficha de un activo › **Gráfico** | Desplegable con cuatro vistas: **Compras / ventas** (precio o rendimiento de tu posición, con tus operaciones marcadas), **Comparativa anual** (rentabilidad de cada año en barras), **Comparativa índices** (S&P 500, Nasdaq 100...) y **Estacionales** |
+| Ficha de un activo › **Mercado** | Capitalización, suministro, FDV y volumen; futuros (interés abierto, financiación) en cripto; tendencia y fundamentales en el resto |
+| **Activos › Fundamentales** | Tabla de tus activos con el mismo formato que Técnicos: último trimestre frente al consenso (sorpresa en BPA y ventas), próximos resultados, crecimiento interanual, precio objetivo de los analistas y próximo ex-dividendo; cada fila se despliega con resultados, estimaciones, dividendos y los últimos titulares en el idioma de la app (pulsa uno para ver su resumen). Tres vistas más: todas las noticias juntas, un calendario mensual con fechas de resultados, ex-dividendo y pago de dividendo de los activos que tienes, y **Macro**, un calendario económico como el de Investing (IPC, PIB, empleo, tipos de interés...) con importancia, dato real, previsión y anterior, filtrable por día o semana, importancia y país. Datos de TradingView, sin clave |
+| **Activos › Técnicos** | Screener de tus activos: rating técnico, ratios (PER, P/VC, BPA, ROE...) y, por fila, medias móviles, osciladores, pivotes y rendimiento. Cada activo usa su propio proveedor de mercado (TradingView por defecto): si el scanner de TradingView no tiene el ticker, o el activo cotiza con Yahoo Finance, el técnico se calcula con las velas diarias de ese proveedor; los proveedores sin estos datos (Finnhub, EODHD, Alpha Vantage) muestran «Sin datos en (proveedor)» |
+| **Mis finanzas › Cuentas / Cuenta remunerada** y **Mi dinero › Movimientos** | Saldo e histórico de cada cuenta, transferencias e intereses cobrados. **Paso a paso** sigue el saldo movimiento a movimiento |
+| **Mis finanzas › Hipotecas / Compras financiadas** | Cuadro de amortización y métricas de cada hipoteca (fija o variable con revisiones de Euríbor y amortizaciones anticipadas) y tus compras a plazos (se cobran cada mes como mensualidades etiquetadas desde la cuenta que elijas, con pagos anticipados y calendario de cuotas) |
+| **Mi dinero › Patrimonio** | Patrimonio neto: inversiones, cuentas y renta fija sin vencer menos hipotecas, compras financiadas y microcréditos, con el desglose de cada lado |
+| **Mis finanzas › Hipotecas › Simular amortización** | Compara una hipoteca con un pago anticipado hipotético, acortando el plazo o bajando la cuota, sin guardar nada |
+| **Mi dinero › Calendario › Vencimientos** | Vencimientos de tu renta fija y bonos en el calendario, junto a gastos, ingresos y pagos recurrentes |
+| **Vista general › Vista patrimonio** | Tu dinero de un vistazo: patrimonio neto, tasa de ahorro, gráficos de gastos e ingresos y próximos pagos. Pulsa una porción, en la página o en su ventana, para ver solo sus apuntes, y **Otras** para desglosarla. Las distintas formas de escribir un concepto se unen |
+| **··· › Wrapped del año** | El resumen de tu año, cada 20 de diciembre: mejores y peores inversiones, o ingresos, gastos y en qué se fue el dinero |
+| **Métricas › Dividendos** | Dividendos por activo, por dinero cobrado o por rendimiento sobre lo invertido |
+| **Dividendos › Ingresos pasivos** | Dividendos de los últimos 12 meses, media mensual y rentabilidad sobre coste por activo y global |
+| **Dividendos › Reinvertir** | Un dividendo se puede marcar como reinvertido: añade a la ficha del activo una compra «Reinvertido» que cuenta en la posición y en el FIFO |
+| Ficha del activo **···** › **Registrar fusión o canje** | Apunta a mano una fusión o un canje de valores. En el régimen neutral (art. 81 LIS) los títulos recibidos conservan el coste y la fecha de adquisición de cada lote entregado: la compensación en dinero rebaja ese coste, y los picos liquidados en efectivo cuentan como una venta. En el régimen general tributa como una permuta a valor de mercado. Antes de guardar se previsualizan los lotes, y el canje sale en la posición, en Ventas y en el informe anual |
+| **Ajustes › Datos › Exportar a CSV** | Descarga gastos, ingresos, dividendos, operaciones y cuentas en CSV listo para Excel |
+| **Herramientas › Guía completa** | Qué hace cada herramienta, con ejemplo y captura. Cada una tiene además su botón **Documentación** |
+| **Herramientas › Proyección** | Interés compuesto, independencia financiera (cuánto necesitas y cuándo llegas), cuánto dura un capital retirando cada año, Monte Carlo con la volatilidad de tu cartera y rentabilidad real tras impuestos e inflación |
+| **Herramientas › Cartera / Mercado** | Simular una compra (unidades que salen por lo invertido, precio medio nuevo, posición y peso en la cartera, en automático desde tus posiciones o todo a mano), tamaño de posición por riesgo, cuánto hay que subir para recuperar una caída, DCA frente a invertir todo de golpe con precios históricos reales, el ratio entre dos activos cualesquiera frente a su historia, un comparador que solapa en un gráfico de dos a ocho activos (de tu cartera o buscados por ticker con cualquiera de las APIs) con su rentabilidad, volatilidad, caída máxima y correlación, y una tabla de equivalencias: escribes una cantidad de cualquier divisa, acción, ETF, cripto o metal y ves cuánto vale en todos los demás, con el rendimiento de cada uno en un gráfico |
+| **Herramientas › Fiscal** | Simular una venta, ver qué posiciones en pérdidas vender para rebajar el IRPF del año (y cuándo recomprar), prever la cuota del ahorro con ventas, dividendos e intereses, y calcular la doble imposición de un dividendo extranjero |
+| **Herramientas › Propias** | Crear tus propias calculadoras desde la página, sin código: campos de entrada y resultados calculados con fórmulas como `gastoAnual / (tasa / 100)`. Comunes a todos los portfolios y dentro de las copias de seguridad |
+| **Mis finanzas › Microcréditos** | Préstamos pequeños y de corta duración, con pago único (importe más comisión) o en cuotas mensuales: coste, TAE equivalente, vencimientos con aviso de los vencidos y calendario en los de cuotas |
+| **Cripto › Transacciones › ··· › Wallets enlazadas** | Importar los movimientos de tus wallets desde la blockchain (nunca pegues claves privadas ni frases semilla) |
+| **Cripto › Seguimiento** | Agrupar wallets propias o ajenas, ver su historial, UTXOs y tokens, y recibir avisos por Telegram |
+
+Cada pantalla, paso a paso, en la [guía de uso](docs/guia-de-uso.md). Las calculadoras, en la [guía de las herramientas](docs/herramientas.md).
+
+### Preferencias de Ajustes
+
+Se guardan en `data/JSON/` y viajan en las copias. No tienen variable de entorno.
+
+| Dónde | Ajuste | De fábrica |
+|---|---|---|
+| Apariencia | Idioma | Español |
+| Apariencia | Formato de números · Formato de fecha | `1.234,56` · `DD/MM/AAAA` |
+| Seguridad | Cierre por inactividad | No cerrar |
+| Portfolio | Moneda base | EUR |
+| Portfolio | Decimales en precios | 4 en cripto, 2 en el resto |
+| Automatización | Actualización de precios | Apagada (a mano) |
+| Automatización | Umbral de cotizaciones | 24 h |
+| Automatización | Evolución del portfolio | Un punto cada 60 min, solo el portfolio activo |
+| Automatización | Solo horario de mercado | Apagado |
+| Avisos | Cada tipo de aviso | Encendidos, salvo inicio de sesión, resumen diario y envío del fichero de las copias |
+| Datos | Auto-backup | Apagado |
+| Datos | Límite de backups | Sin límite |
+| Datos | Incluir las claves de API en las copias | Apagado |
 
 ---
 
@@ -86,9 +140,23 @@ El puerto por defecto es `5080`. `docker-setup` lo pregunta en cada arranque —
 # Ver logs en tiempo real
 docker logs -f PorfolioManager
 
+# Tareas de fondo (copias, snapshots, Telegram y alertas)
+docker logs -f PorfolioManager-worker
+
 # Parar
 docker compose down
 ```
+
+### Servicios del stack
+
+| Servicio | Contenedor | Qué hace |
+|---|---|---|
+| `porfoliomanager` | `PorfolioManager` | La web y la API, con Gunicorn |
+| `worker` | `PorfolioManager-worker` | Tareas de fondo con la misma imagen: copias automáticas, snapshots, Telegram y avisos de precios, wallets y monedas de Satoshi, para que nunca ocupen los hilos de Gunicorn |
+| `caddy` | `PorfolioManager-caddy` | Proxy: publica el puerto y termina el [HTTPS](#https) |
+| `vigilante` | `PorfolioManager-vigilante` | Avisa por Telegram si la aplicación [no responde](#aviso-si-la-aplicación-no-responde) |
+
+El vigilante de **actualizaciones** es otra cosa: no va en el stack, sino en el host, y se instala aparte ([tools/actualizador/](tools/actualizador/README.md)).
 
 ### Volúmenes montados
 
@@ -97,6 +165,8 @@ docker compose down
 | `data/` | `/app/data` | Base de datos SQLite + backups |
 | `logs/` | `/app/logs` | Logs en disco |
 | `API/` | `/app/API` | Archivos de claves API (se escriben desde Ajustes) |
+
+Para tenerlos en otra carpeta del host, define `PORTFOLIO_HOST_DATA_DIR`, `PORTFOLIO_HOST_LOGS_DIR` o `PORTFOLIO_HOST_API_DIR` en `.env`.
 
 #### Permisos de los volúmenes (Linux)
 
@@ -166,18 +236,22 @@ Hay **dos sitios** y no dan lo mismo. Esta es la parte que más problemas da al 
 | ¿Sobrevive a un `git pull`? | **No** — se actualiza con el código | Sí |
 | Para qué sirve | Leerlo: documenta cada opción y su rango | Cambiar lo que quieras cambiar |
 
-**En producción, edita `.env`.** Los 46 ajustes tienen su variable de entorno equivalente, y el comentario de cada opción en `config.ini` te dice cuál es:
+**En producción, edita `.env`.** Los 98 ajustes tienen su variable de entorno equivalente, y el comentario de cada opción en `config.ini` te dice cuál es:
 
 ```ini
-; Peticiones de escritura (POST/PUT/PATCH/DELETE) por IP y minuto. 0 desactiva el límite.
-; [60] · env ESCRITURAS_POR_MINUTO
-escrituras_por_minuto = 60
+; Peticiones de escritura (POST/PUT/PATCH/DELETE) que se aceptan de una misma IP
+; por minuto. No es un antifraude: evita que un bucle del navegador o un cliente
+; descontrolado saturen SQLite. Al superarlo se responde 429 con Retry-After.
+; 0 desactiva el límite. El contador vive en memoria de cada worker, así que con
+; varios workers de Gunicorn el tope real se multiplica por ese número.
+; [120] · env ESCRITURAS_POR_MINUTO
+escrituras_por_minuto = 120
 ```
 
 Ese `· env ESCRITURAS_POR_MINUTO` es el nombre que va en `.env`:
 
 ```bash
-ESCRITURAS_POR_MINUTO=120
+ESCRITURAS_POR_MINUTO=240
 ```
 
 Si editas `config.ini` en el servidor, el siguiente `git pull` te dará un conflicto justo en mitad de la actualización. `docker-update.sh` lo comprueba antes de empezar y te avisa en vez de dejarte a medias.
@@ -200,14 +274,213 @@ Con Docker, `config.ini` va montado en el contenedor: editarlo surte efecto al r
 |---|---|
 | `[server]` | Puerto, host, modo debug, HTTPS y proxy inverso |
 | `[gunicorn]` | Workers, hilos, timeouts |
+| `[registros]` | Nivel y formato del log, y si se guarda también en `logs/` |
 | `[rutas]` | Dónde viven `data/`, `logs/` y `API/` (en Docker las fijan los volúmenes) |
 | `[seguridad]` | CSP, límites de escritura, sesión |
-| `[backups]` | Timeouts de SQLite al copiar o reparar (`max_copias` es obsoleto: el límite se fija en Ajustes) |
+| `[base_datos]` | Esperas de SQLite y cada cuánto se repite la comprobación de integridad de `/api/health` |
+| `[backups]` | Timeouts de SQLite al copiar o reparar y réplica de las copias en otra carpeta (`max_copias` es obsoleto: el límite se fija en Ajustes) |
 | `[atajo]` | Endpoints del Atajo de iOS y redes permitidas |
 | `[mercado]` | Proveedores, caducidad de cotizaciones, peticiones en paralelo |
+| `[proveedores]` | Red común a los proveedores: timeouts, reintentos, tamaño de respuesta y margen antes de avisar de un fallo |
 | `[actualizacion]` | Si se comprueba en GitHub que hay versión nueva, y de qué rama |
+| `[avisos]` | Cada cuánto se comprueban las alertas y espacio mínimo en disco (qué avisos llegan se elige en Ajustes) |
+| `[vigilante]` | Qué vigila el proceso que avisa si la aplicación no responde, y cada cuánto |
+| `[wallets]` | Servicios de lectura de cada red, límites y listas públicas de tokens |
+| `[fiscal]` | Ventana de la regla de los dos meses aplicada a las criptomonedas |
 
 Los secretos (`SECRET_KEY`, credenciales, claves de API) van **solo** en `.env` o en `API/*.key`, nunca en `config.ini`.
+
+### Variables de `.env` que no están en `config.ini`
+
+| Variable | Descripción | Obligatoria | Por defecto |
+|---|---|---|---|
+| `SECRET_KEY` | Firma las sesiones y cifra en reposo las claves de API y las credenciales | Sí | La genera `docker-setup` |
+| `LOGIN_USERNAME` | Usuario inicial, solo se usa en el primer arranque | Sí | `admin` |
+| `LOGIN_PASSWORD_HASH` | Hash de la contraseña inicial (lo genera `docker-setup`) | Sí | vacío |
+| `FINNHUB_API_KEY`, `EODHD_API_KEYS`, `ALPHA_VANTAGE_API_KEYS` | Claves de datos de mercado; lo normal es ponerlas en **Ajustes › API** | No | vacío |
+| `ETHERSCAN_API_KEY` | Clave de Etherscan v2 para leer wallets de Ethereum (BNB solo con un plan de pago de Etherscan); también se puede guardar desde la pantalla de wallets, desde **Editar** en un seguimiento o en **Ajustes › API** (es una sola: guardar otra la sustituye) | No | vacío |
+| `NODEREAL_API_KEY` | Clave de NodeReal, alternativa con plan gratuito para leer wallets de BNB Smart Chain; la API de BNB se elige en **Ajustes › API** › Estado de las APIs**. También se puede guardar en **Ajustes › API** (es una sola: guardar otra la sustituye) | No | vacío |
+| `TZ` | Zona horaria del contenedor (logs y backups) | No | `Europe/Madrid` |
+| `PUID` / `PGID` | Usuario y grupo con los que escribe el contenedor (Linux) | No | Los fija `docker-setup` |
+| `PORTFOLIO_HOST_REPLICA_DIR` | Carpeta del host, mejor en otro disco o un NAS, donde se copia y se verifica cada copia automática (ZIP íntegro e `integrity_check` de cada portfolio); si falla, avisa por Telegram. Sin Docker, `[backups] replica_dir` en `config.ini` | No | vacío (sin réplica) |
+
+### Todos los ajustes
+
+Los 98 ajustes de `config.ini`, tal como los define `CATALOGO` en `core/settings.py`. El rango admitido de cada uno está en el comentario de `config.ini`.
+
+
+**`[server]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `host` | `0.0.0.0` | `HOST` | Interfaz en la que escucha el servidor de desarrollo. |
+| `port` | `5080` | `PORT` | Puerto HTTP. Fuente de verdad del proyecto: docker-up.sh lo lee de aquí. |
+| `tareas_en_web` | `true` | `PORTFOLIO_TAREAS_EN_WEB` | Si la web arranca los hilos de fondo (copias, snapshots, Telegram, avisos). En Docker los lleva el servicio worker y la web lo tiene a false. |
+| `debug` | `false` | `FLASK_DEBUG` | Modo debug de Flask. Nunca en producción: expone la consola de depuración. |
+| `https_activado` | `false` | `HTTPS_ENABLED` | Marca las cookies como Secure. Solo con HTTPS delante, o no habrá sesión. |
+| `cookie_samesite` | `Lax` | `COOKIE_SAMESITE` | SameSite de la cookie de sesión. 'None' exige https_activado. |
+| `proxy_saltos` | `0` | `PROXY_FIX_HOPS` | Proxies inversos de confianza delante. 0 = ninguno; con Caddy, 1. |
+| `max_cuerpo_mb` | `5` | `MAX_CUERPO_MB` | Tamaño máximo de una petición normal, en MB. |
+| `max_subida_mb` | `256` | `MAX_SUBIDA_MB` | Tamaño máximo en los endpoints de importación/restauración, en MB. |
+
+**`[gunicorn]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `workers` | `2` | `GUNICORN_WORKERS` | Procesos worker de Gunicorn en el contenedor. |
+| `threads` | `4` | `GUNICORN_THREADS` | Hilos por worker. |
+| `timeout` | `120` | `GUNICORN_TIMEOUT` | Segundos antes de que Gunicorn mate un worker atascado. |
+| `keep_alive` | `5` | `GUNICORN_KEEP_ALIVE` | Segundos que se mantiene abierta una conexión ociosa. |
+| `max_requests` | `10000` | `GUNICORN_MAX_REQUESTS` | Peticiones tras las que un worker se recicla. 0 no los recicla nunca. |
+| `max_requests_jitter` | `1000` | `GUNICORN_MAX_REQUESTS_JITTER` | Margen aleatorio sobre max_requests, para que no se reciclen todos a la vez. |
+| `salud_intervalo_segundos` | `30` | `SUPERVISOR_INTERVALO` | Cada cuántos segundos el supervisor pregunta a /api/health. |
+| `salud_timeout_segundos` | `10` | `SUPERVISOR_TIMEOUT` | Segundos de espera de cada comprobación antes de darla por fallida. |
+| `salud_fallos_para_reiniciar` | `6` | `SUPERVISOR_FALLOS` | Comprobaciones fallidas seguidas antes de reiniciar la web. 0 desactiva el reinicio (solo se registra en el log). |
+| `salud_gracia_arranque_segundos` | `300` | `SUPERVISOR_GRACIA_ARRANQUE` | Margen tras arrancar en el que los fallos no cuentan, salvo que ya haya respondido bien: la reparación de la BD al iniciar puede tardar. |
+
+**`[registros]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `nivel` | `INFO` | `LOG_NIVEL` | Nivel mínimo que se escribe en el log. |
+| `formato` | `%(asctime)s [%(levelname)s] %(name)s - %(message)s` | `LOG_FORMATO` | Formato de cada línea de log (estilo % de logging). |
+| `archivo` | `true` | `LOG_ARCHIVO` | Copia el log de cada proceso (web, worker) en logs/<proceso>.log para verlo desde Ajustes. Con rotación; no sustituye a la salida estándar. |
+
+**`[seguridad]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `max_intentos_login` | `8` | `MAX_INTENTOS_LOGIN` | Intentos fallidos por IP antes de bloquear el login. |
+| `bloqueo_segundos` | `300` | `BLOQUEO_SEGUNDOS` | Duración del bloqueo tras agotar los intentos. |
+| `max_ips_vigiladas` | `1000` | `MAX_IPS_VIGILADAS` | Tope del registro de intentos en memoria; evita crecer sin fin con IPs falsificadas. |
+| `hash_iteraciones` | `600000` | `HASH_ITERACIONES` | Iteraciones PBKDF2-SHA256 de la contraseña de acceso. |
+| `sesion_maxima_minutos` | `43200` | `SESION_MAXIMA_MINUTOS` | Duración máxima de una sesión desde el login, haya actividad o no. Por defecto 30 días; 0 lo desactiva. |
+| `escrituras_por_minuto` | `120` | `ESCRITURAS_POR_MINUTO` | Peticiones de escritura (POST/PUT/PATCH/DELETE) por IP y minuto. 0 desactiva el límite. |
+| `codigo_2fa_minutos` | `5` | `CODIGO_2FA_MINUTOS` | Minutos que vale el código de la verificación en dos pasos enviado por Telegram. |
+| `intentos_codigo_2fa` | `5` | `INTENTOS_CODIGO_2FA` | Códigos incorrectos que admite cada envío antes de anularlo. |
+| `reenvio_2fa_segundos` | `60` | `REENVIO_2FA_SEGUNDOS` | Espera mínima entre dos envíos del código de la verificación en dos pasos. |
+| `segundo_paso_minutos` | `15` | `SEGUNDO_PASO_MINUTOS` | Minutos que se tiene para completar el segundo paso del login desde que se acierta la contraseña. |
+| `fallos_2fa_por_hora` | `20` | `FALLOS_2FA_POR_HORA` | Códigos o frases incorrectos por hora, de cualquier IP, que suspenden el segundo paso del login. |
+| `escrituras_pesadas_por_hora` | `30` | `ESCRITURAS_PESADAS_POR_HORA` | Tope por IP y hora de backup/restore/importación, que copian bases enteras. 0 lo desactiva. |
+| `csp_activada` | `true` | `CSP_ACTIVADA` | Envía la cabecera Content-Security-Policy. Desactívalo solo para depurar. |
+| `csp_origenes_scripts` | vacío | `CSP_ORIGENES_SCRIPTS` | Orígenes externos permitidos en script-src. Vacío: Chart.js se sirve desde js/vendor/. |
+
+**`[atajo]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `activado` | `true` | `MOVIMIENTOS_ACTIVADO` | Con false, los endpoints del Atajo responden 404 como si no existieran. |
+| `redes_permitidas` | `192.168.0.0/16`<br>`10.0.0.0/8`<br>`172.16.0.0/12` | `MOVIMIENTOS_REDES_PERMITIDAS` | Redes CIDR aceptadas. Vacío no significa 'todas': no se acepta a nadie. |
+| `tolerancia_segundos` | `60` | `MOVIMIENTOS_TOLERANCIA_SEGUNDOS` | Desfase máximo admitido entre X-Timestamp y el reloj del servidor. |
+| `max_texto_firma` | `8192` | `MOVIMIENTOS_MAX_TEXTO_FIRMA` | Caracteres que /api/firmar acepta firmar de una vez. |
+| `fichero_clave` | `API/movimientos.key` | `MOVIMIENTOS_FICHERO_CLAVE` | Fichero con la clave HMAC, relativo al directorio de claves. La clave nunca va en config.ini. |
+
+**`[backups]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `max_copias` | `14` | `BACKUPS_MAX_COPIAS` | Obsoleto: el límite de copias se fija en Ajustes > Datos. |
+| `sqlite_timeout_segundos` | `15` | `BACKUPS_SQLITE_TIMEOUT` | Espera máxima por el lock de SQLite al copiar o reparar una BD. |
+| `replica_dir` | vacío | `BACKUPS_REPLICA_DIR` | Carpeta, en otro disco, donde se replica cada copia automática. Vacío: sin réplica. |
+| `replica_max_copias` | `30` | `BACKUPS_REPLICA_MAX_COPIAS` | Réplicas que se conservan; las más antiguas se borran. |
+
+**`[base_datos]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `timeout_segundos` | `10` | `DB_TIMEOUT` | Espera de sqlite3.connect por el lock del fichero. |
+| `busy_timeout_ms` | `5000` | `DB_BUSY_TIMEOUT_MS` | PRAGMA busy_timeout: milisegundos que SQLite reintenta antes de dar 'database is locked'. |
+| `health_quick_check_ttl_segundos` | `30` | `DB_HEALTH_QUICK_CHECK_TTL` | Segundos que /api/health reutiliza el resultado de PRAGMA quick_check (SELECT 1 se ejecuta siempre). 0 lo ejecuta en cada llamada. |
+
+**`[mercado]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `historico_ttl_segundos` | `14400` | `MERCADO_HISTORICO_TTL` | Vida de la caché del histórico de precios. 0 desactiva la caché. |
+| `cotizacion_ttl_segundos` | `90` | `MERCADO_COTIZACION_TTL` | Vida de la caché de cotizaciones en memoria (dashboard, cartera y gráfico piden el mismo activo casi a la vez). 0 desactiva la caché. |
+| `serie_mapa_ttl_segundos` | `120` | `MERCADO_SERIE_MAPA_TTL` | Vida de la caché de las velas de TradingView que dibujan la línea de las casillas del mapa de Paneles y el tramo sin histórico propio del gráfico de la ficha del activo. 0 desactiva la caché. |
+| `orden_respaldo` | `finnhub`<br>`yahoo`<br>`tradingview`<br>`eodhd` | `MERCADO_ORDEN_RESPALDO` | Proveedores que se prueban, en este orden, cuando falla el del activo. Vacío: sin respaldo, solo el proveedor elegido. |
+| `reposo_limite_segundos` | `300` | `MERCADO_REPOSO_LIMITE` | Segundos que se deja de pedir a un proveedor tras un límite de peticiones (429/cuota). 0 no lo deja en reposo. |
+| `max_peticiones_paralelas` | `6` | `MERCADO_MAX_PARALELAS` | Cotizaciones que se piden a la vez. Subirlo agota antes la cuota del proveedor. |
+| `snapshot_intervalo_minimo_segundos` | `60` | `MERCADO_SNAPSHOT_MIN` | Suelo del intervalo entre snapshots, por debajo de lo que pida Ajustes. |
+| `snapshot_servidor` | `true` | `MERCADO_SNAPSHOT_SERVIDOR` | Hilo que guarda snapshots sin navegador abierto. Al apagarlo, el histórico vuelve a depender de que la web esté abierta. |
+| `snapshot_servidor_gracia_segundos` | `120` | `MERCADO_SNAPSHOT_GRACIA` | Margen que espera ese hilo tras cada hueco horario para que, si hay una pestaña abierta, guarde ella el punto y no se pidan las cotizaciones dos veces. |
+
+**`[proveedores]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `timeout_segundos` | `10.0` | `PROVEEDORES_TIMEOUT` | Timeout por intento de las llamadas a las APIs de mercado. |
+| `timeout_conexion_segundos` | `3.0` | `PROVEEDORES_TIMEOUT_CONEXION` | Máximo para conectar con cada IP de un servidor que tiene varias: si una no contesta se pasa a la siguiente en vez de esperar el timeout entero. |
+| `reintentos` | `2` | `PROVEEDORES_REINTENTOS` | Reintentos tras un fallo transitorio (timeout, 5xx, 429). |
+| `backoff_inicial_segundos` | `0.4` | `PROVEEDORES_BACKOFF` | Base de la espera exponencial entre reintentos. |
+| `backoff_maximo_segundos` | `4.0` | `PROVEEDORES_BACKOFF_MAX` | Techo de esa espera. |
+| `max_retry_after_segundos` | `5.0` | `PROVEEDORES_MAX_RETRY_AFTER` | Tope al Retry-After del proveedor: hay un usuario esperando delante. |
+| `max_respuesta_mb` | `8` | `PROVEEDORES_MAX_RESPUESTA_MB` | Tamaño máximo de una respuesta. Protege la memoria del proceso. |
+| `cambio_vigencia_segundos` | `600` | `PROVEEDORES_CAMBIO_VIGENCIA` | Segundos que se reutiliza un tipo de cambio actual antes de pedirlo de nuevo. 0 lo desactiva. |
+| `cambio_obsoleto_max_segundos` | `86400` | `PROVEEDORES_CAMBIO_OBSOLETO_MAX` | Antigüedad máxima del último tipo de cambio conocido que se usa si el proveedor falla. 0 lo desactiva. |
+| `aviso_margen_segundos` | `900` | `PROVEEDORES_AVISO_MARGEN` | Segundos que debe llevar fallando un proveedor, sin ningún acierto, antes de avisar por Telegram. 0 avisa al primer fallo. |
+| `user_agent` | `PortfolioPython/1.0` | `PROVEEDORES_USER_AGENT` | Cabecera User-Agent con la que se identifica el cliente. |
+
+**`[actualizacion]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `comprobar_version` | `true` | `ACTUALIZACION_COMPROBAR` | Preguntar a GitHub si la versión publicada es más nueva que la instalada. |
+| `repositorio` | `FranciscoFdez05/PorfolioManager` | `ACTUALIZACION_REPO` | Repositorio «usuario/nombre» del que se lee la versión publicada. |
+| `rama` | `main` | `ACTUALIZACION_RAMA` | Rama del servidor. Con main se miran las releases; con otra, la propia rama. |
+| `cache_minutos` | `360` | `ACTUALIZACION_CACHE_MINUTOS` | Cuánto vale la respuesta de GitHub antes de volver a preguntar. |
+| `timeout_segundos` | `6.0` | `ACTUALIZACION_TIMEOUT` | Timeout de la consulta a GitHub. Hay alguien esperando a que pinte el panel. |
+
+**`[avisos]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `alertas_intervalo_minutos` | `5` | `AVISOS_ALERTAS_MINUTOS` | Cada cuántos minutos se comprueban las alertas de precio de los activos. 0 las deja de vigilar (siguen saltando al refrescar un precio a mano). |
+| `reglas_intervalo_minutos` | `5` | `AVISOS_REGLAS_MINUTOS` | Cada cuántos minutos se evalúan las reglas de alerta (caídas, subidas, rentabilidad, cartera…), muestreando el precio de los activos vigilados. 0 las deja de vigilar. |
+| `espacio_minimo_mb` | `1024` | `AVISOS_ESPACIO_MINIMO_MB` | Aviso por Telegram cuando el disco de datos baja de estos MB libres. 0 lo apaga. |
+
+**`[vigilante]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `url` | vacío | `VIGILANTE_URL` | Qué vigilar: una o varias «nombre=url» separadas por comas. Vacío = http://127.0.0.1:&lt;puerto&gt;/api/health de esta máquina. |
+| `intervalo_segundos` | `30` | `VIGILANTE_INTERVALO` | Cada cuántos segundos se comprueba la aplicación. |
+| `fallos_para_avisar` | `3` | `VIGILANTE_FALLOS` | Comprobaciones fallidas seguidas antes de avisar. Evita el aviso por un reinicio de un par de segundos. |
+| `recordatorio_minutos` | `60` | `VIGILANTE_RECORDATORIO_MINUTOS` | Mientras siga caída, cada cuántos minutos se repite el aviso. 0 no lo repite. |
+
+**`[wallets]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `esplora_url` | `https://mempool.space/api` | `WALLETS_ESPLORA_URL` | API Esplora para Bitcoin: mempool.space, blockstream.info/api o un nodo propio. |
+| `esplora_url_respaldo` | `https://blockstream.info/api` | `WALLETS_ESPLORA_URL_RESPALDO` | Esplora que se usa si la principal no conecta o falla. Para no usar ninguna, pon la misma URL que la principal. |
+| `esplora_intervalo_segundos` | `1.0` | `WALLETS_ESPLORA_INTERVALO` | Separación mínima entre dos llamadas a la misma Esplora. 0 para un nodo propio. |
+| `ajenas_cada_minutos` | `360` | `WALLETS_AJENAS_CADA_MINUTOS` | Cada cuántos minutos, como poco, revisa la vigilancia las wallets ajenas. 0: en cada pasada, como las propias. |
+| `solana_rpc_url` | `https://api.mainnet-beta.solana.com` | `WALLETS_SOLANA_RPC_URL` | RPC JSON de Solana. El público limita mucho las peticiones; uno propio o de pago va mejor. |
+| `xrpl_rpc_url` | `https://s1.ripple.com:51234/` | `WALLETS_XRPL_RPC_URL` | RPC JSON de un servidor rippled (XRP Ledger). |
+| `max_movimientos` | `200` | `WALLETS_MAX_MOVIMIENTOS` | Movimientos más recientes que se leen por wallet en cada sincronización. |
+| `gap_limit` | `20` | `WALLETS_GAP_LIMIT` | Direcciones seguidas sin uso tras las que se deja de explorar una xpub (BIP 44). |
+| `max_historial` | `1000` | `WALLETS_MAX_HISTORIAL` | Movimientos que se pueden cargar como mucho en el historial de una wallet (Seguimiento). |
+| `max_tokens_visor` | `40` | `WALLETS_MAX_TOKENS_VISOR` | Tokens de una wallet ETH/BNB cuyo saldo se pide a Etherscan en el visor (una llamada cada uno). |
+| `plazo_segundos` | `75` | `WALLETS_PLAZO_SEGUNDOS` | Tiempo máximo de una sincronización. Déjalo por debajo del timeout de gunicorn. |
+| `plazo_vigilancia_segundos` | `300` | `WALLETS_PLAZO_VIGILANCIA_SEGUNDOS` | Tiempo máximo de la lectura de una wallet en la vigilancia en segundo plano. |
+| `listas_tokens` | `https://tokens.uniswap.org`<br>`https://tokens.coingecko.com/uniswap/all.json`<br>`https://tokens.coingecko.com/binance-smart-chain/all.json` | `WALLETS_LISTAS_TOKENS` | Listas públicas de tokens cuyos contratos salen verificados de entrada. Vacío: ninguna. |
+| `listas_tokens_horas` | `24` | `WALLETS_LISTAS_TOKENS_HORAS` | Cada cuántas horas se vuelven a descargar las listas públicas de tokens. |
+
+**`[fiscal]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `antiaplicacion_cripto_meses` | `12` | `FISCAL_ANTIAPLICACION_CRIPTO_MESES` | Regla de los dos meses para cripto: 0 (no se aplica), 2, 12 (antes y después de la venta) o 12-posterior (solo recompras del año siguiente, art. 33.5.e). |
+
+**`[rutas]`**
+
+| Opción | Por defecto | Variable | Qué hace |
+|---|---|---|---|
+| `datos` | `data` | `PORTFOLIO_DATA_DIR` | Directorio de bases de datos, JSON de configuración y backups. |
+| `logs` | `logs` | `PORTFOLIO_LOGS_DIR` | Directorio de logs. |
+| `claves` | `API` | `PORTFOLIO_API_DIR` | Directorio de las claves de API cifradas. |
 
 ---
 
@@ -235,7 +508,7 @@ Sin repositorio no hay `docker-update.sh` ni botón en Ajustes: se descomprime e
 
 ### Desde Ajustes, sin SSH
 
-**Ajustes › Datos › Actualizar la aplicación** hace lo mismo, con un rodeo: la aplicación no puede lanzar `docker-update.sh` —dentro del contenedor no hay Docker ni repositorio, y el script recrea el contenedor que lo estaría ejecutando, matándolo justo antes de la comprobación de arranque—. Lo que hace el botón es dejar una señal en `data/tmp/`, y un vigilante del host la recoge y ejecuta el script de verdad. Se instala una vez, con systemd o con cron: [tools/actualizador/](tools/actualizador/README.md).
+**Ajustes › Automatización › Actualizar la aplicación** hace lo mismo, con un rodeo: la aplicación no puede lanzar `docker-update.sh` —dentro del contenedor no hay Docker ni repositorio, y el script recrea el contenedor que lo estaría ejecutando, matándolo justo antes de la comprobación de arranque—. Lo que hace el botón es dejar una señal en `data/tmp/`, y un vigilante del host la recoge y ejecuta el script de verdad. Se instala una vez, con systemd o con cron: [tools/actualizador/](tools/actualizador/README.md).
 
 Mientras ese vigilante no esté instalado, el panel lo dice en vez de dejar el botón girando: la señal se quedaría ahí sin que nadie la recogiera.
 
@@ -336,10 +609,11 @@ Las migraciones son solo hacia delante. La vuelta atrás es restaurar el fichero
 
 ## Claves API (opcional)
 
-La aplicación soporta cuatro proveedores de cotizaciones:
+La aplicación soporta cinco proveedores de cotizaciones:
 
 | Proveedor | Requiere clave | Archivo | Varias claves |
 |---|---|---|---|
+| **TradingView** | No — usa endpoints públicos | — | — |
 | **Yahoo Finance** | No — usa endpoints públicos | — | — |
 | **Finnhub** | Sí | `API/finnhub.key` | No |
 | **EODHD** | Sí | `API/eodhd.key` | Sí |
@@ -354,7 +628,7 @@ API/
 └── alphavantage.key
 ```
 
-**Yahoo Finance** no requiere ningún archivo de clave: se puede seleccionar como proveedor en la ficha de cada activo y funciona directamente.
+**TradingView** y **Yahoo Finance** no requieren ningún archivo de clave: se eligen como proveedor en la ficha de cada activo y funcionan directamente.
 
 ### Varias claves por proveedor (EODHD y Alpha Vantage)
 
@@ -497,7 +771,7 @@ http://192.168.1.X:5080/api/categorias
 { "ok": false, "error": "Origen no autorizado", "ip": "10.6.0.2" }
 ```
 
-Añade esa IP (o su rango) a `redes_permitidas`. Más fácil: en Ajustes › API › Atajo de iOS, el paso 2 lista las IPs que el servidor ha rechazado desde que arrancó con un botón **Permitir** —o **Su red**, si tu wifi reparte más de una subred— que lo guarda al momento. Haz la prueba **dos veces, una por Wi-Fi y otra con la VPN conectada**: según si el túnel enmascara o enruta el tráfico, el móvil puede aparecer con su IP del túnel o con la del router, y así configuras los dos rangos de una vez. La misma información queda en el log:
+Añade esa IP (o su rango) a `redes_permitidas`. Más fácil: en Ajustes › Conexiones › Atajo de iOS, el paso 2 lista las IPs que el servidor ha rechazado desde que arrancó con un botón **Permitir** —o **Su red**, si tu wifi reparte más de una subred— que lo guarda al momento. Haz la prueba **dos veces, una por Wi-Fi y otra con la VPN conectada**: según si el túnel enmascara o enruta el tráfico, el móvil puede aparecer con su IP del túnel o con la del router, y así configuras los dos rangos de una vez. La misma información queda en el log:
 
 ```bash
 docker logs --tail=20 PorfolioManager | grep red_local
@@ -507,7 +781,7 @@ Este endpoint es el que hace que el Atajo no tenga ninguna categoría escrita a 
 
 ### 5. Montar el Atajo
 
-**Ajustes › API › Atajo de iOS** reúne todo lo necesario: el estado de la configuración, un botón para generar la clave de firma, una prueba en seco que dice qué falta, la receta para montarlo con las URL y el token de este servidor, y un botón que descarga el atajo ya hecho. **Pero el fichero va sin firmar por Apple, y desde iOS 15 no se puede importar así**: la opción *Permitir atajos no fiables* desapareció. Solo sirve si antes lo firmas en un Mac (`shortcuts sign --mode anyone --input atajo.shortcut --output firmado.shortcut`). Sin Mac, se monta a mano: la receta de Ajustes › API › «Montarlo a mano, paso a paso» trae las URL y el token (con botón para copiarlo), que va en la cabecera `X-Atajo-Token` de **todas** las llamadas.
+**Ajustes › Conexiones › Atajo de iOS** reúne todo lo necesario: el estado de la configuración, un botón para generar la clave de firma, una prueba en seco que dice qué falta, la receta para montarlo con las URL y el token de este servidor, y un botón que descarga el atajo ya hecho. **Pero el fichero va sin firmar por Apple, y desde iOS 15 no se puede importar así**: la opción *Permitir atajos no fiables* desapareció. Solo sirve si antes lo firmas en un Mac (`shortcuts sign --mode anyone --input atajo.shortcut --output firmado.shortcut`). Sin Mac, se monta a mano: la receta de Ajustes › Conexiones › «Montarlo a mano, paso a paso» trae las URL y el token (con botón para copiarlo), que va en la cabecera `X-Atajo-Token` de **todas** las llamadas.
 
 Para montarlo a mano, los pasos concretos, con los nombres de cada acción de la app Atajos, están en **[docs/atajo-ios.md](docs/atajo-ios.md)**. El flujo es:
 
@@ -568,7 +842,7 @@ Rutas: `GET/POST /api/canjes`, `PUT/DELETE /api/canjes/<id>` y `POST /api/canjes
 
 ### Simular una venta antes de hacerla
 
-**Herramientas › Fiscalidad › Simular venta** contesta qué pagarías si vendieras hoy: coste FIFO, lotes que se consumen, regla de los dos meses y cuota. No guarda nada y no repite la aritmética — `GET /api/herramientas/simular-venta` llama a `stores/ventas_fifo.simularVenta()`, el mismo motor que liquida la tabla de ventas.
+**Herramientas › Fiscal › Simular venta** contesta qué pagarías si vendieras hoy: coste FIFO, lotes que se consumen, regla de los dos meses y cuota. No guarda nada y no repite la aritmética — `GET /api/herramientas/simular-venta` llama a `stores/ventas_fifo.simularVenta()`, el mismo motor que liquida la tabla de ventas.
 
 La cuota que devuelve es **incremental**: liquida el ejercicio con la venta y sin ella, y resta. Aplicar un tipo fijo a la ganancia daría otro número, porque la escala es progresiva y el saldo puede compensarse con pérdidas de ejercicios anteriores.
 
@@ -621,7 +895,7 @@ En la pestaña de **Métricas**, calculadas por el servidor (`core/rentabilidad.
 
 Hacen falta varios días de histórico para que salgan; hasta entonces la tarjeta lo avisa. La respuesta incluye además la **cobertura** del año, para saber con cuántos huecos se está midiendo. El endpoint es `/api/portfolio/rentabilidad`, y acepta `value`/`invested` para clavar el último punto con lo que hay en pantalla: los snapshots se guardan cada pocos minutos y sin eso las KPIs no cuadrarían con las de arriba.
 
-**Comparación con un índice** — el gráfico de evolución superpone una serie de referencia a elegir: S&P 500, MSCI World, Nasdaq 100, Euro Stoxx 50, IBEX 35 o Bitcoin. Se compara contra el índice TWR de la cartera, no contra su valor en euros: la línea del portfolio no debe subir solo porque se haya aportado. Los cierres se piden a **Yahoo Finance** (el único proveedor conectado que sirve series largas sin clave) y se guardan en la tabla `benchmark_prices`, porque el pasado no cambia y sin caché cada visita a Métricas volvería a bajar años de cotizaciones.
+**Comparación con un índice** — el gráfico de evolución superpone una serie de referencia a elegir: S&P 500, MSCI World, Nasdaq 100, Euro Stoxx 50, IBEX 35 o Bitcoin. Se compara contra el índice TWR de la cartera, no contra su valor en euros: la línea del portfolio no debe subir solo porque se haya aportado. Los cierres se piden a **Yahoo Finance** (de los proveedores conectados, el que da series largas sin clave) y se guardan en la tabla `benchmark_prices`, porque el pasado no cambia y sin caché cada visita a Métricas volvería a bajar años de cotizaciones.
 
 **Resumen anual de activos** — página propia en **Planificación › Resumen anual** (va con el módulo Planes; antes era una sección de Métricas). Agrupa las compras por su año de adquisición y enseña:
 
@@ -673,7 +947,7 @@ Los dos suman exactamente el total, así que el desglose no contradice a la cifr
 
 **Tipos de cambio históricos.** Hace falta el cambio **del día de cada operación**, y ese dato no estaba en ninguna parte: las operaciones guardan importe y divisa, pero el tipo al que se cruzaron se perdía. Se reconstruye pidiendo series diarias a Yahoo Finance (`USDEUR=X`) y se cachea en la tabla `fx_rates` de cada portfolio — en SQLite y no en memoria, para que un reinicio no signifique volver a gastar la cuota. Un tipo de una fecha pasada no cambia nunca, así que no caduca.
 
-En **Ajustes → Tipos de cambio históricos** se ve cuántas operaciones están pendientes de tipo y se rellenan por tandas (una cartera con años de historia son cientos de peticiones; pedirlas de una vez acabaría en timeout). Para los sábados, domingos y festivos —cuando el mercado de divisas cierra— se usa el último cierre anterior y se anota cuál se usó: decirlo es preferible a interpolar un tipo que nunca existió.
+En **Ajustes › Datos › Tipos de cambio históricos** se ve cuántas operaciones están pendientes de tipo y se rellenan por tandas (una cartera con años de historia son cientos de peticiones; pedirlas de una vez acabaría en timeout). Para los sábados, domingos y festivos —cuando el mercado de divisas cierra— se usa el último cierre anterior y se anota cuál se usó: decirlo es preferible a interpolar un tipo que nunca existió.
 
 ---
 
@@ -692,13 +966,13 @@ snapshot_servidor_gracia_segundos = 120   ; env MERCADO_SNAPSHOT_GRACIA
 snapshot_intervalo_minimo_segundos = 60   ; suelo, el intervalo real se elige en Ajustes
 ```
 
-El intervalo y el alcance (solo el portfolio activo o todos) se eligen en **Ajustes → Evolución del portfolio**. Con `snapshot_servidor = false` el histórico vuelve a depender del navegador.
+El intervalo y el alcance (solo el portfolio activo o todos) se eligen en **Ajustes › Automatización › Evolución del portfolio**. Con `snapshot_servidor = false` el histórico vuelve a depender del navegador.
 
 ---
 
 ## Telegram: avisos, alertas de precio y comandos
 
-Un bot de Telegram (lo creas con [@BotFather](https://t.me/BotFather) y pegas el token y tu ID de chat en **Ajustes › Telegram**; el token se guarda cifrado en `API/telegram.key`) hace de canal del servidor hacia el móvil. Antes de nada, abre el chat con el bot y pulsa **Iniciar**: un bot no puede escribirle primero a nadie.
+Un bot de Telegram (lo creas con [@BotFather](https://t.me/BotFather) y pegas el token y tu ID de chat en **Ajustes › Conexiones › Telegram**; el token se guarda cifrado en `API/telegram.key`) hace de canal del servidor hacia el móvil. Antes de nada, abre el chat con el bot y pulsa **Iniciar**: un bot no puede escribirle primero a nadie.
 
 **Qué avisa.** Cada tipo se activa o se apaga por separado en **Ajustes › Avisos**:
 
@@ -722,7 +996,7 @@ Un bot de Telegram (lo creas con [@BotFather](https://t.me/BotFather) y pegas el
 
 **Alertas de precio.** Pestaña *Alertas* en la ficha de cada activo: precio igual o superior a X, igual o inferior a X, o variación del día de ±N %. El servidor las comprueba cada `[avisos] alertas_intervalo_minutos` aunque la web esté cerrada, pidiendo solo la cotización de los activos que tienen alguna alerta activa. Cada alerta salta **una vez** y queda marcada hasta que la reactives.
 
-**Menú Alertas.** **Alertas › Todas las alertas** reúne todas las alertas de la cartera en una lista filtrable por tipo y por activo, con un formulario que pide solo los campos del tipo elegido; al lado, una columna avisa si el bot de Telegram no está configurado, está silenciado o tiene apagada alguna categoría de alertas en Ajustes › Avisos (con un botón que lleva allí), y enseña los cinco últimos avisos y qué vigila cada familia. La pestaña *Alertas* de la ficha de cada activo usa el mismo formulario con el activo ya fijado y enseña sus alertas junto a las generales que también lo vigilan. **Alertas › Últimos avisos** lista lo que ha saltado. Además de las de precio hay estos tipos, que no se desactivan al saltar:
+**Menú Alertas.** **Planificación › Alertas** reúne todas las alertas de la cartera en una lista filtrable por tipo y por activo, con un formulario que pide solo los campos del tipo elegido; al lado, una columna avisa si el bot de Telegram no está configurado, está silenciado o tiene apagada alguna categoría de alertas en Ajustes › Avisos (con un botón que lleva allí), y enseña los cinco últimos avisos y qué vigila cada familia. La pestaña *Alertas* de la ficha de cada activo usa el mismo formulario con el activo ya fijado y enseña sus alertas junto a las generales que también lo vigilan. **Planificación › Últimos avisos** lista lo que ha saltado. Además de las de precio hay estos tipos, que no se desactivan al saltar:
 
 | Tipo | Avisa cuando | Sobre |
 |---|---|---|
@@ -745,7 +1019,8 @@ Las de movimiento (caídas y subidas) vuelven a medir desde el último aviso; la
 | `/alertas` | ver las alertas activas (se crean y borran desde la web) |
 | `/backup` · `/backups` | hacer una copia ahora, ver las últimas |
 | `/proveedores` | llamadas de hoy a cada proveedor |
-| `/comandos` | lista de comandos disponibles |
+| `/ping` | comprobar que el bot responde |
+| `/comandos` (o `/ayuda`) | lista de comandos disponibles |
 
 ### Aviso si la aplicación no responde
 
@@ -777,7 +1052,7 @@ Los avisos se activan o apagan por tipo en Ajustes › Avisos.
 - **Backups:** `data/backups/` — ZIP con todos los portfolios, ajustes y preferencias. Los del botón se llaman `backup_<fecha>.zip`; los de la frecuencia de **Auto-backup** llevan `_auto` y salen en la misma lista de Ajustes, desde donde se restauran. **Límite de backups** rota unos y otros
 - **Réplica fuera del disco de datos:** con `PORTFOLIO_HOST_REPLICA_DIR` en `.env` (Docker) o `[backups] replica_dir` en `config.ini` (sin Docker), cada copia automática se copia también a esa carpeta, pensada para otro disco o un NAS. La réplica se verifica al escribirla (ZIP íntegro e `integrity_check` de cada portfolio) y rota sola según `[backups] replica_max_copias` (30 por defecto). Si falla, la copia local sigue valiendo y llega un aviso por Telegram; si la carpeta está en el mismo disco que los datos, lo avisa el log
 - **Copias previas a una migración de esquema:** `data/backups/auto/` — exentas de rotación (ver más abajo). Ahí quedan también los `.db` diarios que hacía el auto-backup hasta la 2.1.0; siguen valiendo como último recurso si la BD activa aparece dañada
-- **Qué lleva una copia:** la base de datos y las preferencias de cada portfolio (paneles, métricas del panel superior, módulos y la lista de Análisis › Seguimiento), los ajustes generales y, cifradas, las wallets de Cripto › Seguimiento, la libreta y el catálogo. Las claves de API solo entran con «Incluir las claves de API en las copias». Se quedan fuera las preferencias de vista del navegador (filtros, orden de tablas, tema)
+- **Qué lleva una copia:** la base de datos y las preferencias de cada portfolio (paneles, métricas del panel superior, módulos y la Watchlist), los ajustes generales y, cifradas, las wallets de Cripto › Seguimiento, la libreta y el catálogo. Las claves de API solo entran con «Incluir las claves de API en las copias»; la «Contraseña de las copias» de Ajustes › Datos las protege, junto con las wallets, para poder abrirlas en otro servidor. Se quedan fuera las preferencias de vista del navegador (filtros, orden de tablas, tema)
 - **Qué comprueba restaurar:** cada base se valida antes de escribirla y, ya escrita, se compara tabla a tabla con la copia. Los perfiles y preferencias que no estaban en la copia se mueven a `data/deleted/`. Lo que no se ha podido recuperar sale en el aviso de «restauración parcial»
 - **Importar un ZIP de export:** los datos y la configuración van a la cartera de destino, sea cual sea su id. Importarlo como cartera nueva también se lleva su configuración
 - **Copias previas a una restauración:** `data/pre_restore/<fecha>/` — se crean solas antes de sobrescribir nada, por si restauras el backup equivocado
@@ -789,14 +1064,18 @@ El esquema se actualiza solo. Lleva su número en `PRAGMA user_version`, y antes
 
 Dentro de la BD del portfolio hay dos tablas que son **caché y no datos del usuario** — `fx_rates` (tipos de cambio históricos) y `benchmark_prices` (cierres de los índices). Se pueden borrar sin perder nada: se vuelven a bajar, a costa de gastar cuota del proveedor. Los `portfolio_snapshots`, en cambio, no se reconstruyen, así que el purgado desde Ajustes vuelca antes una copia en JSON a `data/pre_restore/`.
 
-### Esquema de la base (versión 21)
+### Esquema de la base (versión 44)
 
-Cada portfolio es un fichero SQLite con **46 tablas**, en el esquema 21 (`ESQUEMA_VERSION` en `core/db.py`, aplicación 4.5.0). Los diagramas muestran solo las claves y las columnas que enlazan tablas; el resto de columnas está en `_SCHEMA` y en los pasos `@_migracion(N)` del mismo fichero.
+Cada portfolio es un fichero SQLite con **57 tablas**, en el esquema 44 (`ESQUEMA_VERSION` en `core/db.py`). Los diagramas muestran solo las claves y las columnas que enlazan tablas; el resto de columnas está en `_SCHEMA` y en los pasos `@_migracion(N)` del mismo fichero.
 
 - **Línea continua** — clave foránea real con `ON DELETE CASCADE`: borrar el padre se lleva las filas hijas.
 - **Línea discontinua** — referencia por convención, sin clave foránea. Es a propósito: tablas como `operaciones` se reescriben enteras en cada guardado (DELETE + INSERT) y una cascada vaciaría lo que cuelga de ellas. Un identificador que ya no existe se ignora al leer.
 
-Los importes se guardan como `TEXT` (ver `core.dinero`); solo los snapshots y los cierres de índices usan `REAL`.
+Cómo se guardan los números:
+
+- **Importes en euros** — en céntimos enteros, en columnas `INTEGER` con sufijo `_cent` (`cantidad_cent`, `total_cent`…). La columna de texto del mismo nombre sin sufijo guarda solo lo que no cabe en céntimos exactos: otra divisa, más de dos decimales o un texto ilegible. Si `_cent` es nulo, el importe es ese texto (ver `core/centimos.py`).
+- **Precios, cantidades y tipos de cambio** — como `TEXT`, y se calculan en `Decimal` (ver `core/dinero.py`).
+- **Snapshots y cierres de índices** — como `REAL`.
 
 #### Inversión: activos, planes y cripto
 
@@ -872,6 +1151,17 @@ erDiagram
     ventas_years {
         TEXT year PK
     }
+    canjes {
+        TEXT id PK
+        TEXT activo_origen FK
+        TEXT activo_destino FK
+        TEXT regimen
+    }
+    asset_price_snapshots {
+        INTEGER id PK
+        INTEGER ts
+        TEXT asset_id
+    }
     asset_snapshots {
         INTEGER id PK
         INTEGER ts
@@ -923,7 +1213,9 @@ erDiagram
     activos ||..o{ operaciones : "asset_id"
     activos ||..o{ ventas : "asset_id"
     ventas_years ||..o{ ventas : "year"
+    activos ||--o{ canjes : "origen / destino"
     activos ||..o{ asset_snapshots : "asset_id"
+    activos |o..o{ asset_price_snapshots : "asset_id"
     activos ||..o{ transacciones : "asset_id"
     staking_criptos ||--o{ staking_rows : "recompensas"
     earn_criptos ||--o{ earn_rows : "rendimientos"
@@ -931,7 +1223,7 @@ erDiagram
     stablecoins_catalog ||..o{ stablecoins_rows : "stablecoin_symbol"
 ```
 
-#### Dinero: cuentas, gastos e ingresos
+#### Dinero: cuentas, gastos, ingresos y deudas
 
 ```mermaid
 erDiagram
@@ -972,6 +1264,19 @@ erDiagram
         TEXT nombre UK
         TEXT cuenta
         TEXT cuentas_cobro "JSON por mes"
+        TEXT financiacion_id "deuda que genera la fila"
+    }
+    financiaciones {
+        TEXT id PK
+        TEXT cuenta
+    }
+    hipotecas {
+        TEXT id PK
+        TEXT cuenta
+    }
+    microcreditos {
+        TEXT id PK
+        TEXT cuenta
     }
     ingresos_rows {
         INTEGER id PK
@@ -1003,7 +1308,15 @@ erDiagram
     cuentas ||..o{ ingresos_recurrentes : "cuenta"
     cuentas ||..o{ dividendos : "cuenta"
     gastos_years ||..o{ gastos_rows : "year"
+    cuentas ||..o{ financiaciones : "cuenta"
+    cuentas ||..o{ hipotecas : "cuenta"
+    cuentas ||..o{ microcreditos : "cuenta"
+    financiaciones |o..o{ mensualidades : "financiacion_id"
+    hipotecas |o..o{ mensualidades : "financiacion_id"
+    microcreditos |o..o{ mensualidades : "financiacion_id"
 ```
+
+Los pagos de las deudas son filas de `mensualidades` que genera el servidor (`stores/deudas_mensualidades.py`). Su `financiacion_id` es el id de la compra financiada, o el de la hipoteca o el microcrédito con el prefijo `hipoteca:` o `microcredito:`. En las mensualidades escritas a mano está vacío.
 
 En las columnas `cuenta` de gastos, ingresos y mensualidades, vacío significa la cuenta bancaria: es lo que eran todas antes del esquema 11. En `dividendos`, vacío significa la cuenta marcada con `cuentas.dividendos`.
 
@@ -1016,7 +1329,8 @@ No enlazan con ninguna otra.
 | Otras inversiones | `renta_fija`, `bonos`, `private_market`, `trading` |
 | Intereses y dividendos | `intereses` (la de antes de las cuentas remuneradas), `dividendo_calendar` |
 | Catálogos | `gastos_tipos`, `ingresos_tipos` |
-| Histórico | `portfolio_snapshots`, `snapshot_jobs` (reserva del hueco horario entre workers) |
+| Histórico | `portfolio_snapshots`, `snapshot_flujo_base` (total de caja del último flujo calculado), `snapshot_jobs` (reserva del hueco horario entre workers), `wrapped_anual` (wrapped de los años cerrados cuyo histórico se purgó) |
+| Alertas | `muestras_cartera` (valor reciente de la cartera, para las reglas de caída) |
 | Caché, se puede borrar | `fx_rates`, `benchmark_prices` |
 | Control | `settings`, `revisiones_anuales` (contador por año que evita pisar un guardado más reciente) |
 
@@ -1076,7 +1390,7 @@ El orden de registro importa:
 2. **Tope de cuerpo** — corta los cuerpos enormes antes de leerlos (`413`). `[server] max_cuerpo_mb`, con un tope aparte para importaciones y restauraciones.
 3. **Límite de escrituras** — cuenta solo lo que va a llegar a la vista (`429` con `Retry-After`).
 4. **Sesión** — el último, para que un `401` no revele si el endpoint existía o si el token era válido.
-5. **Cabeceras de respuesta** — `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (cámara, micrófono, geolocalización y pagos cerrados), CSP y, solo con [HTTPS](#https) activo, `Strict-Transport-Security`.
+5. **Cabeceras de respuesta** — `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (cámara, micrófono, geolocalización y pagos cerrados), CSP y, solo detrás de [un proxy HTTPS propio](#si-ya-tienes-tu-propio-proxy-delante), `Strict-Transport-Security`.
 
 ### HTTPS
 
@@ -1156,7 +1470,7 @@ Las IPs bloqueadas se guardan en `data/tls/bloqueados.json`, con un máximo de 1
 
 Con el HTTPS activo, el puerto principal (`PORT`, 5080 de fábrica) **sigue sirviendo en claro** y el HTTPS va en **su propio puerto** (`CADDY_HTTPS_PORT`, 5443 de fábrica). Si el certificado deja de valer —se pierde el volumen de Caddy y con él la CA, o un aparato deja de fiarse—, por `http://<ip>:5080` se sigue entrando como siempre para arreglarlo o desactivar el HTTPS.
 
-- **El puerto del HTTPS se elige** en Ajustes › HTTPS › «Puerto del HTTPS». Se guarda en `data/tls/estado.json`, y **lo publica `./docker-update.sh`** la próxima vez que se ejecute: Docker solo abre puertos al crear el contenedor, y recrearlo desde la aplicación exigiría el socket de Docker. Hasta entonces el panel dice que el cambio está pendiente y sigue valiendo el publicado. Lo elegido en el panel gana a `CADDY_HTTPS_PORT` del `.env`. **Con el HTTPS activo no se puede cambiar**, ni tampoco la lista de nombres: el certificado, los aparatos y el Atajo ya apuntan a esa dirección; para cambiarlos, desactívalo antes. No puede ser el principal ni el de comprobación.
+- **El puerto del HTTPS se elige** en Ajustes › Seguridad › HTTPS › «Puerto del HTTPS». Se guarda en `data/tls/estado.json`, y **lo publica `./docker-update.sh`** la próxima vez que se ejecute: Docker solo abre puertos al crear el contenedor, y recrearlo desde la aplicación exigiría el socket de Docker. Hasta entonces el panel dice que el cambio está pendiente y sigue valiendo el publicado. Lo elegido en el panel gana a `CADDY_HTTPS_PORT` del `.env`. **Con el HTTPS activo no se puede cambiar**, ni tampoco la lista de nombres: el certificado, los aparatos y el Atajo ya apuntan a esa dirección; para cambiarlos, desactívalo antes. No puede ser el principal ni el de comprobación.
 - **Probar el puerto** abre TLS contra Caddy por ese puerto desde el servidor, valida el certificado con la CA (presentándose como `localhost`, que va siempre en él) y pide `/api/health`: dice si escucha y lleva a la aplicación, si está cerrado (lo esperado con el HTTPS apagado) o si escucha otra cosa. Que Docker lo publique en el host solo se ve desde fuera: para eso está el enlace «Abrir en una pestaña».
 - **Por el puerto en claro la contraseña y la cookie viajan sin cifrar.** Para el día a día, entra por `https://`.
 - **Son dos sesiones.** Con el HTTPS activo, las cookies del puerto en claro llevan el sufijo `_http` y no van `Secure`; las del HTTPS sí van `Secure` y no viajan nunca en claro. Sin nombre propio no se podría iniciar sesión por HTTP en un navegador que hubiera entrado antes por HTTPS: Chromium no deja que un origen en claro pise una cookie `Secure`.
@@ -1170,7 +1484,7 @@ La alternativa —arrancar Caddy bajo demanda desde la aplicación— exigiría 
 #### Firma, o red de confianza
 
 Los endpoints del Atajo tienen dos barreras: **de dónde llega** la petición y
-**quién la firma**. La segunda se puede quitar desde Ajustes › API, y conviene
+**quién la firma**. La segunda se puede quitar desde Ajustes › Conexiones, y conviene
 saber qué significa antes de hacerlo.
 
 Con la firma exigida (lo de fábrica), cada petición lleva un HMAC-SHA256 sobre
@@ -1232,12 +1546,12 @@ Si sigue fallando: la hora del iPhone tiene que ser automática (Caddy emite cer
 | Se recrea el contenedor del proxy | Caddy arranca con `--resume` y recupera la última configuración cargada. Y por si acaso, la aplicación reaplica el estado guardado al arrancar, con reintentos mientras el proxy termina de levantar. |
 | Entras por una dirección que el certificado no cubre | No se llega a activar: el panel lo avisa mientras escribes y el servidor devuelve un 400 diciendo qué nombre falta. Es la única forma de quedarse fuera, así que no se acepta. |
 | «Este aparato no acepta el certificado» | Es el resultado que evita el disgusto: con el HTTPS apagado, el navegador ya ha dicho que no. O la CA no está instalada ahí —en Windows tiene que quedar en «Entidades de certificación raíz de confianza», no en «Personal»—, o no se llega al puerto del HTTPS (5443). El enlace que sale al lado abre la página a mano y el navegador dice cuál de las dos es. |
-| Instalas el certificado y sigue sin funcionar | Casi siempre está instalado donde no vale. En Windows, el asistente propone el almacén de la pestaña desde la que lo abriste y dice «importación completada» igualmente: tiene que quedar en **Entidades de certificación raíz de confianza**, no en *Personal*; lo más fiable es instalarlo con `certutil -user -addstore Root "$env:USERPROFILE\Downloads\PorfolioManager-CA.crt"` desde PowerShell, sin administrador. En Vivaldi, Chrome, Edge y Brave, además, **hay que cerrar el navegador del todo y volver a abrirlo**: no ven una CA nueva hasta reiniciarse. En iOS falta el interruptor de Ajustes › General › Información › Ajustes de confianza. En Firefox, su propio almacén. *Probar en este aparato* lo distingue en un clic y con el HTTPS todavía apagado. |
-| Un aparato sigue avisando del certificado | *Probar ahora* lo distingue: si dice que ese nombre **no está cubierto**, hay que añadirlo a la lista y volver a activar; si dice que está bien, lo que falta es instalar la CA **en ese aparato**. |
-| Activas sin haber instalado la CA | El navegador avisa en ese aparato y, hasta que te saltes el aviso, no puedes ni llegar al panel a descargarla. Por eso emitir e instalar van antes: el botón de activar no se habilita hasta marcar que ya está instalada. Si aun así pasa, salta el aviso una vez, descarga el certificado desde Ajustes e instálalo. |
+| Instalas el certificado y sigue sin funcionar | Casi siempre está instalado donde no vale. En Windows, el asistente propone el almacén de la pestaña desde la que lo abriste y dice «importación completada» igualmente: tiene que quedar en **Entidades de certificación raíz de confianza**, no en *Personal*; lo más fiable es instalarlo con `certutil -user -addstore Root "$env:USERPROFILE\Downloads\PorfolioManager-CA.crt"` desde PowerShell, sin administrador. En Vivaldi, Chrome, Edge y Brave, además, **hay que cerrar el navegador del todo y volver a abrirlo**: no ven una CA nueva hasta reiniciarse. En iOS falta el interruptor de Ajustes › General › Información › Ajustes de confianza. En Firefox, su propio almacén. *Comprobar en este aparato* lo distingue en un clic y con el HTTPS todavía apagado. |
+| Un aparato sigue avisando del certificado | *Probar desde el servidor* lo distingue: si dice que ese nombre **no está cubierto**, hay que añadirlo a la lista y volver a activar; si dice que está bien, lo que falta es instalar la CA **en ese aparato**. |
+| Activas sin haber instalado la CA | El navegador avisa en ese aparato y, hasta que te saltes el aviso, no puedes ni llegar al panel a descargarla. Por eso emitir e instalar van antes: el botón de activar no se habilita hasta que la comprobación sale bien o confirmas que ya está instalada. Si aun así pasa, salta el aviso una vez, descarga el certificado desde Ajustes e instálalo. |
 | `data/tls/estado.json` ilegible | Se lee como «HTTPS desactivado», que es el estado que siempre funciona. |
-| El Atajo dice «No se ha podido establecer conexión con el servidor» | La URL no apunta a un puerto que escuche: revisa que sea `https://` y el puerto del HTTPS (5443), sin erratas, en **todas** las acciones «Obtener contenido de». Lo más fácil es volver a descargar el Atajo desde Ajustes › API. |
-| El Atajo se salta la base de datos y pasa directo a «¿Gasto o ingreso?» | «Seleccionar en» recibió una lista vacía: el servidor contestó con un error en vez de la lista, y un Atajo hecho a mano no lo comprueba. Casi siempre falta la cabecera `X-Atajo-Token` (al duplicar un Atajo o cambiarle la URL se puede perder): tiene que ir en **todas** las acciones «Obtener contenido de». Para verlo, añade «Vista rápida» tras la primera llamada. El Atajo descargado de Ajustes › API no se salta nada: se para y enseña el error. Con una sola base de datos también se salta la pregunta, y eso es normal: iOS la elige sola. |
+| El Atajo dice «No se ha podido establecer conexión con el servidor» | La URL no apunta a un puerto que escuche: revisa que sea `https://` y el puerto del HTTPS (5443), sin erratas, en **todas** las acciones «Obtener contenido de». Lo más fácil es volver a descargar el Atajo desde Ajustes › Conexiones. |
+| El Atajo se salta la base de datos y pasa directo a «¿Gasto o ingreso?» | «Seleccionar en» recibió una lista vacía: el servidor contestó con un error en vez de la lista, y un Atajo hecho a mano no lo comprueba. Casi siempre falta la cabecera `X-Atajo-Token` (al duplicar un Atajo o cambiarle la URL se puede perder): tiene que ir en **todas** las acciones «Obtener contenido de». Para verlo, añade «Vista rápida» tras la primera llamada. El Atajo descargado de Ajustes › Conexiones no se salta nada: se para y enseña el error. Con una sola base de datos también se salta la pregunta, y eso es normal: iOS la elige sola. |
 | El Atajo dice «El certificado de este servidor no es válido» | Ya llega, pero el iPhone no se fía de la CA: falta el interruptor de Ajustes › General › Información › Ajustes de confianza de certificados, o el perfil es de otro servidor. Ver [Instalar el certificado en iPhone o iPad](#instalar-el-certificado-en-iphone-o-ipad). |
 | El certificado deja de valer con el HTTPS puesto | Entra por el puerto de siempre, `http://<ip>:5080`, que sigue en claro; inicia sesión y desactiva el HTTPS o vuelve a emitir. |
 | Cambias el puerto del HTTPS y no abre | Docker todavía publica el anterior: ejecuta `./docker-update.sh` en el servidor. Hasta entonces el panel lo marca como pendiente. |
@@ -1266,7 +1580,7 @@ Opcional, y solo se puede activar con el bot de [Telegram](#telegram-avisos-aler
 
 **La frase de recuperación** son palabras al azar de la lista [BIP39 en español](https://github.com/bitcoin/bips/blob/master/bip-0039/spanish.txt) (`python/core/datos/bip39_es.txt`, 2048 palabras, 11 bits cada una). Se compara sin tildes, mayúsculas ni espacios de más. Sirve **una vez**: al entrar con ella la verificación se desactiva, llega un aviso por Telegram y hay que volver a activarla (con una frase nueva) cuando el bot vuelva a funcionar.
 
-**Desactivarla.** Desde la misma sección, con la contraseña actual más un código («Enviar código») o la frase. Con la verificación activa no se puede quitar el bot de Ajustes › Telegram, y cambiar el token o el ID de chat pide lo mismo que desactivarla: la contraseña más un código enviado al chat **actual** o la frase (la salida cuando el bot actual ya no funciona). El chat anterior recibe un aviso antes del cambio. Guardar sin cambiar nada (lo que hace «Enviar prueba») no pide nada.
+**Desactivarla.** Desde la misma sección, con la contraseña actual más un código («Enviar código») o la frase. Con la verificación activa no se puede quitar el bot de Ajustes › Conexiones › Telegram, y cambiar el token o el ID de chat pide lo mismo que desactivarla: la contraseña más un código enviado al chat **actual** o la frase (la salida cuando el bot actual ya no funciona). El chat anterior recibe un aviso antes del cambio. Guardar sin cambiar nada (lo que hace «Enviar prueba») no pide nada.
 
 **Qué la protege.** El código caduca (`[seguridad] codigo_2fa_minutos`, 5 de serie), admite pocos intentos por envío (`intentos_codigo_2fa`, 5) y cada fallo, de código o de frase, cuenta para el mismo bloqueo por IP que la contraseña. Una contraseña correcta no borra esos fallos mientras falte el segundo paso. Los reenvíos esperan `reenvio_2fa_segundos` (60) y tienen tope. Desde que se acierta la contraseña hay `segundo_paso_minutos` (15) para completar el segundo paso, también con la frase, que además solo vale mientras el código de ese login siga vivo; si la contraseña o el usuario cambian entretanto, hay que volver a empezar. Por encima del bloqueo por IP hay un tope global: `fallos_2fa_por_hora` (20) fallos de código o frase en una hora, desde cualquier IP, suspenden el segundo paso del login durante una hora y avisan por Telegram. Solo puede provocarlo quien ya conoce la contraseña. El código pendiente se guarda en `data/tmp`, nunca en la cookie, que va firmada pero no cifrada.
 
@@ -1276,7 +1590,7 @@ Los chats con bots de Telegram no van cifrados de extremo a extremo. Para un có
 
 ### Límite de peticiones de escritura
 
-El login ya tenía bloqueo por intentos fallidos, pero era el único freno: una sesión válida podía lanzar miles de `POST` contra `/api/restore` o `/api/backup`, y cada uno abre conexiones, copia ficheros `.db` y hace checkpoint del WAL. Es un contador, no un antifraude — solo pretende que un bucle accidental no tumbe el servidor. La ventana es deslizante (un contador por intervalo fijo dejaría pasar el doble a caballo entre dos intervalos) y vive en memoria del proceso, así que con varios workers de Gunicorn el tope efectivo se multiplica por ese número; se ha preferido eso a añadir Redis a un despliegue que hoy es un contenedor y un fichero SQLite.
+El login ya tenía bloqueo por intentos fallidos, pero era el único freno: una sesión válida podía lanzar miles de `POST` contra `/api/restore` o `/api/backup`, y cada uno abre conexiones, copia ficheros `.db` y hace checkpoint del WAL. Es un contador, no un antifraude — solo pretende que un bucle accidental no tumbe el servidor. La ventana es deslizante (un contador por intervalo fijo dejaría pasar el doble a caballo entre dos intervalos) y vive en memoria del proceso, así que con varios workers de Gunicorn el tope efectivo se multiplica por ese número; se ha preferido eso a añadir Redis a un despliegue que hoy es una aplicación y un fichero SQLite.
 
 ```ini
 [seguridad]
@@ -1300,7 +1614,7 @@ escrituras_pesadas_por_hora = 30    ; backup, restauración e importación
 | Capa | Tecnología |
 |---|---|
 | Backend | Python 3.11+ · Flask · Gunicorn |
-| Base de datos | SQLite 3.40+ (WAL), esquema versionado |
+| Base de datos | SQLite 3 (WAL), esquema versionado |
 | Frontend | HTML + CSS + JavaScript, sin frameworks ni empaquetado |
 | Gráficos | Chart.js, servido en local desde `js/vendor/` |
 | Despliegue | Docker · Docker Compose |
@@ -1343,14 +1657,14 @@ npm run lint          # eslint sobre js/
 npm run lint:fix
 npm run format        # prettier sobre js/ y css/
 npm run format:check
-npm test              # vitest sobre js/core/
+npm test              # vitest, todas las pruebas de tests-js/
 npm run test:watch
 npm run test:coverage
 ```
 
 Las pruebas del frontend viven en `tests-js/` y corren sobre jsdom. Los módulos no exportan nada —declaran funciones en el ámbito global de la página—, así que `tests-js/cargar.js` reproduce lo que hace el navegador con una etiqueta `<script>` y evalúa el fuente en el contexto global. La alternativa era reescribirlos a módulos ESM para poder importarlos, pero entonces las pruebas no estarían ejercitando el código que se sirve.
 
-El linter no es cosmético aquí: `js/cartera/assets.js` pasa de 4.800 líneas y `js/analisis/metricas.js` de 4.400, y sin él un nombre mal escrito o una variable que ya no existe solo se ve cuando el usuario abre esa pantalla. La configuración (`eslint.config.js`) tiene en cuenta que los módulos comparten el ámbito global de la página, que es lo que hace útil a `no-undef`.
+El linter no es cosmético aquí: la página carga más de 140 scripts propios en un solo ámbito global, y sin él un nombre mal escrito o una variable que ya no existe solo se ve cuando el usuario abre esa pantalla. La configuración (`eslint.config.js`) tiene en cuenta que los módulos comparten el ámbito global de la página, que es lo que hace útil a `no-undef`.
 
 La configuración de pytest, ruff y coverage está en `pyproject.toml`. Los tests **nunca tocan `data/`**: usan una BD temporal vía `setActiveDbPath()` y no importan `server`, porque ese módulo inicializa los portfolios reales al importarse. Para probar la capa HTTP, `tests/conftest.py` ofrece `crearApp` y `clienteAutenticado`, que montan una app mínima con los blueprints que interesen y la capa de `core/seguridad_app.py` encima — así se puede comprobar de verdad que un `POST` sin token CSRF recibe `403` o que `/api/restore` exige sesión.
 
@@ -1359,7 +1673,7 @@ El umbral de cobertura (`fail_under = 60`) **no es una meta, es un trinquete**: 
 Dos pruebas merecen mención porque no comprueban comportamiento sino invariantes, y son las que sostienen decisiones que de otro modo se pierden:
 
 - `tests/test_frontera_dinero.py` recorre el AST para exigir que los módulos de importes no llamen a `float()` fuera de la serialización. El dinero se calcula en `Decimal` de principio a fin y esta prueba es lo que impide que vuelva a colarse.
-- `tests-js/globales.test.js` comprueba que ningún nombre se declare en dos ficheros de `js/` —los 27 scripts comparten un solo ámbito y el último cargado machaca al anterior— y que `csrf.js` y `api.js` sigan cargándose antes que el resto.
+- `tests-js/globales.test.js` comprueba que ningún nombre se declare en dos ficheros de `js/` —todos los scripts comparten un solo ámbito y el último cargado machaca al anterior— y que `csrf.js` y `api.js` sigan cargándose antes que el resto.
 
 **Rendimiento:** `perf/` tiene scripts reproducibles para medir la carga de la interfaz (Playwright), la latencia de cada endpoint, una prueba de carga HTTP, los planes de consulta, el arranque y Docker, siempre sobre una copia aislada de `data/`. Cómo se usan, en `perf/README.md`; la última auditoría, en `perf/report.md`. Un cambio que se haga por rendimiento debería llevar su medición antes y después.
 
@@ -1382,7 +1696,7 @@ La versión vive en **`python/core/version.py`** y de ahí la lee `/api/health`.
 
 En un solo commit:
 
-1. Subir `__version__` en `python/core/version.py`, `pyproject.toml` y `package.json`.
+1. Subir `__version__` en `python/core/version.py`, `pyproject.toml`, `package.json` y la insignia de los dos README.
 2. Añadir la sección al `CHANGELOG.md`, encabezando el fichero, con su línea **«Esquema de base de datos:»** — es lo que le dice a quien actualiza si podrá deshacerlo volviendo a la imagen anterior o tendrá que restaurar el fichero.
 3. Si el cambio toca el esquema, subir `ESQUEMA_VERSION` en `core/db.py` y registrar el paso con `@_migracion(N)`. Los pasos han de ser idempotentes: una base puede tener aplicada parte de uno posterior, porque antes de existir el contador todos se ejecutaban en cada arranque.
 
@@ -1426,45 +1740,88 @@ La etiqueta importa: es lo que permite a quien tenga esa versión desplegada vol
 ### Estructura del proyecto
 
 ```
-python/
-  server.py          arranque de Flask y rutas estáticas
-  core/              infraestructura: paths, db, errors, validation, secret_store,
-                     seguridad_app, csp, rate_limit; y el cálculo puro:
-                     fifo, fiscal_es, canjes, informe_renta, rentabilidad, pnl_divisa, posicion
-  stores/            acceso a datos y sanitización por dominio; además
-                     ventas_fifo, canjes_store, valoracion, market_data, fx_historico, benchmark,
-                     rendimiento_activo, resumen_activo, eventos_posicion
-  providers/         clientes de cotizaciones + http/text comunes + api_stats
-  admin/             portfolios, backups, credenciales, snapshot_scheduler y los
-                     hilos de Telegram (telegram_listener, telegram_comandos, avisos_scheduler)
+python/              raíz de importación
+  server.py          crea la app Flask, registra las rutas y sirve los estáticos
   vigilante.py       proceso aparte que avisa si la aplicación no responde
+  core/              infraestructura, seguridad, cálculo puro y servicios de wallets
+  stores/            acceso a datos y saneado, un módulo por dominio
   routes/            un blueprint por área de la API
+  providers/         clientes de cotizaciones, noticias y blockchains
+  admin/             portfolios, copias, planificadores, Telegram y worker
 
-js/
-  core/              csrf, api, dom, app-core, shared-utils
-  cartera/           assets, portfolios, private-market, planes, planes-inversion
-  finanzas/          gastos, ingresos, ahorro, calendario, ventas, dividendos, intereses, bonos
-  cripto/            stablecoins, operaciones, transacciones, conversiones,
-                     staking, earn, trading-journal
-  analisis/          metricas, seguimiento, heatmap, herramientas
-  ajustes/           ajustes
-
-html/                fragmentos de página, con las mismas carpetas que js/
-                     (+ sesion/ para login, setup y el overlay de ajustes)
-css/                 variables (maquetación), base, components, responsive
-  components/        piezas compartidas: gráfico de TradingView, acciones de
-                     fila, modo privacidad, selector de portfolios
+index.html           armazón: menú, Ajustes, modales y orden de los scripts
+html/                fragmento de cada pantalla: cartera, finanzas, cripto,
+                     analisis y sesion (login, alta y segundo paso)
+js/                  las carpetas de html/ salvo sesion, más core, ajustes,
+                     locales (es, en) y vendor
+css/                 variables, base, components y responsive
+  components/        piezas compartidas
   pages/             una hoja por pantalla
-  themes/            noche-clara.css: paleta del tema por defecto, en :root
-                     claro.css y oscuro.css: su paleta + reglas por zona,
-                     todas bajo html[data-theme="light"|"black"]
+  themes/            una paleta por tema
+img/                 logo, iconos y capturas de la guía de herramientas
+assets/              capturas de los README
+
+tests/               pruebas del backend (pytest)
+tests-js/            pruebas del frontend (vitest)
+perf/                mediciones de rendimiento
+tools/               utilidades, paquete de la release y actualizador del host
+docs/                guías de uso y mapa del código
+config.ini           valores de fábrica de todos los ajustes
+data/ logs/ API/     datos, registros y claves de la instalación, fuera de git
 ```
+
+El mapa detallado, con los flujos principales y dónde tocar para cada cambio, está en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 `python/` es la raíz de importación (`gunicorn --chdir python server:app`), así que los paquetes se importan como `from core.db import …`, `from stores.gastos_store import …`.
 
 **Rutas del sistema de ficheros:** todas salen de `core/paths.py` (`BASE_DIR`, `DATA_DIR`, `API_DIR`, `HTML_DIR`…). Ningún módulo debe recalcular la raíz con `Path(__file__).parent.parent`: esa cuenta depende de la profundidad del fichero y se rompe al mover nada de sitio.
 
 **Fragmentos HTML:** `loadPage()` resuelve la carpeta con el mapa `_PAGE_DIRS` de `js/core/app-core.js`. Al añadir una página nueva dentro de una subcarpeta hay que registrarla ahí; si no aparece en el mapa se busca en la raíz de `html/`.
+
+### Rutas de la API
+
+La API es interna: la usa la propia web, puede cambiar entre versiones y exige sesión y, para escribir, la cabecera CSRF. `/api/health` responde sin sesión, y los endpoints del Atajo usan su [propia autenticación](#firma-o-red-de-confianza). Cada fila es un fichero de `python/routes/`.
+
+| Fichero | Área | Rutas |
+|---|---|---|
+| `activos` | Activos, tipos de cambio y compras anuales | `/api/activos` GET POST<br>`/api/activos/rendimiento-batch` GET<br>`/api/activos/reorder` POST<br>`/api/activos/<assetId>` DELETE GET POST<br>`/api/activos/<assetId>/resumen` POST<br>`/api/activos/<assetId>/grafico` GET<br>`/api/activos-serie-dia` GET<br>`/api/activos-lote` GET<br>`/api/activos/<assetId>/refresh-market-data` POST<br>`/api/activos/<assetId>/currency` POST<br>`/api/fx/pendientes` GET<br>`/api/fx/rellenar` POST<br>`/api/metricas/inversiones` GET<br>`/api/metricas/compras-anuales` GET |
+| `actualizacion` | Actualizar la aplicación | `/api/actualizacion` GET POST |
+| `ajustes` | Ajustes, claves, Telegram, exportar e importar | `/api/settings` GET POST<br>`/api/settings/seguimiento/migrar` POST<br>`/api/settings/apikeys` GET<br>`/api/settings/apikey/ver` POST<br>`/api/settings/apikey` DELETE POST<br>`/api/stats/api-calls` GET<br>`/api/stats/api-estado` GET<br>`/api/settings/apis-pausadas` POST<br>`/api/settings/bnb-proveedor` POST<br>`/api/settings/telegram` DELETE GET POST<br>`/api/settings/telegram/avisos` POST<br>`/api/settings/telegram/prueba` POST<br>`/api/export/json` GET<br>`/api/export/zip` GET POST<br>`/api/import/json` POST<br>`/api/import/zip` POST |
+| `alertas` | Alertas de precio | `/api/alertas` GET POST<br>`/api/alertas/<int:alertaId>/estado` POST<br>`/api/alertas/<int:alertaId>` DELETE |
+| `alertas_reglas` | Reglas de alerta | `/api/alertas/activos` GET<br>`/api/alertas-reglas` GET POST<br>`/api/alertas-reglas/<int:reglaId>/estado` POST<br>`/api/alertas-reglas/<int:reglaId>` DELETE |
+| `atajo` | Panel del Atajo de iOS | `/api/atajo` GET<br>`/api/atajo/acceso` POST<br>`/api/atajo/clave` POST<br>`/api/atajo/token` POST<br>`/api/atajo/prueba` POST<br>`/api/atajo/descargar` GET |
+| `auth` | Acceso, credenciales y segundo paso | `/login` GET POST<br>`/setup` GET POST<br>`/login/2fa` GET POST<br>`/logout` GET POST<br>`/api/settings/credentials/username` POST<br>`/api/settings/credentials/password` POST<br>`/api/settings/2fa` GET<br>`/api/settings/2fa/activar/iniciar` POST<br>`/api/settings/2fa/activar/confirmar` POST<br>`/api/settings/2fa/codigo` POST<br>`/api/settings/2fa/desactivar` POST<br>`/api/settings/telegram/codigo` POST |
+| `backup` | Copias y restauración | `/api/backup` POST<br>`/api/backups` GET<br>`/api/restore` POST<br>`/api/backup/contrasena` DELETE POST<br>`/api/backup/contrasena/ver` POST<br>`/api/backups/<filename>` DELETE |
+| `canjes` | Fusiones y canjes | `/api/canjes` GET POST<br>`/api/canjes/<canjeId>` DELETE PUT<br>`/api/canjes/previsualizar` POST |
+| `carteras_conocidas` | Catálogo de carteras conocidas | `/api/wallets/catalogo` GET<br>`/api/wallets/catalogo/guardar` POST<br>`/api/wallets/catalogo/eliminar` POST<br>`/api/wallets/catalogo/restaurar` POST |
+| `categorias` | Categorías de gastos e ingresos | `/api/categorias/resumen` GET<br>`/api/categorias/renombrar` POST<br>`/api/categorias/eliminar` POST |
+| `cuenta_ahorro` | Cuenta de ahorro | `/api/cuenta-ahorro` GET |
+| `cuentas` | Cuentas y transferencias | `/api/cuentas` GET POST<br>`/api/cuentas/historico` GET<br>`/api/cuentas/gastos-categorias` GET<br>`/api/cuentas/<cuentaId>/movimientos` GET<br>`/api/cuentas/saldos-mes` GET<br>`/api/cuentas/reiniciar` POST<br>`/api/cuentas/orden` PUT<br>`/api/cuentas/<cuentaId>` DELETE PUT<br>`/api/transferencias` GET POST<br>`/api/transferencias/<int:transferenciaId>` DELETE PUT |
+| `exportar` | Exportar a CSV | `/api/exportar/<modulo>.csv` GET |
+| `financiaciones` | Compras financiadas | `/api/financiaciones` GET POST |
+| `gastos` | Gastos y mensualidades | `/api/gastos` GET POST<br>`/api/gastos-tipos` GET POST<br>`/api/gastos/todos` GET<br>`/api/gastos/<year>` DELETE GET POST |
+| `herramientas` | Herramientas | `/api/herramientas-extra` GET<br>`/api/herramientas/documentacion` GET<br>`/api/herramientas-propias` GET POST<br>`/api/herramientas-propias/<identificador>` DELETE PUT<br>`/api/herramientas/simular-venta` GET<br>`/api/herramientas/compensacion` GET<br>`/api/herramientas/irpf-ahorro` GET<br>`/api/herramientas/capitalizacion` GET<br>`/api/herramientas/equivalencias` GET |
+| `hipotecas` | Hipotecas | `/api/hipotecas` GET POST<br>`/api/hipotecas/<hipotecaId>/simulacion` POST |
+| `ingresos` | Ingresos y recurrentes | `/api/ingresos` GET POST<br>`/api/ingresos-tipos` GET POST<br>`/api/ingresos/todos` GET<br>`/api/ingresos/<year>` DELETE GET POST |
+| `ingresos_pasivos` | Ingresos pasivos | `/api/dividendos/resumen` GET |
+| `market` | Mercado, divisas y noticias | `/api/exchange-rate` GET<br>`/api/divisas` GET<br>`/api/divisas/historico` GET<br>`/api/divisas/cambio` GET<br>`/api/finnhub/search` GET<br>`/api/market/search` GET<br>`/api/historical-changes` GET<br>`/api/market/benchmarks` GET<br>`/api/market/benchmark` GET<br>`/api/historical-changes/invalidate` POST<br>`/api/eodhd/search` GET<br>`/api/yahoo/search` GET<br>`/api/alphavantage/search` GET<br>`/api/tradingview/search` GET<br>`/api/tradingview/stats` GET<br>`/api/market/fundamentales` GET<br>`/api/market/ficha` GET<br>`/api/market/noticias` GET<br>`/api/market/macro` GET<br>`/api/market/noticia` GET<br>`/api/market/quote` GET<br>`/api/market/series` GET<br>`/api/market/velas` GET<br>`/api/market/historico` GET |
+| `market_pulse` | Sentimiento del mercado | `/api/market/pulse` GET<br>`/api/market/pulse/universe` GET |
+| `microcreditos` | Microcréditos | `/api/microcreditos` GET POST |
+| `movimientos` | Atajo de iOS | `/api/movimiento` POST<br>`/api/portfolios-lista` GET<br>`/api/cuentas-lista` GET<br>`/api/categorias` GET<br>`/api/preparar` POST<br>`/api/firmar` POST |
+| `operaciones` | Operaciones y stablecoins | `/api/operaciones` GET POST<br>`/api/stablecoins` GET POST |
+| `patrimonio` | Patrimonio neto | `/api/patrimonio` GET |
+| `planes` | Planes de precio de un activo | `/api/planes` GET POST |
+| `planes_cartera` | Planes de inversión | `/api/planes-cartera` GET POST |
+| `portfolios` | Portfolios | `/api/portfolios` GET POST<br>`/api/portfolios/switch` POST<br>`/api/portfolios/<pid>` DELETE<br>`/api/portfolios/<pid>/rename` POST<br>`/api/portfolios/<pid>/export` GET<br>`/api/portfolios/import` POST<br>`/api/portfolios/all-assets` GET<br>`/api/portfolios/<pid>/activo/<assetId>` GET |
+| `registro_interno` | Registro interno | `/api/registro/estado` GET<br>`/api/registro/<proceso>` GET<br>`/api/registro/cliente` POST |
+| `registros` | Intereses, dividendos, transacciones, renta fija, bonos, mercado privado, staking y earn | `/api/intereses` GET POST<br>`/api/intereses/reset` POST<br>`/api/dividendos` GET POST<br>`/api/dividendos/reset` POST<br>`/api/dividendos/calendar` GET POST<br>`/api/transacciones` GET POST<br>`/api/bonos` GET POST<br>`/api/rentafija` GET POST<br>`/api/privatemarket` GET POST<br>`/api/staking` GET POST<br>`/api/earn` GET POST |
+| `salud` | Estado del servidor | `/api/health` GET |
+| `satoshi` | Monedas de Satoshi | `/api/wallets/satoshi` GET<br>`/api/wallets/satoshi/ajustes` POST<br>`/api/wallets/satoshi/revisar` POST |
+| `snapshots` | Histórico, rentabilidad y wrapped | `/api/portfolio/snapshot` POST<br>`/api/portfolio/history` GET<br>`/api/portfolio/history/by-type` GET<br>`/api/portfolio/rentabilidad` GET<br>`/api/portfolio/dias-extremos` GET<br>`/api/portfolio/wrapped` GET<br>`/api/portfolio/wrapped/<int:anio>` GET<br>`/api/snapshots/purge` POST |
+| `tls` | HTTPS y aparatos | `/api/tls` GET POST<br>`/api/tls/preparar` POST<br>`/api/tls/comprobacion` POST<br>`/api/tls/prueba` GET<br>`/api/tls/puerto` POST<br>`/api/tls/puerto/prueba` GET<br>`/api/tls/certificados` GET<br>`/api/tls/aparatos` DELETE GET<br>`/api/tls/gestion/codigo` POST<br>`/api/tls/gestion` POST<br>`/api/tls/ca.crt` GET |
+| `trading` | Diario de trading | `/api/trading` GET POST |
+| `ventas` | Ventas e informe de la Renta | `/api/ventas` GET POST<br>`/api/ventas/<year>` DELETE GET POST<br>`/api/ventas/<year>/informe.csv` GET<br>`/api/ventas/<year>/informe.html` GET |
+| `wallets` | Wallets y seguimientos | `/api/wallets` GET POST<br>`/api/wallets/validar-propias` POST<br>`/api/wallets/<walletId>/ajustes` POST<br>`/api/wallets/seguimientos/renombrar` POST<br>`/api/wallets/seguimientos/avisos` POST<br>`/api/wallets/seguimientos/ver-completas` POST<br>`/api/wallets/<walletId>` DELETE<br>`/api/wallets/seguimientos/eliminar` POST<br>`/api/wallets/<walletId>/actualizar` POST<br>`/api/wallets/<walletId>/movimientos` GET<br>`/api/wallets/seguimientos/lecturas` GET<br>`/api/wallets/<walletId>/movimientos/marcar` POST<br>`/api/wallets/<walletId>/utxos` GET<br>`/api/wallets/<walletId>/tokens` GET<br>`/api/wallets/<walletId>/sincronizar` POST<br>`/api/wallets/transacciones/completar-comisiones` POST<br>`/api/wallets/transacciones/corregir-comisiones-exchange` POST<br>`/api/wallets/tokens/verificar` POST<br>`/api/wallets/tokens/olvidar` POST<br>`/api/wallets/tokens/marcar` POST<br>`/api/wallets/tokens/desmarcar` POST<br>`/api/wallets/tokens/sospechoso` POST<br>`/api/wallets/tokens/precio` POST<br>`/api/wallets/tokens/precio/quitar` POST<br>`/api/wallets/watchlist` GET<br>`/api/wallets/direcciones/guardar` POST<br>`/api/wallets/direcciones/olvidar` POST<br>`/api/wallets/direcciones/vincular` POST<br>`/api/wallets/<walletId>/seguimiento` POST<br>`/api/wallets/<walletId>/a-libreta` POST<br>`/api/wallets/direcciones/ver-completas` POST<br>`/api/wallets/direcciones/saldo` POST<br>`/api/wallets/vigilancia` POST<br>`/api/wallets/etherscan` POST |
 
 ### Piezas transversales del backend
 
@@ -1486,7 +1843,7 @@ css/                 variables (maquetación), base, components, responsive
 | `core/posicion.py` + `stores/eventos_posicion.py` + `stores/rendimiento_activo.py` | Posición de cartera: participaciones vivas, coste e invertido de cada activo (tabla principal, ficha, gráficos, valoración, resumen anual). `eventos_posicion` convierte cada fuente (ficha, operaciones, ventas, transacciones, conversiones, canjes) en eventos; `core/posicion` los ordena y los aplica a los lotes, puro como `core/fifo`; `rendimiento_activo` es la fachada que usan rutas y stores, con las cachés y los totales. Todas sus funciones reciben una `Posicion` (`Posicion.deActivo`); `admiteListas` mantiene la firma antigua, de listas sueltas, solo para los tests. Dentro de un día sigue la regla del FIFO fiscal (entradas antes que salidas), pero **no es el FIFO fiscal**: una venta mayor que lo disponible se lleva lo que hay en vez de quedarse en incidencia (`tests/test_posicion_contrato_fiscal.py`). Ese hueco no se calla: `rendimiento_activo.salidasSinExistencias` lo lista, `GET /api/activos/rendimiento-batch` lo devuelve en `salidasSinExistencias` y la Cartera pone un «!» junto a la Cantidad de la ficha y al nombre en la Vista general. El `orden` de los eventos sale de cómo se encadenan las fuentes en `construirEventos`; cambiarlo mueve cifras, y `tests/test_posicion_caracterizacion.py` lo detecta. |
 | `core/rentabilidad.py` + `core/pnl_divisa.py` | TWR, XIRR, drawdown y volatilidad sobre los snapshots; y el reparto del resultado entre efecto activo y efecto divisa. Módulos puros: reciben listas y devuelven números, sin Flask ni SQLite. |
 | `stores/market_data.py` | Punto único de despacho de cotizaciones por proveedor. El `if provider ==` vivía dentro de `/api/market/quote`, así que añadir un proveedor arreglaba la pantalla y dejaba el histórico valorando con precios viejos. |
-| `providers/` | Capa común de los cuatro clientes de cotizaciones: `http.py` (reintentos con backoff, `Retry-After`, tope de tamaño de respuesta, JSON malformado tratado como error de red) y `text.py` (formato numérico y normalización de símbolos). |
+| `providers/` | Capa común de los clientes de cotizaciones: `http.py` (reintentos con backoff, `Retry-After`, tope de tamaño de respuesta, JSON malformado tratado como error de red) y `text.py` (formato numérico y normalización de símbolos). |
 
 Cada respuesta lleva la cabecera `X-Request-Id`; ese mismo identificador aparece en el log y en el cuerpo del error, así que un fallo reportado por el usuario se localiza buscando esa cadena en `logs/`.
 
@@ -1506,4 +1863,4 @@ Cada respuesta lleva la cabecera `X-Request-Id`; ese mismo identificador aparece
 
 ## Licencia
 
-Consulta el archivo [LICENSE](LICENSE).
+GPL-3.0. Consulta el archivo [LICENSE](LICENSE). Las licencias de los componentes de terceros que se distribuyen con la aplicación están en [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

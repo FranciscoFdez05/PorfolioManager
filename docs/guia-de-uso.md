@@ -1,6 +1,6 @@
 # Guía de uso
 
-Cómo se usa cada parte de la aplicación. La instalación y la configuración del servidor están en el [README](README-ESP.md) y en [DOCUMENTACION.md](../DOCUMENTACION.md).
+Cómo se usa cada parte de la aplicación. La instalación y la configuración del servidor están en el [README](../README.md) y en [DOCUMENTACION.md](../DOCUMENTACION.md).
 
 ## Índice
 
@@ -36,7 +36,7 @@ Cómo se usa cada parte de la aplicación. La instalación y la configuración d
 3. **Añade activos y operaciones.** Sin claves de API, los precios se introducen a mano.
 4. **Cotizaciones automáticas (opcional):** claves de Finnhub, EODHD o Alpha Vantage en **Ajustes › API**.
 5. **HTTPS:** actívalo en **Ajustes › Seguridad › HTTPS** si entras desde otros dispositivos.
-6. **Telegram (opcional):** en **Ajustes › Telegram**, para avisos y comandos como `/estado`, `/cartera` o `/backup`.
+6. **Telegram (opcional):** en **Ajustes › Conexiones › Telegram**, para avisos y comandos como `/estado`, `/cartera` o `/backup`.
 7. **Verificación en dos pasos:** con Telegram funcionando, en **Ajustes › Cuenta**. Cada inicio de sesión pide un código que manda el bot; una frase de recuperación de 6, 12 o 24 palabras te deja entrar si pierdes Telegram.
 
 ## Módulos del menú
@@ -332,7 +332,7 @@ La ficha **Satoshi Nakamoto** lleva un bloque **Todas sus monedas** con el saldo
 
 ### Avisos por Telegram
 
-Elige cada cuánto se revisan las wallets en segundo plano (de 5 minutos a una vez al día; 15 por defecto) y activa los avisos wallet a wallet, si quieres solo a partir de una cantidad mínima. En **Ajustes › Telegram** tiene que estar activada también la categoría «Movimientos en las wallets».
+Elige cada cuánto se revisan las wallets en segundo plano (de 5 minutos a una vez al día; 15 por defecto) y activa los avisos wallet a wallet, si quieres solo a partir de una cantidad mínima. En **Ajustes › Conexiones › Telegram** tiene que estar activada también la categoría «Movimientos en las wallets».
 
 El botón **Avisos Telegram**, al enlazar o en **Editar** (para todo el seguimiento), abre una ventana movible. Arriba hay perfiles de un clic:
 

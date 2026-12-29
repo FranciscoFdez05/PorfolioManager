@@ -67,11 +67,11 @@ def testElBadgeDelReadmeDeclaraLaMismaVersion():
     este fichero, aquí no se rompe nada al ejecutar, así que solo lo detecta
     algo así.
     """
-    # README.md está en inglés y docs/README-ESP.md en español: cada uno lleva
+    # README.md está en español y README.en.md en inglés: cada uno lleva
     # su badge con el texto de su idioma.
     badges = {
-        "README.md": f"badge/version-{__version__}-blue",
-        "docs/README-ESP.md": f"badge/versi%C3%B3n-{__version__}-blue",
+        "README.md": f"badge/versi%C3%B3n-{__version__}-3DDC97",
+        "README.en.md": f"badge/version-{__version__}-3DDC97",
     }
 
     for ruta, esperado in badges.items():

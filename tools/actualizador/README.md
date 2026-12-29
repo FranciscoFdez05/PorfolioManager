@@ -1,6 +1,6 @@
 # Actualizar desde Ajustes
 
-El botón **Ajustes › Datos › Actualizar la aplicación** no actualiza nada por sí
+El botón **Ajustes › Automatización › Actualizar la aplicación** no actualiza nada por sí
 mismo: deja una señal en `data/tmp/actualizacion.solicitada`. Quien actualiza es
 este vigilante, que corre **en el host** y ejecuta `docker-update.sh` con todas
 sus garantías.

@@ -13,7 +13,7 @@ se entere.
 
 ## La vía corta: que lo genere el servidor
 
-**Ajustes > API > Atajo de iOS** hace todo esto por ti:
+**Ajustes > Conexiones > Atajo de iOS** hace todo esto por ti:
 
 - Dice de un vistazo si falta algo —la clave de firma, sobre todo, que es lo que
   falla casi siempre— en vez de tener que buscarlo en el log.
@@ -44,7 +44,7 @@ la firma no probaba quién escribía. El token se deriva de la clave, así que:
 - **regenerar la clave lo revoca**: el atajo instalado deja de funcionar y hay
   que volver a descargarlo (es lo que hay que hacer si pierdes el iPhone).
 
-Para montarlo a mano, el valor sale en Ajustes › API › Atajo de iOS ›
+Para montarlo a mano, el valor sale en Ajustes › Conexiones › Atajo de iOS ›
 *Montarlo a mano* › **Mostrar**.
 
 ## Configuración
@@ -358,9 +358,9 @@ botón de Acción (Ajustes → Botón de Acción → Atajo).
 | Código | Motivo | Dónde mirar |
 |---|---|---|
 | 404 | La función está apagada | `[atajo] activado` en `config.ini` |
-| 403 | La IP de origen no está en los rangos permitidos | La propia respuesta trae el campo `ip` con la dirección que ve el servidor, y Ajustes › API › Atajo de iOS la lista en el paso 2 con un botón que la permite (o su subred) al momento |
+| 403 | La IP de origen no está en los rangos permitidos | La propia respuesta trae el campo `ip` con la dirección que ve el servidor, y Ajustes › Conexiones › Atajo de iOS la lista en el paso 2 con un botón que la permite (o su subred) al momento |
 | 403 | «La dirección … no está reconocida» | El Atajo usa un nombre de host (por ejemplo `nas.casa` o un dominio de DuckDNS) por el que todavía no se ha entrado a la aplicación. Abre la web con esa misma dirección e inicia sesión una vez: el nombre queda admitido. Las IPs y `localhost` valen siempre |
-| 401 | «Este Atajo no lleva el token» o «El token del Atajo no es válido» | Atajo anterior a la versión con token, o clave regenerada desde entonces. Vuelve a descargarlo desde Ajustes › API |
+| 401 | «Este Atajo no lleva el token» o «El token del Atajo no es válido» | Atajo anterior a la versión con token, o clave regenerada desde entonces. Vuelve a descargarlo desde Ajustes › Conexiones |
 | 401 | Firma inválida, ausente, o timestamp fuera de ventana | El cuerpo enviado no es idéntico al firmado (paso 8: tiene que ir como *Archivo*) |
 | 401 | «Petición repetida» | Cada petición firmada vale una sola vez. Vuelve a lanzar el Atajo, que firma de nuevo |
 | 503 | No hay clave de firma | Ejecuta `python tools/generar_clave_movimientos.py` |
@@ -373,7 +373,7 @@ importe sin haber preguntado antes la base de datos ni la categoría**, es una
 versión anterior sin las comprobaciones: las dos listas llegaron vacías porque
 el servidor rechazó las llamadas (casi siempre un 403 del filtro de red o un
 404 por `activado = false`) y Atajos se las saltó sin decir nada. Descarga el
-atajo otra vez desde **Ajustes > API** y usa **Probar** en ese mismo panel: dice
+atajo otra vez desde **Ajustes > Conexiones** y usa **Probar** en ese mismo panel: dice
 con qué IP te ve el servidor y si pasa el filtro.
 
 > **`/api/movimiento` no se puede probar desde el navegador.** Solo acepta POST,
@@ -442,7 +442,7 @@ a secas, es la de la web y exige sesión iniciada: un Atajo no puede usarla.
 
 Los Atajos instalados siguen funcionando sin tocar nada —apuntan a la cuenta
 bancaria—, así que esto solo hace falta si quieres poder elegir otra. Es descargar
-el Atajo nuevo desde **Ajustes > API > Atajo de iOS**, o añadirle tres acciones y
+el Atajo nuevo desde **Ajustes > Conexiones > Atajo de iOS**, o añadirle tres acciones y
 un campo a mano:
 
 1. En la app **Atajos**, abre el atajo y pulsa **Editar**.
