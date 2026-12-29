@@ -314,6 +314,10 @@ function vpDonutCuerpoHtml() {
     </div>`
 }
 
+function vpApuntesTexto(numero) {
+    return `${numero} ${numero === 1 ? "apunte" : "apuntes"}`
+}
+
 function vpLeyendaFila(parte, base, pulsable) {
     // Un importe negativo (una devolución, un descubierto) no ocupa porción.
     const pct = parte.valor > 0 ? cntPorcentajeTexto(parte.valor, base) : ""
@@ -321,9 +325,10 @@ function vpLeyendaFila(parte, base, pulsable) {
     const nombre = pulsable
         ? `<button type="button" class="vpMes vpFilaNombre" title="${titulo}">${escapeHtml(parte.etiqueta)}</button>`
         : `<span class="vpFilaNombre" title="${titulo}">${escapeHtml(parte.etiqueta)}</span>`
+    const veces = `<span class="vpLeyendaVeces" title="${vpApuntesTexto(parte.apuntes)}">×${parte.apuntes}</span>`
     return `<li data-etiqueta="${escapeAttr(parte.etiqueta)}"${pulsable ? ' class="vpPulsable"' : ""}>
         <span class="vpPunto" style="background:var(${parte.color})" aria-hidden="true"></span>
-        ${nombre}
+        ${parte.apuntes ? `<span class="vpLeyendaNombre">${nombre}${veces}</span>` : nombre}
         ${patrimonioImporte(parte.importe)}
         <span class="vpLeyendaPct">${escapeHtml(pct)}</span>
     </li>`
@@ -333,9 +338,10 @@ function vpLeyendaFila(parte, base, pulsable) {
  * Gráfico circular con el total en el centro y la leyenda al lado.
  *
  * @param {string} id Id de la tarjeta (.vpDonut).
- * @param {{etiqueta: string, importe: number, peso?: number, color: string, pulsable?: boolean}[]} partes
+ * @param {{etiqueta: string, importe: number, peso?: number, color: string, pulsable?: boolean, apuntes?: number}[]} partes
  *     `peso` es lo que ocupa en el círculo cuando no coincide con el importe. Con
- *     `pulsable` a false la porción no responde aunque haya `alPulsar`.
+ *     `pulsable` a false la porción no responde aunque haya `alPulsar`. Con `apuntes`
+ *     se enseña cuántos junta la porción.
  * @param {number} total Cifra del centro.
  * @param {string} vacio Texto cuando no hay nada que dibujar.
  * @param {string} [tituloTotal] Qué es la cifra del centro.
@@ -357,9 +363,10 @@ function vpPintarDonut(id, partes, total, vacio, tituloTotal = "Total", alPulsar
     const centro = tarjeta.querySelector(".vpDonutCentro")
 
     const resaltar = (parte) => {
+        const pie = parte ? [cntPorcentajeTexto(parte.valor, base), parte.apuntes && vpApuntesTexto(parte.apuntes)] : []
         centro.innerHTML = `<span class="vpDonutTitulo">${escapeHtml(parte ? parte.etiqueta : tituloTotal)}</span>
             ${patrimonioImporte(parte ? parte.importe : total, "vpDonutValor")}
-            <span class="vpDonutPct">${parte ? escapeHtml(cntPorcentajeTexto(parte.valor, base)) : ""}</span>`
+            <span class="vpDonutPct">${escapeHtml(pie.filter(Boolean).join(" · "))}</span>`
         leyenda
             .querySelectorAll("li")
             .forEach((fila) => fila.classList.toggle("activa", fila.dataset.etiqueta === parte?.etiqueta))

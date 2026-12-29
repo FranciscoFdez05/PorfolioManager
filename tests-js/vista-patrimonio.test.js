@@ -409,6 +409,31 @@ describe("initVistaPatrimonioLogic", () => {
             expect(popup().querySelector(".vpVolver")).toBeNull()
         })
 
+        it("cada porción dice cuántos apuntes junta, también «Otras»", async () => {
+            conVeinteCompras()
+            vpDatos.gastos.months.junio.rows.push({
+                fecha: "03-06-2026",
+                nombre: "N0",
+                tipo: "Compras",
+                cantidad: "1,00"
+            })
+            await vpAbrirPopup("gastos", null, { etiqueta: "Compras", nombres: ["Compras"] })
+            const veces = (etiqueta) =>
+                popup().querySelector(`.vpLeyenda [data-etiqueta="${etiqueta}"] .vpLeyendaVeces`).textContent
+            expect(veces("N0")).toBe("×2")
+            expect(veces("N1")).toBe("×1")
+            expect(veces("Otras 12")).toBe("×12")
+
+            const fila = popup().querySelector('.vpLeyenda [data-etiqueta="N0"]')
+            fila.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }))
+            expect(popup().querySelector(".vpDonutPct").textContent).toContain("2 apuntes")
+        })
+
+        it("las cuentas no llevan número de apuntes", async () => {
+            await abrir("cuentas")
+            expect(popup().querySelector(".vpLeyendaVeces")).toBeNull()
+        })
+
         it("desde la «Otras» de la página salen todos sus conceptos sin volver a agrupar", async () => {
             const nombres = Array.from({ length: 12 }, (_, i) => `T${i}`)
             const rows = nombres.map((tipo, i) => ({
@@ -435,7 +460,7 @@ describe("initVistaPatrimonioLogic", () => {
             const buscador = popup().querySelector(".gtPopupSearch")
             buscador.value = "migas"
             buscador.dispatchEvent(new Event("input"))
-            const visibles = [...filas()].filter((f) => !f.classList.contains("hidden")).map((f) => f.cells[1].textContent)
+            const visibles = [...filas()].filter((f) => !f.classList.contains("hidden")).map((f) => f.cells[2].textContent)
             expect(visibles.sort()).toEqual(["Migas", "Migas", "Migas Centro"])
         })
 
@@ -505,6 +530,17 @@ describe("initVistaPatrimonioLogic", () => {
             buscador.value = "súper"
             buscador.dispatchEvent(new Event("input"))
             expect(popup().querySelectorAll("tbody tr:not(.hidden)")).toHaveLength(1)
+
+            // El pie suma solo lo que se ve, también con la tabla reordenada.
+            const pie = () => popup().querySelector("tfoot").textContent
+            expect(pie()).toBe(`Total${formatEuro(100)}`)
+            popup().querySelector('th[data-sortkey="5"]').click()
+            buscador.value = "seguro"
+            buscador.dispatchEvent(new Event("input"))
+            expect(pie()).toBe(`Total${formatEuro(35)}`)
+            buscador.value = ""
+            buscador.dispatchEvent(new Event("input"))
+            expect(pie()).toBe(`Total${formatEuro(200)}`)
 
             document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
             expect(popup()).toBeNull()

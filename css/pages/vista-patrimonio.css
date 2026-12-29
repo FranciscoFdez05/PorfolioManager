@@ -312,6 +312,24 @@ html[data-theme="light"] .vpPopup {
     border-radius: 3px;
 }
 
+.vpLeyendaNombre {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* El número va pegado al nombre, no al importe. */
+.vpLeyendaNombre .vpFilaNombre {
+    flex: 0 1 auto;
+}
+
+.vpLeyendaVeces {
+    flex: none;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
 .vpLeyendaPct {
     text-align: right;
     color: var(--text-muted);
@@ -562,6 +580,31 @@ html[data-theme="light"] .vpPopup {
 
 .vpPopup .vpPopupTabla .vpNumero {
     text-align: right;
+}
+
+/* Las filas que oculta el buscador no cuentan, y al ordenar se renumeran solas. */
+.vpPopupTabla tbody {
+    counter-reset: vpFila;
+}
+
+.vpPopupTabla tbody tr {
+    counter-increment: vpFila;
+}
+
+.vpPopupTabla tbody .vpNumeroFila::before {
+    content: counter(vpFila);
+}
+
+.vpPopup .vpPopupTabla .vpNumeroFila {
+    width: 1%;
+    text-align: right;
+    color: var(--text-muted);
+}
+
+.vpPopupTabla tfoot td {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg-surface);
 }
 
 /* Modo privacidad: aquí la nota de casi todas las tarjetas lleva un importe. */

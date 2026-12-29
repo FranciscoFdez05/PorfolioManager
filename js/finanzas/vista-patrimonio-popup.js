@@ -83,6 +83,7 @@ function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
             vpEuro(a.importe)
         ]),
         claves: apuntes.map(claveDe),
+        contar: true,
         grupoDe,
         importes,
         delAnio,
@@ -115,7 +116,8 @@ function vpPopupFijas(fijas, frecuencia, periodo) {
             vpTexto(fila.diaCobro),
             vpTexto(nombreDeCuenta(fila.cuenta)),
             vpTexto(fila.activa ? "Activa" : "Pausada"),
-            vpEuro(parseEuroNumber(fila.importe)),
+            // Sin total: mezcla cuotas mensuales, trimestrales, anuales…
+            { ...vpEuro(parseEuroNumber(fila.importe)), sinTotal: true },
             vpEuro(meses.reduce((total, { key }) => total + parseEuroNumber(fila.meses?.[key] || ""), 0))
         ]),
         claves: fijas.map(nombreDe),
@@ -156,6 +158,7 @@ async function vpPopupTransferencias(periodo) {
             vpEuro(parseEuroNumber(t.cantidad))
         ]),
         claves: elegidas.map((t) => t.destino_nombre),
+        contar: true,
         importes,
         delAnio: porDestino(delAnio),
         total: vpSuma(importes)
@@ -264,17 +267,34 @@ function vpCeldaHtml(celda) {
     return `<td>${escapeHtml(celda.texto)}</td>`
 }
 
+const vpSumable = (celda) => celda.importe !== undefined && !celda.sinTotal
+
+/** La primera columna numera las filas a la vista (contador en CSS) y el pie lo rellena vpPintarPie. */
 function vpTablaHtml({ columnas, filas }) {
     if (!filas.length) return '<p class="patrimonioVacio">No hay datos en este periodo.</p>'
     const esNumero = (i) => filas[0][i].importe !== undefined || filas[0][i].numero
     const cabecera = columnas
         .map(
             (c, i) =>
-                `<th class="mThSort${esNumero(i) ? " vpNumero" : ""}" data-sortkey="${i}">${escapeHtml(c)} <span class="mSortArrow"></span></th>`
+                `<th class="mThSort${esNumero(i) ? " vpNumero" : ""}" data-sortkey="${i + 1}">${escapeHtml(c)} <span class="mSortArrow"></span></th>`
         )
         .join("")
-    const cuerpo = filas.map((fila) => `<tr>${fila.map(vpCeldaHtml).join("")}</tr>`).join("")
-    return `<table class="vpTabla vpPopupTabla"><thead><tr>${cabecera}</tr></thead><tbody>${cuerpo}</tbody></table>`
+    const cuerpo = filas.map((fila) => `<tr><td class="vpNumeroFila"></td>${fila.map(vpCeldaHtml).join("")}</tr>`).join("")
+    return `<table class="vpTabla vpPopupTabla"><thead><tr><th class="vpNumeroFila">#</th>${cabecera}</tr></thead><tbody>${cuerpo}</tbody><tfoot></tfoot></table>`
+}
+
+/** Suma de las columnas de importe, solo con las filas que deja ver el buscador. */
+function vpPintarPie(filas) {
+    const pie = vpPopup.querySelector(".vpPopupTabla tfoot")
+    if (!pie) return
+    const visibles = filas.filter((fila) => !fila.classList.contains("hidden"))
+    // La primera columna de datos nunca es un importe: su hueco lo ocupa «Total».
+    const celdas = filas[0]._celdas.slice(1).map((celda, i) => {
+        if (!vpSumable(celda)) return "<td></td>"
+        const suma = visibles.reduce((total, fila) => total + fila._celdas[i + 1].importe, 0)
+        return vpCeldaHtml(vpEuro(suma))
+    })
+    pie.innerHTML = `<tr><td colspan="2">Total</td>${celdas.join("")}</tr>`
 }
 
 function vpFiltrarPopup() {
@@ -288,6 +308,7 @@ function vpFiltrarPopup() {
     })
     const visibles = Conceptos.buscar(datos, texto, grupoDe)
     filas.forEach((fila, i) => fila.classList.toggle("hidden", !visibles[i]))
+    vpPintarPie(filas)
 }
 
 /**
@@ -298,6 +319,7 @@ function vpFiltrarPopup() {
  * @param {object} datos Lo que devuelve `datos` en VP_POPUPS: `claves` es el concepto
  *     de cada fila; `importes` y `delAnio`, lo que recibe vpPartes. Los que traen sus
  *     `partes` hechas no tienen «Otras». `sinAgrupar`: ya se viene de una «Otras».
+ *     `contar`: cada fila es un apunte y las porciones dicen cuántos juntan.
  * @param {boolean} enOtras
  */
 function vpVistaPopup(datos, enOtras) {
@@ -341,7 +363,11 @@ function vpPintarPopup(datos, enOtras = false) {
     const { filas, total } = visible
     const tituloTotal = enOtras ? "Total otras" : datos.tituloTotal || "Total"
     // Se entra en cada categoría; entre conceptos, solo en la porción que junta varios.
-    const partes = visible.partes.map((p) => ({ ...p, pulsable: datos.porCategoria || p.nombres?.length > 1 }))
+    const partes = visible.partes.map((p) => ({
+        ...p,
+        pulsable: datos.porCategoria || p.nombres?.length > 1,
+        apuntes: datos.contar ? datos.claves.filter((clave) => p.nombres.includes(clave)).length : undefined
+    }))
     const dentroDeParte = vpPopup._ruta.length > 1
     vpPopup.querySelector(".gtPopupTotal").innerHTML =
         `${escapeHtml(tituloTotal)}: ${patrimonioImporte(total)} · ${filas.length} ${filas.length === 1 ? "fila" : "filas"}`
@@ -372,11 +398,14 @@ function vpPintarPopup(datos, enOtras = false) {
         vpPintarPopup(datos)
         vpPopup.querySelector(".vpLeyenda button")?.focus()
     })
+    // Cada fila lleva sus datos: al ordenar la tabla cambian de sitio.
+    vpPopup.querySelectorAll(".vpPopupTabla tbody tr").forEach((fila, i) => (fila._celdas = filas[i]))
     bindTableSort(vpPopup.querySelector(".vpPopupTabla"), null)
     // Dónde está el texto libre; las tablas sin él se buscan por todas sus columnas igual.
     const columna = datos.columnas.findIndex((c) => c === "Concepto" || c === "Nombre")
     vpPopup._busqueda = {
-        columna,
+        // En la tabla va una más allá, por la de los números de fila.
+        columna: columna < 0 ? -1 : columna + 1,
         grupoDe: datos.grupoDe || Conceptos.agrupar(datos.filas.map((fila) => fila[columna]?.texto))
     }
     vpFiltrarPopup()
