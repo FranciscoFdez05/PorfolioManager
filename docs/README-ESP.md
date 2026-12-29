@@ -7,7 +7,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.7.0-blue" alt="Versión"></a>
+  <a href="../CHANGELOG.md"><img src="https://img.shields.io/badge/versi%C3%B3n-6.8.0-blue" alt="Versión"></a>
   <a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-3776AB" alt="Python">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
@@ -134,7 +134,7 @@ Los secretos van en `.env` (copia `.env.example`; `./docker-setup` lo hace por t
 | **Mi dinero › Patrimonio** | Patrimonio neto: inversiones, cuentas y renta fija sin vencer menos hipotecas, compras financiadas y microcréditos, con el desglose de cada lado |
 | **Mi dinero › Hipotecas › Simular amortización** | Compara una hipoteca con un pago anticipado hipotético, acortando el plazo o bajando la cuota, sin guardar nada |
 | **Mi dinero › Calendario › Vencimientos** | Vencimientos de tu renta fija y bonos en el calendario, junto a gastos, ingresos y pagos recurrentes |
-| **Vista general › Vista patrimonio** | Tu dinero de un vistazo: patrimonio neto, tasa de ahorro, gráficos de gastos e ingresos y próximos pagos. Pulsa una porción para ver solo sus apuntes, y **Otras** para desglosarla |
+| **Vista general › Vista patrimonio** | Tu dinero de un vistazo: patrimonio neto, tasa de ahorro, gráficos de gastos e ingresos y próximos pagos. Pulsa una porción, en la página o en su ventana, para ver solo sus apuntes, y **Otras** para desglosarla. Las distintas formas de escribir un concepto se unen |
 | **··· › Wrapped del año** | El resumen de tu año, cada 20 de diciembre: mejores y peores inversiones, o ingresos, gastos y en qué se fue el dinero |
 | **Métricas › Dividendos** | Dividendos por activo, por dinero cobrado o por rendimiento sobre lo invertido |
 | **Dividendos › Ingresos pasivos** | Dividendos de los últimos 12 meses, media mensual y rentabilidad sobre coste por activo y global |

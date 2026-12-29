@@ -10,6 +10,7 @@ import { cargarScript } from "./cargar.js"
 beforeAll(() => {
     cargarScript("js/core/dom.js")
     cargarScript("js/core/shared-utils.js")
+    cargarScript("js/core/conceptos.js")
     cargarScript("js/core/app-core.js")
     cargarScript("js/finanzas/gastos.js")
     cargarScript("js/finanzas/ingresos.js")
@@ -323,6 +324,50 @@ describe("initVistaPatrimonioLogic", () => {
             expect(totalPopup()).toContain(formatEuro(50))
         })
 
+        it("en Gastos completo, pulsar una categoría enseña solo la suya y se puede volver", async () => {
+            await abrir("gastos")
+            const todas = filas().length
+            const total = totalPopup()
+            popup().querySelector('.vpLeyenda [data-etiqueta="Comida"] button').click()
+            await vi.waitFor(() => expect(titulo()).toBe("Gastos · Comida"))
+            await vi.waitFor(() => expect(filas()).toHaveLength(1))
+            expect(totalPopup()).toContain(formatEuro(100))
+
+            // El filtro sigue al cambiar de periodo.
+            const select = popup().querySelector("select")
+            select.value = "mayo"
+            select.dispatchEvent(new Event("change"))
+            await vi.waitFor(() => expect(filas()).toHaveLength(0))
+            expect(titulo()).toBe("Gastos · Comida")
+            select.value = VP_ANIO
+            select.dispatchEvent(new Event("change"))
+            await vi.waitFor(() => expect(filas()).toHaveLength(1))
+
+            popup().querySelector(".vpVolver").click()
+            await vi.waitFor(() => expect(filas()).toHaveLength(todas))
+            expect(titulo()).toBe("Gastos")
+            expect(totalPopup()).toBe(total)
+            expect(popup().querySelector(".vpVolver")).toBeNull()
+            expect(document.activeElement.closest("li").dataset.etiqueta).toBe("Comida")
+        })
+
+        it("desde «Otras» se entra en una categoría y «Volver» deshace paso a paso", async () => {
+            const rows = Array.from({ length: 12 }, (_, i) => ({
+                fecha: "02-06-2026",
+                nombre: `n${i}`,
+                tipo: `T${i}`,
+                cantidad: `${100 - i},00`
+            }))
+            vpDatosDePrueba().gastos = { months: { junio: { rows } } }
+            await vpAbrirPopup("gastos", null, { etiqueta: "Otras 12", nombres: rows.map((r) => r.tipo) })
+            popup().querySelector('.vpLeyenda [data-etiqueta="T3"] button').click()
+            await vi.waitFor(() => expect(filas()).toHaveLength(1))
+            expect(titulo()).toBe("Gastos · T3")
+            popup().querySelector(".vpVolver").click()
+            await vi.waitFor(() => expect(filas()).toHaveLength(12))
+            expect(titulo()).toBe("Gastos · Otras 12")
+        })
+
         it("una porción que junta varios conceptos enseña los de todos", async () => {
             await vpAbrirPopup("gastos", null, { etiqueta: "Otras 2", nombres: ["Comida", "Coche"] })
             expect(filas()).toHaveLength(2)
@@ -377,6 +422,21 @@ describe("initVistaPatrimonioLogic", () => {
             const etiquetas = [...popup().querySelectorAll(".vpLeyenda li")].map((li) => li.dataset.etiqueta)
             expect(etiquetas).toEqual(nombres)
             expect(popup().querySelector("[data-vp-todas]")).toBeNull()
+        })
+
+        it("el círculo y el buscador unen las formas de un concepto y separan los distintos", async () => {
+            const nombres = ["The NolGruss", "Nolgruss", "Pan Ke Migas", "Pan ke migas", "Migas", "Migas", "Migas Centro"]
+            const rows = nombres.map((nombre) => ({ fecha: "02-06-2026", nombre, tipo: "Cenas", cantidad: "10,00" }))
+            vpDatosDePrueba().gastos = { months: { junio: { rows } } }
+            await vpAbrirPopup("gastos", null, { etiqueta: "Cenas", nombres: ["Cenas"] })
+            const etiquetas = [...popup().querySelectorAll(".vpLeyenda li")].map((li) => li.dataset.etiqueta)
+            expect(etiquetas.sort()).toEqual(["Migas", "Nolgruss", "Pan Ke Migas"])
+
+            const buscador = popup().querySelector(".gtPopupSearch")
+            buscador.value = "migas"
+            buscador.dispatchEvent(new Event("input"))
+            const visibles = [...filas()].filter((f) => !f.classList.contains("hidden")).map((f) => f.cells[1].textContent)
+            expect(visibles.sort()).toEqual(["Migas", "Migas", "Migas Centro"])
         })
 
         it("«Mostrar todas» da una porción a cada concepto y se recuerda", async () => {

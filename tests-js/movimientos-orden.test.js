@@ -16,11 +16,11 @@ beforeAll(() => {
     cargarScript("js/finanzas/ingresos.js")
 })
 
-// Guardadas fuera de orden a propósito: el orden pintado es Cobuco, Vaxto, Steam.
+// Guardadas fuera de orden a propósito: el orden pintado es Talupo, Brelmo, Steam.
 const FILAS = [
-    { fecha: "26-04-2026", nombre: "Steam", tipo: "Compras", cantidad: "31,25 €" },
-    { fecha: "07-04-2026", nombre: "Vaxto", tipo: "Compras", cantidad: "22,55 €" },
-    { fecha: "02-04-2026", nombre: "Cobuco", tipo: "Compras", cantidad: "40,00 €" }
+    { fecha: "25-04-2026", nombre: "Steam", tipo: "Compras", cantidad: "30,00 €" },
+    { fecha: "15-04-2026", nombre: "Brelmo", tipo: "Compras", cantidad: "20,00 €" },
+    { fecha: "05-04-2026", nombre: "Talupo", tipo: "Compras", cantidad: "10,00 €" }
 ]
 
 const PANTALLAS = {
@@ -71,7 +71,7 @@ describe.each(Object.entries(PANTALLAS))("índice de las filas del mes en %s", (
 
     it("pinta las filas ordenadas por fecha", () => {
         const nombres = [...cuerpo.querySelectorAll("tr.movDetailRow")].map((tr) => tr.dataset.nombre)
-        expect(nombres).toEqual(["Cobuco", "Vaxto", "Steam"])
+        expect(nombres).toEqual(["Talupo", "Brelmo", "Steam"])
     })
 
     it("cada fila apunta a su propio movimiento en los datos guardados", () => {

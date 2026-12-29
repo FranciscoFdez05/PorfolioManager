@@ -1407,6 +1407,8 @@ Subir la etiqueta lo prepara todo menos el último paso. `.github/workflows/rele
 gh release edit "v$version" --draft=false --latest
 ```
 
+Al publicarla, `.github/workflows/latest.yml` mueve la etiqueta `latest` de la imagen a esa versión. Hasta entonces sigue en la anterior.
+
 La **primera vez**, GitHub crea el paquete como privado: hay que hacerlo público en *Packages › porfoliomanager › Package settings › Change visibility*. Mientras sea privado, `docker-update.sh` no puede descargarlo y construye la imagen en el servidor.
 
 La versión se lee del código en vez de escribirla a mano: es la misma línea que usa `docker-update.sh` para saber de dónde a dónde actualiza, y así la etiqueta no puede decir una cosa y el código otra.

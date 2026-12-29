@@ -291,14 +291,14 @@ def testLaNotaSeAnadeAGastosEIngresosSinTocarLasFilas(tempDb):
         """)
         conexion.execute(
             f"INSERT INTO {tabla} (year, month, fecha, nombre, tipo, cantidad) "
-            "VALUES ('2026', 'enero', '03-01-2026', 'Cobuco', 'Gasoil', '20,00 €')"
+            "VALUES ('2026', 'enero', '15-01-2026', 'Talupo', 'Gasoil', '10,00 €')"
         )
 
     db._esquema6(conexion)
 
     for tabla in ("gastos_rows", "ingresos_rows"):
         fila = conexion.execute(f"SELECT nombre, cantidad, nota FROM {tabla}").fetchone()
-        assert fila["nombre"] == "Cobuco" and fila["cantidad"] == "20,00 €"
+        assert fila["nombre"] == "Talupo" and fila["cantidad"] == "10,00 €"
         assert fila["nota"] == "", "la fila antigua queda con la nota en blanco"
 
     # Idempotente: una base en la versión 0 puede tener ya la columna.

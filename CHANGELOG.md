@@ -22,6 +22,36 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.8.0] — 2026-12-29
+
+Los popups de la Vista patrimonio dejan entrar en cada categoría, juntan las distintas
+formas de escribir un mismo concepto y buscan mejor.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer.
+
+### Cambiado
+
+- **El gráfico de una categoría une las formas de escribir el mismo concepto.** Antes,
+  «Peluquería» y «Peluqueria» salían como dos porciones. Ahora se juntan si solo cambian
+  mayúsculas, tildes, espacios, el plural, el plazo («1/3») o una errata, y también si una
+  es la otra con una palabra corta delante o un único añadido detrás. La porción lleva el
+  nombre más usado. Los apuntes no se modifican: en la tabla siguen como se escribieron.
+- **El buscador de los popups encuentra mejor.** Ya no distingue tildes. Si hay conceptos
+  que empiezan por lo escrito, enseña esos con sus otras formas y no los que solo lo llevan
+  en medio; si no los hay, busca en cualquier palabra, luego en trozos y por último admite
+  una errata. Se pueden combinar palabras de varias columnas, como el concepto y la cuenta.
+
+### Añadido
+
+- **Entrar en una categoría desde los popups completos de Gastos e Ingresos**: al pulsar su
+  porción o su fila en la leyenda se ven solo sus apuntes, y «← Volver» regresa a la vista
+  anterior. Antes solo se podía desde los gráficos de la página. También se puede desde
+  «Otras», y la categoría se conserva al cambiar de periodo.
+
+---
+
 ## [6.7.0] — 2026-12-26
 
 Resumen del año en inversiones y en dinero, el saldo de cada cuenta paso a paso y

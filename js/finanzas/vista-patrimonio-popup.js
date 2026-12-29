@@ -60,13 +60,16 @@ function vpApuntes(data, fijas, etiquetaFijas, periodo) {
 
 /**
  * Con `parte` (una porción del gráfico de la página) solo salen los apuntes de sus
- * conceptos, y el círculo los reparte por nombre; si junta varios, por concepto.
+ * conceptos, y el círculo los reparte por nombre, uniendo las formas de escribir el
+ * mismo (Conceptos.agrupar); si junta varios, por concepto.
  */
 function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
     const apuntesDe = (cual) =>
         vpApuntes(data, fijas, etiquetaFijas, cual).filter((a) => !parte || parte.nombres.includes(a.tipo))
     const apuntes = apuntesDe(periodo)
-    const claveDe = (a) => (!parte || parte.nombres.length > 1 ? a.tipo : String(a.nombre || "").trim() || "Sin nombre")
+    // Con el año entero, para que un concepto se llame igual en todos los periodos.
+    const grupoDe = Conceptos.agrupar(apuntesDe(VP_ANIO).map((a) => a.nombre))
+    const claveDe = (a) => (!parte || parte.nombres.length > 1 ? a.tipo : grupoDe(a.nombre) || "Sin nombre")
     const importesDe = (lista) => vpMapaDe(lista, claveDe, (a) => a.importe)
     const importes = parte ? importesDe(apuntes) : vpAcumular(vpMesesDelPeriodo(periodo), campo)
     const delAnio = parte ? importesDe(apuntesDe(VP_ANIO)) : vpAcumular(vpDatos.mesesTodo, campo)
@@ -80,9 +83,12 @@ function vpPopupApuntes(data, fijas, etiquetaFijas, campo, periodo, parte) {
             vpEuro(a.importe)
         ]),
         claves: apuntes.map(claveDe),
+        grupoDe,
         importes,
         delAnio,
         sinAgrupar: parte?.nombres.length > 1,
+        // El círculo reparte por categoría u origen: se puede entrar en cada una.
+        porCategoria: !parte || parte.nombres.length > 1,
         total: vpSuma(importes)
     }
 }
@@ -272,10 +278,16 @@ function vpTablaHtml({ columnas, filas }) {
 }
 
 function vpFiltrarPopup() {
-    const texto = vpPopup.querySelector(".gtPopupSearch").value.trim().toLowerCase()
-    vpPopup.querySelectorAll(".vpPopupTabla tbody tr").forEach((fila) => {
-        fila.classList.toggle("hidden", !fila.textContent.toLowerCase().includes(texto))
+    const texto = vpPopup.querySelector(".gtPopupSearch").value
+    const filas = [...vpPopup.querySelectorAll(".vpPopupTabla tbody tr")]
+    const { columna, grupoDe } = vpPopup._busqueda
+    const datos = filas.map((fila) => {
+        const celdas = [...fila.cells].map((celda) => celda.textContent)
+        const concepto = columna < 0 ? "" : celdas.splice(columna, 1)[0]
+        return { concepto, resto: celdas.join(" | ") }
     })
+    const visibles = Conceptos.buscar(datos, texto, grupoDe)
+    filas.forEach((fila, i) => fila.classList.toggle("hidden", !visibles[i]))
 }
 
 /**
@@ -303,15 +315,20 @@ function vpVistaPopup(datos, enOtras) {
     }
 }
 
-/** Lo que va sobre el círculo: volver de «Otras» y elegir si se agrupa o salen todas. */
-function vpControlesDonutHtml(enOtras, todas) {
+/** Lo que va sobre el círculo: volver a lo anterior y, con «Otras», elegir si se agrupa o salen todas. */
+function vpControlesDonutHtml(volver, hayOtras, todas) {
+    if (!volver && !hayOtras) return ""
     const opcion = (valor, texto) =>
         `<button type="button" class="vpAcceso" data-vp-todas="${valor}" aria-pressed="${valor === todas}">${texto}</button>`
     return `<div class="vpDonutControles">
-        ${enOtras ? '<button type="button" class="vpAcceso vpVolver">← Volver</button>' : ""}
-        <div class="vpAccesos" role="group" aria-label="Porciones del círculo">
+        ${volver ? '<button type="button" class="vpAcceso vpVolver">← Volver</button>' : ""}
+        ${
+            hayOtras
+                ? `<div class="vpAccesos" role="group" aria-label="Porciones del círculo">
             ${opcion(false, "Agrupar en Otras")}${opcion(true, "Mostrar todas")}
-        </div>
+        </div>`
+                : ""
+        }
     </div>`
 }
 
@@ -323,19 +340,21 @@ function vpPintarPopup(datos, enOtras = false) {
     if (todas) visible.partes = vpPartes(datos.importes, datos.delAnio, Infinity)
     const { filas, total } = visible
     const tituloTotal = enOtras ? "Total otras" : datos.tituloTotal || "Total"
-    // Solo se entra en la porción que junta varios conceptos.
-    const partes = visible.partes.map((p) => ({ ...p, pulsable: p.nombres?.length > 1 }))
+    // Se entra en cada categoría; entre conceptos, solo en la porción que junta varios.
+    const partes = visible.partes.map((p) => ({ ...p, pulsable: datos.porCategoria || p.nombres?.length > 1 }))
+    const dentroDeParte = vpPopup._ruta.length > 1
     vpPopup.querySelector(".gtPopupTotal").innerHTML =
         `${escapeHtml(tituloTotal)}: ${patrimonioImporte(total)} · ${filas.length} ${filas.length === 1 ? "fila" : "filas"}`
     vpPopup.querySelector(".vpPopupCuerpo").innerHTML = `
         <section class="vpDonut vpDonutVertical" id="vpPopupDonut">
-            ${hayOtras ? vpControlesDonutHtml(enOtras, todas) : ""}
+            ${vpControlesDonutHtml(enOtras || dentroDeParte, hayOtras, todas)}
             ${vpDonutCuerpoHtml()}
         </section>
         <div class="vpTablaCaja">${vpTablaHtml(visible)}</div>`
     // Aplazado: repintar destruye el gráfico, que aún está atendiendo la pulsación.
-    const entrar = () =>
+    const entrar = (parte) =>
         queueMicrotask(() => {
+            if (datos.porCategoria) return vpEntrarEnParte(parte)
             vpPintarPopup(datos, true)
             vpPopup.querySelector(".vpVolver").focus()
         })
@@ -349,11 +368,41 @@ function vpPintarPopup(datos, enOtras = false) {
         })
     )
     vpPopup.querySelector(".vpVolver")?.addEventListener("click", () => {
+        if (!enOtras) return vpSalirDeParte()
         vpPintarPopup(datos)
         vpPopup.querySelector(".vpLeyenda button")?.focus()
     })
     bindTableSort(vpPopup.querySelector(".vpPopupTabla"), null)
+    // Dónde está el texto libre; las tablas sin él se buscan por todas sus columnas igual.
+    const columna = datos.columnas.findIndex((c) => c === "Concepto" || c === "Nombre")
+    vpPopup._busqueda = {
+        columna,
+        grupoDe: datos.grupoDe || Conceptos.agrupar(datos.filas.map((fila) => fila[columna]?.texto))
+    }
     vpFiltrarPopup()
+}
+
+/** Enseña en el mismo popup solo los apuntes de una porción. */
+async function vpEntrarEnParte(parte) {
+    const popup = vpPopup
+    if (!popup) return
+    popup._ruta.push(parte)
+    await vpCargarPopup(popup._pagina)
+    popup.querySelector(".vpVolver")?.focus()
+}
+
+async function vpSalirDeParte() {
+    const popup = vpPopup
+    const { etiqueta } = popup._ruta.pop()
+    await vpCargarPopup(popup._pagina)
+    const filas = [...popup.querySelectorAll(".vpLeyenda li")]
+    const fila = filas.find((li) => li.dataset.etiqueta === etiqueta) || filas[0]
+    fila?.querySelector("button")?.focus()
+}
+
+function vpTituloPopup(pagina, parte) {
+    const { titulo } = VP_POPUPS[pagina]
+    return parte ? `${titulo} · ${parte.etiqueta}` : titulo
 }
 
 async function vpCargarVentana(pagina) {
@@ -366,16 +415,21 @@ async function vpCargarVentana(pagina) {
     await VP_POPUPS[pagina].iniciar()
 }
 
-async function vpCargarPopup(pagina, parte) {
+async function vpCargarPopup(pagina) {
     const popup = vpPopup
+    const parte = popup._ruta.at(-1)
+    const titulo = vpTituloPopup(pagina, parte)
+    popup.querySelector(".gtPopupTitle").textContent = titulo
+    popup.querySelector(".vpPopup").setAttribute("aria-label", titulo)
     const periodo = popup.querySelector("select")?.value || VP_ANIO
     try {
         if (VP_POPUPS[pagina].iniciar) return await vpCargarVentana(pagina)
         // Para enseñar el nombre de cada cuenta y no su id.
         if (!window._cuentasDinero.length) await cargarCuentasDinero()
         const datos = await VP_POPUPS[pagina].datos(periodo, parte)
-        // Mientras llegaban los datos se pudo cerrar o elegir otro periodo.
-        if (vpPopup !== popup || (popup.querySelector("select")?.value || VP_ANIO) !== periodo) return
+        // Mientras llegaban los datos se pudo cerrar o elegir otra porción u otro periodo.
+        if (vpPopup !== popup || popup._ruta.at(-1) !== parte) return
+        if ((popup.querySelector("select")?.value || VP_ANIO) !== periodo) return
         vpPintarPopup(datos)
     } catch (error) {
         if (vpPopup !== popup) return
@@ -410,12 +464,15 @@ function vpAbrirPopup(pagina, boton = null, parte = null) {
     const config = VP_POPUPS[pagina]
     if (!config) return
     vpCerrarPopup()
-    const titulo = parte ? `${config.titulo} · ${parte.etiqueta}` : config.titulo
+    const titulo = vpTituloPopup(pagina, parte)
     const opciones = config.periodo && vpDatos?.meses ? document.getElementById("vpPeriodo") : null
 
     vpPopup = document.createElement("div")
     vpPopup.className = "vpPopupFondo"
     vpPopup._abridoPor = boton
+    vpPopup._pagina = pagina
+    // Lo que se ve es la última; las anteriores, a dónde lleva «Volver».
+    vpPopup._ruta = [parte]
     vpPopup.innerHTML = `
         <div class="gtPopup vpPopup${config.iniciar ? " vpPopupVentana" : ""}" role="dialog" aria-modal="true" aria-label="${escapeAttr(titulo)}">
             <div class="gtPopupHeader">
@@ -431,7 +488,7 @@ function vpAbrirPopup(pagina, boton = null, parte = null) {
     const select = vpPopup.querySelector("select")
     if (select) {
         select.value = opciones.value
-        select.addEventListener("change", () => vpCargarPopup(pagina, parte))
+        select.addEventListener("change", () => vpCargarPopup(pagina))
     }
     vpPopup.addEventListener("click", (event) => {
         if (event.target === vpPopup || event.target.closest(".gtPopupClose")) vpCerrarPopup()
@@ -441,9 +498,10 @@ function vpAbrirPopup(pagina, boton = null, parte = null) {
         }
     })
     const buscador = vpPopup.querySelector(".gtPopupSearch")
-    buscador?.addEventListener("input", vpFiltrarPopup)
+    // Mientras carga no hay tabla que filtrar; al pintarla se aplica lo ya escrito.
+    buscador?.addEventListener("input", () => vpPopup._busqueda && vpFiltrarPopup())
     document.addEventListener("keydown", vpTeclaPopup)
     document.body.appendChild(vpPopup)
     ;(buscador || vpPopup.querySelector(".gtPopupClose")).focus()
-    return vpCargarPopup(pagina, parte)
+    return vpCargarPopup(pagina)
 }

@@ -8,7 +8,8 @@ name: Release
 # así los servidores no la ven hasta que este workflow la completa.
 # De ahí sale todo solo: tests, imagen Docker en ghcr.io y release en borrador con
 # las notas del CHANGELOG, el .tar.gz para instalar sin clonar y SHA256SUMS. Se
-# publica a mano: gh release edit vX.Y.Z --draft=false --latest. docker-update.sh descarga
+# publica a mano: gh release edit vX.Y.Z --draft=false --latest. Entonces latest.yml
+# mueve la etiqueta `latest` de la imagen. docker-update.sh descarga
 # esa imagen en vez de construirla en el servidor.
 on:
   push:
@@ -63,6 +64,14 @@ jobs:
           sh tools/notas_version.sh "$version" > "$RUNNER_TEMP/notas.md"
           grep -q '[^[:space:]]' "$RUNNER_TEMP/notas.md" \
             || { echo "::error::el CHANGELOG no tiene notas de la $version"; exit 1; }
+          cat >> "$RUNNER_TEMP/notas.md" <<FIN
+
+          ### Instalación
+
+          - **Instalación nueva sin clonar el repositorio:** descarga \`porfoliomanager-docker-$version.tar.gz\`, descomprímelo y sigue su \`LEEME.md\`. Para actualizar, descomprímelo sobre la misma carpeta y ejecuta \`docker compose up -d\`.
+          - **Instalación con el repositorio clonado:** ejecuta \`./docker-update.sh\`.
+          - La descarga se puede comprobar con \`SHA256SUMS\`.
+          FIN
           printf '\n### Docker\n\n```bash\ndocker pull %s:%s\n```\n' "$imagen" "$version" >> "$RUNNER_TEMP/notas.md"
           sh tools/paquete_docker.sh "$version" "$imagen" "$RUNNER_TEMP/dist"
 
@@ -99,9 +108,6 @@ jobs:
         run: |
           docker run --rm --platform linux/arm64 --entrypoint python "$IMAGEN:$VERSION" \
             -c "import cryptography.fernet, flask, gunicorn"
-
-      - name: Marcar la imagen como latest
-        run: docker buildx imagetools create -t "$IMAGEN:latest" "$IMAGEN:$VERSION"
 
       # Lo último, y en borrador: la release es lo que Ajustes anuncia como versión
       # nueva, y no lo hace hasta que alguien la revisa y la publica. Si ya existe
