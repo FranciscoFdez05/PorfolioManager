@@ -176,7 +176,7 @@ async function openCuentaRemuneradaPicker({ title, actual = null, onConfirm }) {
             ? `
             <label class="assetModalLabel" for="cuentaRemuneradaSelect">Cuenta</label>
             <select id="cuentaRemuneradaSelect" class="assetModalSelect">${opciones}</select>
-            <p class="cuentasHint">Una de tus cuentas de Finanzas › Cuentas. Sus intereses se suman a su saldo. Para una cuenta nueva, créala antes allí.</p>`
+            <p class="cuentasHint">Una de tus cuentas de Finanzas › Cuentas. Sus intereses se suman a su saldo, salvo los anteriores a un reinicio de la cuenta, que solo constan como ingresados. Para una cuenta nueva, créala antes allí.</p>`
             : `<p class="cuentasHint">Todas tus cuentas son ya remuneradas. Crea otra en Finanzas › Cuentas.</p>`,
         submitLabel: "Guardar",
         onSubmit: async ({ getValue, setFeedback }) => {

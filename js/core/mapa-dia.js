@@ -51,7 +51,7 @@ const MAPA_DIA_TV_ALTO = 280
 const MAPA_DIA_VELAS_LOTE = 80
 
 let _mapaDiaCache = {} // periodo -> { datos, ts }
-let _mapaDiaPeticion = {} // periodo -> Promise en curso
+const _mapaDiaPeticion = {} // periodo -> Promise en curso
 let _mapaDiaVelas = {} // periodo -> Map(ticker -> { puntos, ts }); `puntos` null si no tiene velas
 let _mapaDiaRefresco = null
 let _mapaDiaTvTimer = null

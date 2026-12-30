@@ -228,7 +228,8 @@ html[data-theme="light"] .vpPopup {
     --bg-panel: var(--bg-surface);
 
     position: relative;
-    flex: 0 0 min(300px, 50%);
+    flex: 0 1 300px;
+    min-width: 150px;
     aspect-ratio: 1;
 }
 
@@ -270,9 +271,10 @@ html[data-theme="light"] .vpPopup {
     color: var(--text-muted);
 }
 
+/* El mínimo deja leer el nombre de la categoría: si falta sitio, cede el círculo. */
 .vpLeyenda {
     flex: 1;
-    min-width: 0;
+    min-width: min(270px, 100%);
     margin: 0;
     padding: 0;
     list-style: none;

@@ -54,6 +54,20 @@ describe("cuentaAhorroYaOcurrido", () => {
     })
 })
 
+describe("cuentaAhorroAntesDelInicio", () => {
+    const antes = (fecha) => cuentaAhorroAntesDelInicio(splitCuentaAhorroFecha(fecha), "2026-12-29")
+
+    it("un interés solo con mes y año es del día 1", () => {
+        expect(antes("12-2026")).toBe(true)
+        expect(antes("01-2027")).toBe(false)
+    })
+
+    it("el propio día del reinicio ya está en el saldo", () => {
+        expect(antes("29-12-2026")).toBe(true)
+        expect(antes("30-12-2026")).toBe(false)
+    })
+})
+
 describe("getCuentaAhorroSaldoInicial", () => {
     const flows = [
         { year: "2026", month: 0, importe: 200, anterior: true },

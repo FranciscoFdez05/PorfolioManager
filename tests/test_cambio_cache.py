@@ -2,6 +2,7 @@
 
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -27,6 +28,13 @@ def _falsoProveedor(monkeypatch, respuestas):
 
     monkeypatch.setattr(fh, "_requestExchangeRate", falso)
     return llamadas
+
+
+def _reloj(monkeypatch):
+    """Reloj que solo avanza a mano, para no esperar la vigencia ni la pausa."""
+    reloj = SimpleNamespace(ahora=1000.0)
+    monkeypatch.setattr(fh, "time", SimpleNamespace(monotonic=lambda: reloj.ahora))
+    return reloj
 
 
 def testLaSegundaLlamadaDentroDeLaVigenciaNoSaleALaRed(monkeypatch):
@@ -82,12 +90,83 @@ def testSiFallaSeUsaElUltimoValorConocido(monkeypatch):
     assert len(llamadas) == 2
 
 
-def testSinValorPrevioElErrorSePropagaYNoSeCachea(monkeypatch):
+def testSinValorPrevioElErrorSeRepiteSinRedHastaQueAcabaLaPausa(monkeypatch):
+    reloj = _reloj(monkeypatch)
+    llamadas = _falsoProveedor(monkeypatch, [(None, "sin red"), (0.9, None)])
+
+    assert fh.fetchExchangeRate("USD", "EUR") == (None, "sin red")
+    reloj.ahora += fh._PAUSA_TRAS_FALLO_SEGUNDOS - 1
+    assert fh.fetchExchangeRate("USD", "EUR") == (None, "sin red")
+    assert len(llamadas) == 1
+
+    reloj.ahora += 1
+    assert fh.fetchExchangeRate("USD", "EUR") == (0.9, None)
+    assert len(llamadas) == 2
+
+
+def testConElProveedorCaidoSoloSaleALaRedUnaVezPorPausa(monkeypatch):
+    reloj = _reloj(monkeypatch)
+    llamadas = _falsoProveedor(monkeypatch, [(0.9, None), (None, "sin red")])
+
+    fh.fetchExchangeRate("USD", "EUR")
+    reloj.ahora += 601
+    for _ in range(5):
+        assert fh.fetchExchangeRate("USD", "EUR") == (0.9, None)
+    assert len(llamadas) == 2
+
+    reloj.ahora += fh._PAUSA_TRAS_FALLO_SEGUNDOS
+    assert fh.fetchExchangeRate("USD", "EUR") == (0.9, None)
+    assert len(llamadas) == 3
+
+
+def testLaPausaNoAlargaElObsoletoMaximo(monkeypatch):
+    monkeypatch.setenv("PROVEEDORES_CAMBIO_OBSOLETO_MAX", "610")
+    reloj = _reloj(monkeypatch)
+    llamadas = _falsoProveedor(monkeypatch, [(0.9, None), (None, "sin red")])
+
+    fh.fetchExchangeRate("USD", "EUR")
+    reloj.ahora += 601
+    assert fh.fetchExchangeRate("USD", "EUR") == (0.9, None)
+    reloj.ahora += 10
+    assert fh.fetchExchangeRate("USD", "EUR") == (None, "sin red")
+    assert len(llamadas) == 2
+
+
+def testElFalloDeUnParNoPausaLosDemas(monkeypatch):
+    llamadas = _falsoProveedor(monkeypatch, [(None, "sin red"), (0.9, None)])
+
+    assert fh.fetchExchangeRate("USD", "EUR") == (None, "sin red")
+    assert fh.fetchExchangeRate("GBP", "EUR") == (0.9, None)
+    assert len(llamadas) == 2
+
+
+def testVigenciaCeroTampocoPausaTrasUnFallo(monkeypatch):
+    monkeypatch.setenv("PROVEEDORES_CAMBIO_VIGENCIA", "0")
     llamadas = _falsoProveedor(monkeypatch, [(None, "sin red"), (0.9, None)])
 
     assert fh.fetchExchangeRate("USD", "EUR") == (None, "sin red")
     assert fh.fetchExchangeRate("USD", "EUR") == (0.9, None)
     assert len(llamadas) == 2
+
+
+def testHilosSimultaneosCompartenElFallo(monkeypatch):
+    contador = {"n": 0}
+
+    def lentoYCaido(origen, destino, timeout=None):
+        contador["n"] += 1
+        time.sleep(0.2)
+        return None, "sin red"
+
+    monkeypatch.setattr(fh, "_requestExchangeRate", lentoYCaido)
+    resultados = []
+    hilos = [threading.Thread(target=lambda: resultados.append(fh.fetchExchangeRate("USD", "EUR"))) for _ in range(8)]
+    for hilo in hilos:
+        hilo.start()
+    for hilo in hilos:
+        hilo.join()
+
+    assert contador["n"] == 1
+    assert resultados == [(None, "sin red")] * 8
 
 
 def testElRespaldoCaducaConElObsoletoMaximo(monkeypatch):

@@ -1035,7 +1035,7 @@ Notifications are turned on or off by type in Settings › Notifications.
 - **Copies made before a restore:** `data/pre_restore/<date>/` — created automatically before overwriting anything, in case you restore the wrong backup
 - **Temporary files and locks:** `data/tmp/` — half-made backups and the files the two gunicorn workers use to coordinate. It can be emptied with the server stopped; it contains nothing that needs keeping
 
-At startup the integrity of the active database is verified (`integrity_check` + `foreign_key_check`). If it fails, a repair is attempted and, if that is not possible, it is restored from the most recent valid automatic backup.
+At startup the integrity of the active database is verified (`integrity_check` + `foreign_key_check`). If it fails, a repair is attempted and, if that is not possible, it is restored from the most recent valid automatic backup. The automatic backup due that day is made right afterwards, in the background, so it does not delay startup. It is only made before the server starts responding if the active database has a schema migration pending.
 
 The schema updates itself. It carries its number in `PRAGMA user_version`, and before raising it an identifiable copy **exempt from rotation** is saved — `data/backups/auto/<portfolio>_pre-esquema-N-a-M_*.db` — which is the return point if an update goes wrong. Details in [Updating](#updating).
 

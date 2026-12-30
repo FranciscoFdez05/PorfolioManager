@@ -105,8 +105,6 @@ function cntRenderCuentas() {
     if (total) total.textContent = formatEuro(suma)
 
     // Las comisiones van por su lado: no son entradas ni salidas de ninguna cuenta.
-    // De las transferencias y no de las cuentas: las de una cuenta reiniciada solo
-    // traen lo pagado desde su inicio.
     const comisiones = cntComisionesPagadas(cntTransferencias)
     const totalComisiones = document.getElementById("cuentasComisiones")
     if (totalComisiones) totalComisiones.textContent = formatEuro(comisiones)
@@ -669,7 +667,7 @@ function cntAbrirModalReiniciar() {
         title: "Reiniciar cuentas",
         modalClass: "gastosCreateModalWide mensFormModal",
         bodyHtml: `
-            <p class="cuentasHint">Para cuando empezaste a usar las cuentas después que Gastos e Ingresos: escribe lo que tenía de verdad cada cuenta al terminar el día elegido. El saldo parte de ahí y solo lo cambia lo posterior. No se borra nada: las cifras del año y las gráficas siguen contando los meses anteriores, calculados hacia atrás desde ese saldo.</p>
+            <p class="cuentasHint">Para cuando empezaste a usar las cuentas después que Gastos e Ingresos: escribe lo que tenía de verdad cada cuenta al terminar el día elegido. El saldo parte de ahí y solo lo cambia lo posterior. Solo cambia el saldo: los gastos, los ingresos, el ahorro del año y las entradas y salidas de cada cuenta siguen contando todo. Los intereses y dividendos anteriores a ese día constan como ingresados, pero no se suman al saldo que escribas.</p>
             <div class="gastosCreateModalField">
                 <label class="assetModalLabel" for="cntReinicioFecha">Saldos al terminar el día</label>
                 <input id="cntReinicioFecha" class="assetModalInput" type="text" value="${escapeGastosHtml(todayDateString())}" placeholder="dd-mm-aaaa">

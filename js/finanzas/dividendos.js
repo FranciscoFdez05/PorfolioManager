@@ -89,7 +89,7 @@ function openDividendosCuentaPicker({ title, onConfirm }) {
             ? `
             <label class="assetModalLabel" for="dividendosCuentaSelect">Cuenta</label>
             <select id="dividendosCuentaSelect" class="assetModalSelect">${opciones}</select>
-            <p class="cuentasHint">Una de tus cuentas de Finanzas › Cuentas. Sus dividendos se suman a su saldo. Para una cuenta nueva, créala antes allí.</p>`
+            <p class="cuentasHint">Una de tus cuentas de Finanzas › Cuentas. Sus dividendos se suman a su saldo, salvo los anteriores a un reinicio de la cuenta, que solo constan como ingresados. Para una cuenta nueva, créala antes allí.</p>`
             : `<p class="cuentasHint">Todas tus cuentas cobran ya dividendos. Crea otra en Finanzas › Cuentas.</p>`,
         submitLabel: "Guardar",
         onSubmit: async ({ getValue, setFeedback }) => {

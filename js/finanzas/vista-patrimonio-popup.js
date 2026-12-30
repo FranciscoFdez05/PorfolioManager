@@ -58,6 +58,14 @@ function vpApuntes(data, fijas, etiquetaFijas, periodo) {
         .sort((a, b) => b.mes - a.mes || (calFinParseFecha(b.fecha)?.day || 0) - (calFinParseFecha(a.fecha)?.day || 0))
 }
 
+const vpFijasGastos = () => (vpDatos.gastos?.mensualidades || []).map(normalizeMensualidad)
+const vpFijasIngresos = () => (vpDatos.ingresos?.recurrentes || []).map(normalizeRecurrente)
+
+/** Cuántos apuntes junta una porción; `claves` es el concepto de cada apunte. */
+function vpContarApuntes(parte, claves) {
+    return claves.filter((clave) => parte.nombres.includes(clave)).length
+}
+
 /**
  * Con `parte` (una porción del gráfico de la página) solo salen los apuntes de sus
  * conceptos, y el círculo los reparte por nombre, uniendo las formas de escribir el
@@ -220,18 +228,16 @@ const VP_POPUPS = {
     ingresos: {
         titulo: "Ingresos",
         periodo: true,
-        datos: (periodo, parte) => {
-            const fijas = (vpDatos.ingresos?.recurrentes || []).map(normalizeRecurrente)
-            return vpPopupApuntes(vpDatos.ingresos, fijas, "Recurrentes", "fuentes", periodo, parte)
-        }
+        apuntes: (periodo) => vpApuntes(vpDatos.ingresos, vpFijasIngresos(), "Recurrentes", periodo),
+        datos: (periodo, parte) =>
+            vpPopupApuntes(vpDatos.ingresos, vpFijasIngresos(), "Recurrentes", "fuentes", periodo, parte)
     },
     gastos: {
         titulo: "Gastos",
         periodo: true,
-        datos: (periodo, parte) => {
-            const fijas = (vpDatos.gastos?.mensualidades || []).map(normalizeMensualidad)
-            return vpPopupApuntes(vpDatos.gastos, fijas, "Mensualidades", "categorias", periodo, parte)
-        }
+        apuntes: (periodo) => vpApuntes(vpDatos.gastos, vpFijasGastos(), "Mensualidades", periodo),
+        datos: (periodo, parte) =>
+            vpPopupApuntes(vpDatos.gastos, vpFijasGastos(), "Mensualidades", "categorias", periodo, parte)
     },
     movimientosCuentas: { titulo: "Movimientos entre cuentas", periodo: true, datos: vpPopupTransferencias },
     mensualidades: {
@@ -246,10 +252,7 @@ const VP_POPUPS = {
     ingresosRecurrentes: {
         titulo: "Ingresos recurrentes",
         periodo: true,
-        datos: (periodo) => {
-            const fijas = (vpDatos.ingresos?.recurrentes || []).map(normalizeRecurrente)
-            return vpPopupFijas(fijas, getRecurrenteFrecuencia, periodo)
-        }
+        datos: (periodo) => vpPopupFijas(vpFijasIngresos(), getRecurrenteFrecuencia, periodo)
     },
     calendario: { titulo: "Calendario", iniciar: () => initCalendarioLogic() },
     cuentas: { titulo: "Cuentas", datos: vpPopupCuentas },
@@ -279,7 +282,9 @@ function vpTablaHtml({ columnas, filas }) {
                 `<th class="mThSort${esNumero(i) ? " vpNumero" : ""}" data-sortkey="${i + 1}">${escapeHtml(c)} <span class="mSortArrow"></span></th>`
         )
         .join("")
-    const cuerpo = filas.map((fila) => `<tr><td class="vpNumeroFila"></td>${fila.map(vpCeldaHtml).join("")}</tr>`).join("")
+    const cuerpo = filas
+        .map((fila) => `<tr><td class="vpNumeroFila"></td>${fila.map(vpCeldaHtml).join("")}</tr>`)
+        .join("")
     return `<table class="vpTabla vpPopupTabla"><thead><tr><th class="vpNumeroFila">#</th>${cabecera}</tr></thead><tbody>${cuerpo}</tbody><tfoot></tfoot></table>`
 }
 
@@ -366,7 +371,7 @@ function vpPintarPopup(datos, enOtras = false) {
     const partes = visible.partes.map((p) => ({
         ...p,
         pulsable: datos.porCategoria || p.nombres?.length > 1,
-        apuntes: datos.contar ? datos.claves.filter((clave) => p.nombres.includes(clave)).length : undefined
+        apuntes: datos.contar ? vpContarApuntes(p, datos.claves) : undefined
     }))
     const dentroDeParte = vpPopup._ruta.length > 1
     vpPopup.querySelector(".gtPopupTotal").innerHTML =

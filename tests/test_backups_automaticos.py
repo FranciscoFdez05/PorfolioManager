@@ -8,8 +8,11 @@ portfolio, y nadie la veía.
 
 import json
 import sqlite3
+import threading
 import zipfile
 from datetime import datetime
+
+import pytest
 
 
 def _crearDb(path):
@@ -189,3 +192,105 @@ def testLaRestauracionSaltaCopiasDañadas(monkeypatch, tmp_path, datosAislados):
 
     assert manager._restoreFromLatestAutoBackup(dbPath) is True
     assert manager.checkIntegrity(dbPath) is True
+
+
+# ── Al arrancar ───────────────────────────────────────────────────────────────
+
+
+def _ponerEsquema(dbPath, version):
+    conn = sqlite3.connect(dbPath)
+    conn.execute(f"PRAGMA user_version = {version}")
+    conn.commit()
+    conn.close()
+
+
+def testElArranqueCompruebaLasBasesPeroNoHaceLaCopia(monkeypatch, tmp_path, datosAislados):
+    from core.db import ESQUEMA_VERSION
+
+    manager, dbPath, backups = _preparar(monkeypatch, tmp_path, 1, datosAislados)
+    _ponerEsquema(dbPath, ESQUEMA_VERSION)
+    revisadas = []
+    monkeypatch.setattr(manager, "_vigilarIntegridad", revisadas.append)
+
+    assert manager.prepararArranque(dbPath) is False
+    assert dbPath in revisadas
+    assert list(backups.glob("*.zip")) == []
+
+
+def testConUnaMigracionPendienteLaCopiaSeHaceAntesYSinMigrar(monkeypatch, tmp_path, datosAislados):
+    """Es el punto de retorno de una actualización: no puede esperar al hilo."""
+    from core.db import ESQUEMA_VERSION
+
+    manager, dbPath, backups = _preparar(monkeypatch, tmp_path, 1, datosAislados)
+    _ponerEsquema(dbPath, ESQUEMA_VERSION - 1)
+
+    assert manager.prepararArranque(dbPath) is True
+    copia = next(backups.glob("backup_*_auto.zip"))
+    with zipfile.ZipFile(copia) as zf:
+        zf.extract("portfolios/principal.db", tmp_path / "extraida")
+    conn = sqlite3.connect(tmp_path / "extraida" / "portfolios" / "principal.db")
+    try:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == ESQUEMA_VERSION - 1
+    finally:
+        conn.close()
+
+
+def testConMigracionPendientePeroSinTocarCopiaNoLaHace(monkeypatch, tmp_path, datosAislados):
+    manager, dbPath, backups = _preparar(monkeypatch, tmp_path, 0, datosAislados)
+
+    assert manager.prepararArranque(dbPath) is False
+    assert list(backups.glob("*.zip")) == []
+
+
+class _FinDelBucle(Exception):
+    pass
+
+
+def _unaVuelta(manager, monkeypatch):
+    """Ejecuta el hilo del scheduler hasta su primera espera."""
+    def cortar(_segundos):
+        raise _FinDelBucle
+
+    monkeypatch.setattr(manager.time, "sleep", cortar)
+    with pytest.raises(_FinDelBucle):
+        manager._schedulerLoop(3600)
+
+
+def testElSchedulerHaceLaCopiaPendienteNadaMasArrancar(monkeypatch, tmp_path, datosAislados):
+    manager, dbPath, backups = _preparar(monkeypatch, tmp_path, 1, datosAislados)
+    monkeypatch.setattr("core.db.getActiveDbPath", lambda: dbPath)
+
+    _unaVuelta(manager, monkeypatch)
+
+    assert len(list(backups.glob("backup_*_auto.zip"))) == 1
+
+
+def testElSchedulerNoRepiteLaIntegridadSiNoTocaCopia(monkeypatch, tmp_path, datosAislados):
+    manager, _dbPath, _backups = _preparar(monkeypatch, tmp_path, 0, datosAislados)
+    llamadas = []
+    monkeypatch.setattr(manager, "checkScheduledBackup", lambda: llamadas.append(1))
+
+    _unaVuelta(manager, monkeypatch)
+
+    assert llamadas == []
+
+
+def testIniciarElSchedulerNoEsperaALaCopia(monkeypatch):
+    from admin import backup_manager as manager
+
+    empezada, seguir = threading.Event(), threading.Event()
+
+    def copiaLenta(_segundos):
+        empezada.set()
+        seguir.wait(5)
+
+    monkeypatch.setattr(manager, "_schedulerStarted", False)
+    monkeypatch.setattr(manager, "_schedulerThread", None)
+    monkeypatch.setattr(manager, "_schedulerLoop", copiaLenta)
+    manager.startScheduler()
+    try:
+        assert empezada.wait(5)
+        assert manager._schedulerThread.is_alive()
+    finally:
+        seguir.set()
+        manager._schedulerThread.join(5)

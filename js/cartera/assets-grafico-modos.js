@@ -348,6 +348,8 @@ async function assetGraficoDibujarIndices() {
 
     const precioBase = assetGraficoPrecioBase(puntos)
     const fechas = puntos.map((punto) => punto.ts)
+    // Sin el tiempo de mercado cerrado, igual que en «Compras / ventas».
+    const eje = assetGraficoEjeContinuo(puntos)
     const serieActivo = puntos.map((punto) => (punto.precio / precioBase - 1) * 100)
     const valorActivo = serieActivo[serieActivo.length - 1]
 
@@ -391,7 +393,7 @@ async function assetGraficoDibujarIndices() {
 
     const dataset = (nombre, valores, color, grosor) => ({
         label: nombre,
-        data: fechas.map((ts, indice) => ({ x: ts, y: valores[indice] })),
+        data: fechas.map((ts, indice) => ({ x: eje.aX(ts), ts, y: valores[indice] })),
         borderColor: color,
         borderWidth: grosor,
         pointRadius: 0,
@@ -417,20 +419,22 @@ async function assetGraficoDibujarIndices() {
             scales: {
                 x: {
                     type: "linear",
-                    min: fechas[0],
-                    max: fechas[fechas.length - 1],
+                    min: eje.aX(desde),
+                    max: eje.aX(hasta),
                     grid: { display: false },
                     border: { color: base.colorRejilla },
                     ticks: {
                         color: base.colorTexto,
                         maxTicksLimit: 7,
                         maxRotation: 0,
-                        callback: (valor) => assetGraficoFormatearEje(valor, hasta - desde)
+                        precision: 0,
+                        callback: (valor) => assetGraficoFormatearEje(eje.aTiempo(valor), hasta - desde)
                     }
                 },
                 y: {
                     position: "right",
-                    grace: "8%",
+                    bounds: "data",
+                    afterDataLimits: assetGraficoMargenEjeY,
                     grid: { color: base.colorRejilla },
                     border: { display: false },
                     ticks: {
@@ -447,7 +451,7 @@ async function assetGraficoDibujarIndices() {
                         title: (items) =>
                             items[0]
                                 ? assetGraficoFormatearFecha(
-                                      items[0].raw.x,
+                                      items[0].raw.ts,
                                       assetGraficoConHora(assetGraficoEstado().rango)
                                   )
                                 : "",

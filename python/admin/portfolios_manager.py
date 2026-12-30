@@ -424,8 +424,8 @@ def initPortfolios():
         meta["legacyMigrated"] = True
         _writeMeta(meta)
 
-    from admin.backup_manager import runStartupBackup
-    runStartupBackup(activeDb)
+    from admin.backup_manager import prepararArranque
+    prepararArranque(activeDb)
 
     _setActive(activeDb)
     return meta

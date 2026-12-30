@@ -463,9 +463,11 @@ function cntDatosCuenta(cuenta) {
     if (cuenta.inicio) filas.push(["Se lleva desde", cntFechaInicioTexto(cuenta.inicio), ""])
     if (inicial || cuenta.inicio)
         filas.push([cuenta.inicio ? "Saldo ese día" : "Saldo inicial", formatEuro(inicial), ""])
-    if (comisiones) filas.push(["Comisiones pagadas", formatEuro(-comisiones), "cuentasNeg"])
-    if (intereses) filas.push(["Intereses", cntSigned(intereses), "cuentasPos"])
-    if (dividendos) filas.push(["Dividendos cobrados", cntSigned(dividendos), "cuentasPos"])
+    // En una cuenta reiniciada, parte de esto ya está en el saldo de ese día.
+    const total = cuenta.inicio ? " (total histórico)" : ""
+    if (comisiones) filas.push([`Comisiones pagadas${total}`, formatEuro(-comisiones), "cuentasNeg"])
+    if (intereses) filas.push([`Intereses${total}`, cntSigned(intereses), "cuentasPos"])
+    if (dividendos) filas.push([`Dividendos cobrados${total}`, cntSigned(dividendos), "cuentasPos"])
     if (papeles.length) filas.push(["Papeles", papeles.join(" · "), ""])
     if (!filas.length) return ""
     return `

@@ -3448,6 +3448,20 @@ button.calPopupTitulo:hover,
     border-color: var(--accent);
 }
 
+/* Día con un dividendo cobrado: arriba a la derecha, para no chocar con los de compra
+   y venta, que van bajo el número. */
+.calPopupPuntoDividendo {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--graficoDividendo, #f59e0b);
+    box-shadow: 0 0 0 1px var(--bg-panel, transparent);
+    pointer-events: none;
+}
+
 /* Días con compra (verde) o venta (rojo), como los puntos del gráfico del activo.
    Si hay las dos, los puntos van uno al lado del otro. El borde del color del fondo
    los separa del número cuando el día está elegido. */

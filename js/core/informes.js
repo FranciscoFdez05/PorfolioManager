@@ -1032,7 +1032,7 @@ function infHtmlFinanzas(datos) {
         cuentas.map((c) => [
             `<strong>${infEsc(c.nombre)}</strong>`,
             infEsc(c.tipo_etiqueta || c.tipo || ""),
-            infEur(parseEuroNumber(c.saldo_inicial)),
+            infEur(parseEuroNumber(c.saldo_partida ?? c.saldo_inicial)),
             infEur(parseEuroNumber(c.entradas)),
             infEur(-parseEuroNumber(c.salidas)),
             infEur(-parseEuroNumber(c.comisiones)),

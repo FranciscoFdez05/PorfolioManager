@@ -5,7 +5,8 @@ Backup automático de la base de datos activa.
 - Cuando toca según la frecuencia de Ajustes, crea la misma copia completa que
   «Crear backup ahora» (todos los portfolios, ajustes y preferencias), con
   `_auto` en el nombre, en data/backups/: aparece en la lista de Ajustes y se
-  restaura desde ahí. La rotación es la de «Límite de backups».
+  restaura desde ahí. La rotación es la de «Límite de backups». La hace el hilo
+  del scheduler, sin retrasar el arranque, salvo si hay un esquema por migrar.
 - data/backups/auto/ queda para las copias previas a una migración de esquema
   (exentas de rotación) y para los `.db` diarios de versiones anteriores, que
   se siguen leyendo como último recurso si la BD activa aparece dañada.
@@ -253,10 +254,9 @@ def _checkpointAndCopy(dbPath: Path, backupPath: Path):
 def backupPrevioAMigracion(dbPath: Path, desde: int, hasta: int):
     """Copia de seguridad justo antes de subir el esquema. Devuelve la ruta o None.
 
-    Ya existe un backup diario que se hace al arrancar (`runStartupBackup`) y
-    que, por el orden en que server.py llama a las cosas, siempre es anterior a
-    las migraciones. Lo que no da es un punto de retorno **identificable**: se
-    llama `<portfolio>_2026-08-25.db` igual que los otros, así que para volver
+    Ya existe un backup diario que, si toca al arrancar con una migración
+    pendiente, se hace antes de ella (`prepararArranque`). Lo que no da es un
+    punto de retorno **identificable**: se llama igual que los otros, así que para volver
     atrás hay que adivinar cuál se hizo antes del salto, y la rotación de
     `[backups] max_copias` acaba borrándolo si el problema tarda unos días en
     aparecer.
@@ -279,10 +279,48 @@ def backupPrevioAMigracion(dbPath: Path, desde: int, hasta: int):
     return destino
 
 
+def _migracionPendiente(dbPath: Path) -> bool:
+    """Si `dbPath` tiene un esquema anterior al de esta versión. Ante la duda, sí."""
+    from core.db import ESQUEMA_VERSION
+
+    try:
+        conn = sqlite3.connect(str(dbPath), timeout=settings.backupSqliteTimeout())
+        try:
+            return conn.execute("PRAGMA user_version").fetchone()[0] < ESQUEMA_VERSION
+        finally:
+            conn.close()
+    except sqlite3.Error as e:
+        log.warning(f"[backup] No se pudo leer el esquema de {dbPath.name}: {e}")
+        return True
+
+
+def prepararArranque(dbPath: Path):
+    """Lo que no puede esperar a que el servidor atienda: que las BD estén sanas.
+
+    La copia que toque hoy la hace después el hilo del scheduler, para no tener
+    la web varios segundos sin responder. La excepción es el primer arranque tras
+    una actualización que sube el esquema: ahí se hace antes, porque tiene que
+    guardar la base sin migrar.
+
+    Returns:
+        True si ha hecho la copia aquí mismo.
+    """
+    dbPath = Path(dbPath)
+    if not dbPath.exists():
+        return False
+    # Un intento sin espera, por lo mismo que en `runStartupBackup`.
+    with exclusivo(_rutaBloqueo(), obligatorio=False) as conseguido:
+        if not conseguido:
+            log.info("[backup] Otro proceso está comprobando o copiando las bases; se omite.")
+            return False
+        _vigilarPortfolios(dbPath)
+        return _migracionPendiente(dbPath) and _copiarSiToca(dbPath)
+
+
 def runStartupBackup(dbPath: Path):
     """Comprueba el DB y crea una copia automática cuando toca.
 
-    La frecuencia de Ajustes se respeta al arrancar y desde el scheduler. Antes
+    Es la pasada del scheduler; al arrancar se llama a `prepararArranque`. Antes
     este método copiaba siempre y server.py añadía otro mecanismo incompatible
     que solo copiaba el portfolio activo.
 
@@ -297,7 +335,7 @@ def runStartupBackup(dbPath: Path):
         return
 
     # Un intento sin espera. Los dos workers de gunicorn llegan aquí a la vez
-    # —al importar server.py y en cada comprobación horaria— y hasta ahora los
+    # —al arrancar el scheduler y en cada comprobación horaria— y hasta ahora los
     # dos verificaban, reparaban, copiaban y rotaban los mismos ficheros en
     # paralelo. Basta con que lo haga uno: el que no consiga el bloqueo se lo
     # salta, porque el trabajo es el mismo y ya se está haciendo.
@@ -305,7 +343,8 @@ def runStartupBackup(dbPath: Path):
         if not conseguido:
             log.info("[backup] Otro proceso está con la copia automática; se omite.")
             return False
-        return _runStartupBackupLocked(dbPath)
+        _vigilarPortfolios(dbPath)
+        return _copiarSiToca(dbPath)
 
 
 def _portfoliosAVigilar(dbPath: Path):
@@ -345,20 +384,22 @@ def _vigilarIntegridad(dbPath: Path):
     )
 
 
-def _runStartupBackupLocked(dbPath: Path):
+def _vigilarPortfolios(dbPath: Path):
+    """Comprueba, y si hace falta repara o restaura, todos los portfolios."""
     _BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-
-    # ── 1. Integridad de los portfolios ─────────────────────────────────────
     # Todos, no solo el activo: una copia con un portfolio dañado se rechaza
     # (ver `_escribirBackup`), y si nadie lo arreglaba las copias dejaban de
     # hacerse sin que nadie lo notase.
     for ruta in _portfoliosAVigilar(dbPath):
         _vigilarIntegridad(ruta)
 
+
+def _copiarSiToca(dbPath: Path) -> bool:
+    """Copia completa y snapshot diario, si lo pide la frecuencia de Ajustes."""
     if not _backupIsDue():
         return False
 
-    # ── 2. Copia completa, la misma que «Crear backup ahora» ────────────────
+    # Copia completa, la misma que «Crear backup ahora».
     # Import local: routes.backup importa de este módulo, y al revés no puede
     # ser al cargar. Es el mismo zip y la misma rotación que el botón; hasta la
     # 2.1.0 el automático dejaba un .db por portfolio en backups/auto/, que
@@ -374,7 +415,6 @@ def _runStartupBackupLocked(dbPath: Path):
         log.error(f"[backup] Error al crear la copia automática: {e}")
         return False
 
-    # ── 3. Snapshot diario ──────────────────────────────────────────────────
     _ensureDailySnapshot(dbPath)
     return True
 
@@ -405,7 +445,24 @@ def _rutaBloqueo():
     return paths.TMP_DIR / "backup-automatico.lock"
 
 
+def _primeraPasada():
+    """La copia que toque hoy, nada más arrancar.
+
+    Solo si toca: la integridad la acaba de comprobar `prepararArranque`, y
+    repetirla en cada arranque sería leer todas las bases enteras otra vez.
+    """
+    try:
+        toca = _backupIsDue()
+    except OSError as e:
+        log.error("[backup] No se pudo mirar si toca copia: %s", e)
+        return
+    if toca:
+        checkScheduledBackup()
+
+
 def _schedulerLoop(intervalSeconds: int):
+    pulso.marcar("copias", _plazoCopiaSegundos)
+    _primeraPasada()
     while True:
         pulso.marcar("copias", intervalSeconds + _plazoCopiaSegundos)
         time.sleep(intervalSeconds)
@@ -428,7 +485,7 @@ def esperarCopiaEnCurso(timeout: float) -> bool:
 
 
 def startScheduler(intervalSeconds: int = 3600):
-    """Inicia una única comprobación horaria de las copias automáticas."""
+    """Inicia el hilo de las copias automáticas: una pasada ya y otra cada hora."""
     global _schedulerStarted, _schedulerThread
     if _schedulerStarted:
         return

@@ -327,8 +327,9 @@ wallets_carpeta.migrarWalletsAlPortfolio(getActiveDbPath().stem)
 # Con el servicio worker de Docker, estos hilos corren allí (admin/worker.py) y
 # no ocupan los de gunicorn; sin él, los arranca la web como siempre.
 if settings.tareasEnWeb():
-    # Las copias automáticas se comprueban ya al iniciar portfolios y luego cada
-    # hora. Así cambiar la frecuencia en Ajustes no exige reiniciar el servidor.
+    # Las copias automáticas se comprueban en su hilo nada más arrancar y luego cada
+    # hora. Así no retrasan el arranque, y cambiar la frecuencia en Ajustes no exige
+    # reiniciar el servidor.
     startBackupScheduler()
     # El histórico de evolución lo programaba un setInterval del navegador, así que
     # solo existía mientras hubiera una pestaña abierta. Este hilo lo guarda desde

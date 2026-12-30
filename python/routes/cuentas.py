@@ -55,6 +55,8 @@ def _conSaldo(cuenta, calculados):
         **cuenta,
         "tipo_etiqueta": ETIQUETAS_TIPO.get(cuenta["tipo"], cuenta["tipo"]),
         "etiquetas_nombres": [ETIQUETAS_TIPO.get(e, e) for e in cuenta.get("etiquetas", [cuenta["tipo"]])],
+        # Con lo de abajo da el saldo; `saldo_inicial` es el del día de inicio, si lo hay.
+        "saldo_partida": aTexto(datos["inicial"], decimales=2) if datos else "0.00",
         "entradas": aTexto(datos["entradas"], decimales=2) if datos else "0.00",
         "salidas": aTexto(datos["salidas"], decimales=2) if datos else "0.00",
         "comisiones": aTexto(datos["comisiones"], decimales=2) if datos else "0.00",

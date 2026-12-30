@@ -22,6 +22,58 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [6.9.0] — 2026-12-30
+
+Los dividendos salen en el gráfico de cada activo, el eje de fechas se salta el mercado
+cerrado, reiniciar una cuenta solo cambia su saldo y Gastos e Ingresos revisan la fecha y
+el importe antes de guardar.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer. Si habías reiniciado alguna cuenta, sus entradas,
+salidas, comisiones, intereses y dividendos volverán a contar toda la historia; el saldo
+no cambia.
+
+### Cambiado
+
+- **Reiniciar una cuenta solo cambia su saldo.** Antes, sus entradas, salidas, comisiones,
+  intereses y dividendos dejaban de contar lo anterior al reinicio. Ahora cuentan toda la
+  historia, y en los datos de la cuenta las comisiones, los intereses y los dividendos
+  llevan «(total histórico)». Un interés o un dividendo de ese día o anterior consta como
+  ingresado, pero no se suma al saldo que escribiste. En el PDF y en el CSV, el saldo
+  inicial de una cuenta reiniciada es el de partida de toda la historia, para que la fila
+  cuadre.
+- **El gráfico del activo se salta el tiempo en que el mercado está cerrado.** Con la
+  cotización de TradingView, noches, fines de semana y festivos ya no dejan huecos ni
+  tramos rectos: la línea y las velas van seguidas. También en «Comparativa índices».
+- **Los gráficos del activo aprovechan mejor el alto**: por encima del máximo y por debajo
+  del mínimo queda solo el sitio de sus cifras, sin la franja vacía de antes.
+- **Línea y Velas son ahora dos botones con icono**; el nombre sale al pasar el cursor.
+- **El arranque no espera a la copia automática del día**, que se hace justo después en
+  segundo plano. Solo se hace antes si la actualización tiene que migrar la base de datos.
+- **Si los servicios de cambio de divisa no responden, la aplicación no se queda
+  esperando**: tras un fallo usa durante un minuto el último tipo conocido, si lo hay, en
+  vez de reintentarlo en cada petición.
+- **La leyenda de los gráficos circulares de Vista patrimonio deja leer los nombres**: si
+  falta sitio, se encoge el círculo y no el texto.
+
+### Añadido
+
+- **Dividendos cobrados en el gráfico del activo**, con puntos ámbar sobre la línea. Salen
+  de la ventana Dividendos (los que tienen día y ya se han cobrado) y enseñan el total, las
+  acciones, el importe por acción y los impuestos. Si coinciden con una compra se ven como
+  un anillo alrededor de ella, y en el calendario de fechas esos días llevan un punto ámbar.
+- **Número de apuntes de cada categoría u origen** (×3) en los gráficos de gastos e
+  ingresos de Vista patrimonio y en sus popups.
+- **Filas numeradas y total al pie en las tablas de los popups** de Vista patrimonio. Al
+  buscar, los dos cuentan solo lo que queda a la vista.
+- **Revisión de la fecha y del importe al guardar un gasto, un ingreso o un gasto
+  fraccionado.** Una fecha que no existe o un importe que no es un número no se guardan.
+  Si la fecha es de otro mes, avisa y se acepta al pulsar Guardar otra vez.
+- **README y documentación completa en inglés** (`README.en.md` y `DOCUMENTATION.en.md`).
+
+---
+
 ## [6.8.0] — 2026-12-29
 
 Los popups de la Vista patrimonio dejan entrar en cada categoría, juntan las distintas

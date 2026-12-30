@@ -442,7 +442,12 @@ function vpPintarPeriodo() {
     const elegidos = periodo === VP_ANIO ? meses : meses.filter((m) => m.key === periodo)
     const pintar = (id, campo, vacio, pagina) => {
         const importes = vpAcumular(elegidos, campo)
-        const partes = vpPartes(importes, vpAcumular(mesesTodo, campo))
+        // Los mismos apuntes que lista el popup, para que los números cuadren.
+        const claves = VP_POPUPS[pagina].apuntes(periodo).map((a) => a.tipo)
+        const partes = vpPartes(importes, vpAcumular(mesesTodo, campo)).map((p) => ({
+            ...p,
+            apuntes: vpContarApuntes(p, claves)
+        }))
         // Como los accesos: un módulo apagado en Ajustes no abre su popup.
         const alPulsar = paginaVisible(pagina) ? (parte, boton) => vpAbrirPopup(pagina, boton, parte) : null
         vpPintarDonut(id, partes, vpSuma(importes), vacio, "Total", alPulsar)

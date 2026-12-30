@@ -83,7 +83,8 @@ def _cuentas(_anio: str | None) -> list[dict]:
         filas.append({
             "nombre": cuenta["nombre"],
             "tipo": cuenta["tipo"],
-            "saldoInicial": _importeEs(cuenta["saldo_inicial"]),
+            # Reiniciada, la partida es otra: con el saldo de ese día la fila no sumaría.
+            "saldoInicial": _importeEs(datos.get("inicial") if cuenta["inicio"] else cuenta["saldo_inicial"]),
             **{clave: _importeEs(datos.get(clave)) for clave in ("entradas", "salidas", "saldo")},
         })
     return filas

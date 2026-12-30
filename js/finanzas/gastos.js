@@ -1585,6 +1585,48 @@ function posicionarMenuConcepto(menu, input) {
     menu.style.top = `${Math.round(cabeDebajo || rect.top < alto ? rect.bottom + 4 : rect.top - alto - 4)}px`
 }
 
+/**
+ * Comprueba la fecha y el importe de un movimiento antes de guardarlo. La usan
+ * los formularios de Gastos y de Ingresos.
+ *
+ * Una fecha de otro mes no es un error: hay cargos que se apuntan a propósito en
+ * el mes al que corresponden. Se devuelve como `aviso` para que se confirme.
+ *
+ * @param {object} datos
+ * @param {string} datos.fecha Fecha tecleada; vacía es válida.
+ * @param {string} datos.cantidad Importe tecleado; vacío es válido.
+ * @param {string} datos.year Año abierto en la pantalla.
+ * @param {string} datos.month Clave del mes abierto ("enero"…).
+ * @param {string} [datos.fechaOriginal] Al editar, la que tenía: si no cambia no se
+ *     revisa, para poder corregir otros datos de una fila antigua.
+ * @returns {{fecha: string, error?: string, aviso?: string}} La fecha en dd-mm-aaaa.
+ */
+function revisarMovimiento({ fecha, cantidad, year, month, fechaOriginal = "" }) {
+    if (cantidad && parseDecimalStrict(cantidad) === null) {
+        return { fecha, error: `«${cantidad}» no es un importe válido. Escríbelo así: 1234,56` }
+    }
+    if (!fecha || fecha === fechaOriginal) return { fecha }
+
+    const europea = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(fecha)
+    const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(fecha)
+    if (!europea && !iso) return { fecha, error: "La fecha debe tener el formato dd-mm-aaaa." }
+
+    const [dia, mes, anio] = (europea ? europea.slice(1) : iso.slice(1).reverse()).map(Number)
+    const real = new Date(anio, mes - 1, dia)
+    if (real.getFullYear() !== anio || real.getMonth() !== mes - 1 || real.getDate() !== dia) {
+        return { fecha, error: `La fecha ${fecha} no existe.` }
+    }
+
+    const normalizada = `${String(dia).padStart(2, "0")}-${String(mes).padStart(2, "0")}-${anio}`
+    if (String(anio) !== String(year) || GASTOS_MONTHS[mes - 1].key !== month) {
+        return {
+            fecha: normalizada,
+            aviso: `La fecha ${normalizada} no es de ${month} de ${year}. Si es correcto, pulsa Guardar otra vez.`
+        }
+    }
+    return { fecha: normalizada }
+}
+
 function openGastoMovementModal(rowIndex = -1) {
     const currentRows = currentGastosData?.months?.[currentGastosMonth]?.rows || []
     const isEdit = rowIndex >= 0
@@ -1603,6 +1645,9 @@ function openGastoMovementModal(rowIndex = -1) {
             return `<option value="${escapeGastosHtml(type)}"${isSelected ? " selected" : ""}>${escapeGastosHtml(type)}</option>`
         })
         .join("")
+
+    // La fecha de otro mes que ya se ha avisado: el segundo Guardar la acepta.
+    let fechaAvisada = ""
 
     openGastosCreateModal({
         title: isEdit ? "Editar gasto" : "Añadir gasto",
@@ -1633,7 +1678,7 @@ function openGastoMovementModal(rowIndex = -1) {
         dosColumnas: true,
         onReady: (modal) => activarSugerenciasConcepto(modal, "gastosMovimientoNombre", "gastosMovimientoTipo"),
         onSubmit: async ({ getValue, setFeedback }) => {
-            const fecha = String(getValue("gastosMovimientoFecha")).trim()
+            const fechaRaw = String(getValue("gastosMovimientoFecha")).trim()
             const nombre = String(getValue("gastosMovimientoNombre")).trim()
             const tipo = normalizeGastoTipo(getValue("gastosMovimientoTipo"))
             // La cuenta bancaria es el vacío; las demás, su identificador.
@@ -1642,10 +1687,28 @@ function openGastoMovementModal(rowIndex = -1) {
             const cantidad = cantidadRaw ? formatCellEuroValue(cantidadRaw) : ""
             const nota = String(getValue("gastosMovimientoNota")).trim().slice(0, 300)
 
-            if (!fecha && !nombre && !tipo && !cantidad) {
+            if (!fechaRaw && !nombre && !tipo && !cantidad) {
                 setFeedback("Introduce al menos un dato para el gasto.", true)
                 return false
             }
+
+            const revision = revisarMovimiento({
+                fecha: fechaRaw,
+                cantidad: cantidadRaw,
+                year: currentGastosYear,
+                month: currentGastosMonth,
+                fechaOriginal: rowData.fecha
+            })
+            if (revision.error) {
+                setFeedback(revision.error, true)
+                return false
+            }
+            if (revision.aviso && fechaAvisada !== revision.fecha) {
+                fechaAvisada = revision.fecha
+                setFeedback(revision.aviso, true)
+                return false
+            }
+            const fecha = revision.fecha
 
             // La sincronización reconstruye las filas en el orden de la tabla (que puede
             // estar ordenada) y descarta las vacías: el índice de antes ya no vale.
@@ -2095,6 +2158,7 @@ async function openGastoFraccionadoModal(rowIndex = -1) {
         )
         .join("")
     let contadorDevoluciones = 0
+    let fechaAvisada = ""
 
     openGastosCreateModal({
         title: isEdit ? "Editar gasto fraccionado" : "Añadir gasto fraccionado",
@@ -2163,14 +2227,42 @@ async function openGastoFraccionadoModal(rowIndex = -1) {
             actualizarResumen()
         },
         onSubmit: async ({ getValue, setFeedback, modal }) => {
+            const fechaRaw = String(getValue("gastosFraccionadoFecha")).trim()
+            const cantidadRaw = String(getValue("gastosFraccionadoTotal")).trim()
+            const devoluciones = leerDevolucionesFraccionado(modal)
+            const revision = revisarMovimiento({
+                fecha: fechaRaw,
+                cantidad: cantidadRaw,
+                year: currentGastosYear,
+                month: currentGastosMonth,
+                fechaOriginal: propia.fecha
+            })
+            if (revision.error) {
+                setFeedback(revision.error, true)
+                return false
+            }
+            if (revision.aviso && fechaAvisada !== revision.fecha) {
+                fechaAvisada = revision.fecha
+                setFeedback(revision.aviso, true)
+                return false
+            }
+            const fecha = revision.fecha
+            const ilegible = devoluciones
+                .map((devolucion) => revisarMovimiento({ fecha: "", cantidad: devolucion.cantidad.trim() }))
+                .find((revisada) => revisada.error)
+            if (ilegible) {
+                setFeedback(ilegible.error, true)
+                return false
+            }
+
             const filas = construirFilasFraccionado({
-                fecha: String(getValue("gastosFraccionadoFecha")).trim(),
+                fecha,
                 nombre: String(getValue("gastosFraccionadoNombre")).trim(),
                 tipo: normalizeGastoTipo(getValue("gastosFraccionadoTipo")),
                 cuenta: String(getValue("gastosFraccionadoCuenta") || ""),
                 nota: String(getValue("gastosFraccionadoNota")).trim().slice(0, 300),
-                total: String(getValue("gastosFraccionadoTotal")).trim(),
-                devoluciones: leerDevolucionesFraccionado(modal)
+                total: cantidadRaw,
+                devoluciones
             })
 
             if (filas.error) {

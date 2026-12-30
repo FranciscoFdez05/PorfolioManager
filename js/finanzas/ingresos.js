@@ -1180,6 +1180,9 @@ function openIngresoMovementModal(rowIndex = -1) {
         })
         .join("")
 
+    // La fecha de otro mes que ya se ha avisado: el segundo Guardar la acepta.
+    let fechaAvisada = ""
+
     openIngresosCreateModal({
         title: isEdit ? "Editar ingreso" : "Añadir ingreso",
         bodyHtml: `
@@ -1206,7 +1209,7 @@ function openIngresoMovementModal(rowIndex = -1) {
         `,
         submitLabel: "Guardar",
         onSubmit: async ({ getValue, setFeedback }) => {
-            const fecha = String(getValue("ingresosMovimientoFecha")).trim()
+            const fechaRaw = String(getValue("ingresosMovimientoFecha")).trim()
             const nombre = String(getValue("ingresosMovimientoNombre")).trim()
             const tipo = normalizeIngresoTipo(getValue("ingresosMovimientoTipo"))
             // La cuenta bancaria es el vacío; las demás, su identificador.
@@ -1215,10 +1218,28 @@ function openIngresoMovementModal(rowIndex = -1) {
             const cantidad = cantidadRaw ? formatCellEuroValue(cantidadRaw) : ""
             const nota = String(getValue("ingresosMovimientoNota")).trim().slice(0, 300)
 
-            if (!fecha && !nombre && !tipo && !cantidad) {
+            if (!fechaRaw && !nombre && !tipo && !cantidad) {
                 setFeedback("Introduce al menos un dato para el ingreso.", true)
                 return false
             }
+
+            const revision = revisarMovimiento({
+                fecha: fechaRaw,
+                cantidad: cantidadRaw,
+                year: currentIngresosYear,
+                month: currentIngresosMonth,
+                fechaOriginal: rowData.fecha
+            })
+            if (revision.error) {
+                setFeedback(revision.error, true)
+                return false
+            }
+            if (revision.aviso && fechaAvisada !== revision.fecha) {
+                fechaAvisada = revision.fecha
+                setFeedback(revision.aviso, true)
+                return false
+            }
+            const fecha = revision.fecha
 
             // La sincronización reconstruye las filas en el orden de la tabla (que puede
             // estar ordenada) y descarta las vacías: el índice de antes ya no vale.

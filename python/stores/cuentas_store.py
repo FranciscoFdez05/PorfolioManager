@@ -171,11 +171,11 @@ def _iniciosDe(cuentas):
 
 
 def esAnteriorAlInicio(inicios, cuentaId, dia):
-    """¿Queda fuera de la cuenta un movimiento de ese día?
+    """¿Está ya en el saldo inicial de la cuenta un movimiento de ese día?
 
-    Con fecha de inicio, el saldo inicial es el del final de ese día: solo
-    cuenta lo posterior. Lo que no tiene día tampoco cuenta, porque no se sabe
-    si es anterior.
+    Con fecha de inicio, el saldo inicial es el del final de ese día: solo lo
+    cambia lo posterior. Lo que no tiene día tampoco lo cambia, porque no se
+    sabe si es anterior.
 
     Args:
         inicios: `{id: date}` de `_iniciosDe`.
@@ -187,62 +187,6 @@ def esAnteriorAlInicio(inicios, cuentaId, dia):
     """
     inicio = inicios.get(cuentaId)
     return inicio is not None and (dia is None or dia <= inicio)
-
-
-def _puedeContar(inicio: datetime.date | None, dia: datetime.date | None, haciaAtras: bool) -> bool:
-    """¿Puede un movimiento mover el saldo de su cuenta en algún corte?
-
-    Filtro previo, barato, para no recorrer los cortes de un movimiento que
-    nunca cuenta. Lo que no tiene día nunca cuenta en una cuenta con fecha de
-    inicio: no se sabe a qué lado de ella cae.
-
-    Args:
-        inicio: Fecha de inicio de la cuenta, o None si cuenta toda la historia.
-        dia: Día del movimiento, o None si no tiene.
-        haciaAtras: Si lo anterior al inicio se descuenta del saldo de ese día
-            (ver `_signoDelMovimiento`).
-
-    Returns:
-        False si el movimiento no cuenta en ningún corte.
-    """
-    if inicio is None:
-        return True
-    if dia is None:
-        return False
-    return haciaAtras or dia > inicio
-
-
-def _signoDelMovimiento(
-    inicio: datetime.date | None, dia: datetime.date | None, hoy: datetime.date, haciaAtras: bool
-) -> int:
-    """Con qué signo entra un movimiento en el saldo de su cuenta a final de `hoy`.
-
-    Sin fecha de inicio, el saldo parte del inicial y suma lo ocurrido hasta
-    `hoy`. Con ella, el saldo inicial es el real al final del día de inicio:
-    lo posterior hasta `hoy` se suma y, con `haciaAtras`, un corte anterior al
-    inicio se obtiene descontando lo ocurrido entre `hoy` y el inicio. Así
-    Métricas puede enseñar los meses anteriores a un reinicio partiendo del
-    saldo real, sin necesitar el saldo inicial antiguo (el reinicio lo pisa).
-
-    Args:
-        inicio: Fecha de inicio de la cuenta, o None si cuenta toda la historia.
-        dia: Día del movimiento, o None si no tiene.
-        hoy: Fecha de corte.
-        haciaAtras: Si los cortes anteriores al inicio se calculan hacia atrás.
-            Sin él, lo anterior al inicio no cuenta nunca (ventana Cuentas).
-
-    Returns:
-        1 si suma, -1 si se descuenta y 0 si no cuenta en ese corte.
-    """
-    if inicio is None:
-        return 1 if _haOcurrido(dia, hoy) else 0
-    if dia is None:
-        return 0
-    if inicio < dia <= hoy:
-        return 1
-    if haciaAtras and hoy < dia <= inicio:
-        return -1
-    return 0
 
 
 @functools.lru_cache(maxsize=8192)
@@ -918,19 +862,35 @@ def rendimientos(conn=None, hoy=None, aEuros=None):
     """
     conn = conn or getDb()
     hoy = hoy or datetime.date.today()
-    return _rendimientosEn(conn, [hoy], aEuros)[0]
+    return _rendimientosEn(conn, [hoy], aEuros)[0][0]
 
 
-def _rendimientosEn(conn, fechas, aEuros=None, haciaAtras=False):
+def _rendimientosEn(conn, fechas, aEuros=None):
     """`rendimientos` para varias fechas de corte, leyendo cada tabla una sola vez.
 
     Cada fila se interpreta (fecha, importe, cambio) una vez y se suma en el
-    resultado de cada fecha a la que ya ha llegado. Devuelve una lista paralela
-    a `fechas`. `haciaAtras`: ver `_signoDelMovimiento`.
+    resultado de cada fecha a la que ya ha llegado.
+
+    Returns:
+        `(resultados, anteriores)`: una lista paralela a `fechas` y, por cuenta
+        con fecha de inicio, lo rendido hasta ese día, que ya está en su saldo
+        inicial (ver `_saldosEn`).
     """
     resultados = [{} for _ in fechas]
-    # Lo anterior a la fecha de inicio de una cuenta no es de su saldo.
+    anteriores = {}
     inicios = _iniciosDe(listarCuentas(conn))
+
+    def anotar(cuentaId, dia, campo, importe):
+        if esAnteriorAlInicio(inicios, cuentaId, dia):
+            anteriores[cuentaId] = anteriores.get(cuentaId, Decimal(0)) + importe
+        for hoy, resultado in zip(fechas, resultados, strict=True):
+            if _haOcurrido(dia, hoy):
+                datos = resultado.setdefault(cuentaId, {"intereses": Decimal(0), "dividendos": Decimal(0)})
+                datos[campo] += importe
+
+    def hayQueContar(cuentaId, dia):
+        # Evita convertir (y pedir el cambio de divisa) lo que no llega a ningún corte.
+        return esAnteriorAlInicio(inicios, cuentaId, dia) or any(_haOcurrido(dia, hoy) for hoy in fechas)
 
     for fila in conn.execute(
         f"SELECT v.cuenta_id, i.fecha, {importeSql('i.acumulado')} AS acumulado, "
@@ -941,18 +901,8 @@ def _rendimientosEn(conn, fechas, aEuros=None, haciaAtras=False):
         if not year:
             continue
         dia = _diaEfectivo(year, month, fila["fecha"])
-        inicio = inicios.get(fila["cuenta_id"])
-        if not _puedeContar(inicio, dia, haciaAtras):
-            continue
-        neto = None
-        for hoy, resultado in zip(fechas, resultados, strict=True):
-            signo = _signoDelMovimiento(inicio, dia, hoy, haciaAtras)
-            if not signo:
-                continue
-            if neto is None:
-                neto = _decimal(fila["acumulado"]) - _decimal(fila["impuestos"])
-            datos = resultado.setdefault(fila["cuenta_id"], {"intereses": Decimal(0), "dividendos": Decimal(0)})
-            datos["intereses"] += signo * neto
+        if hayQueContar(fila["cuenta_id"], dia):
+            anotar(fila["cuenta_id"], dia, "intereses", _decimal(fila["acumulado"]) - _decimal(fila["impuestos"]))
 
     # Cada dividendo va a la cuenta que trae apuntada; los que no la tienen (o la
     # tienen de una cuenta borrada) van a la que cobra los dividendos, si hay.
@@ -970,21 +920,11 @@ def _rendimientosEn(conn, fechas, aEuros=None, haciaAtras=False):
         if not year:
             continue
         dia = _diaEfectivo(year, month, fila["fecha"])
-        inicio = inicios.get(destino)
-        if not _puedeContar(inicio, dia, haciaAtras):
-            continue
-        enEuros = None
-        for hoy, resultado in zip(fechas, resultados, strict=True):
-            signo = _signoDelMovimiento(inicio, dia, hoy, haciaAtras)
-            if not signo:
-                continue
-            if enEuros is None:
-                aEuros = aEuros or _cambioAEuros()
-                enEuros = aEuros(_decimal(fila["total"]), fila["moneda_total"])
-            datos = resultado.setdefault(destino, {"intereses": Decimal(0), "dividendos": Decimal(0)})
-            datos["dividendos"] += signo * enEuros
+        if hayQueContar(destino, dia):
+            aEuros = aEuros or _cambioAEuros()
+            anotar(destino, dia, "dividendos", aEuros(_decimal(fila["total"]), fila["moneda_total"]))
 
-    return resultados
+    return resultados, anteriores
 
 
 _cacheSaldos = CachePorFoto(maxEntradas=4)
@@ -993,6 +933,9 @@ _cacheSaldos = CachePorFoto(maxEntradas=4)
 def saldos(conn=None, hoy=None, aEuros=None):
     """Saldo de cada cuenta a día de hoy:
     `{id: {inicial, entradas, salidas, comisiones, intereses, dividendos, saldo}}`.
+
+    `inicial` es la partida de toda la historia: en una cuenta reiniciada no es
+    el saldo del día del reinicio, sino ese saldo menos lo anterior a él.
 
     Sin `aEuros` el resultado se memoriza por foto de la base y por día. Los
     dividendos en otra divisa se convierten con el cambio de hoy, que no está en
@@ -1027,31 +970,36 @@ def _columnasRecurrentes(tabla):
     ])
 
 
-def _saldosEn(conn, fechas, aEuros=None, haciaAtras=False):
+def _saldosEn(conn, fechas, aEuros=None):
     """`saldos` para varias fechas de corte en un solo recorrido de las tablas.
 
     `saldosDelMes` necesita el saldo al cierre del mes anterior y al final del
     mes: leer y convertir cada fila una vez y sumarla en cada corte evita
     repetir el recorrido entero. Devuelve una lista paralela a `fechas`.
-    `haciaAtras`: ver `_signoDelMovimiento`.
+
+    Reiniciar una cuenta cambia su saldo, no lo que ha entrado y salido de ella:
+    los movimientos cuentan todos. En una cuenta con fecha de inicio, lo que su
+    saldo inicial ya incluye se descuenta de la partida, así que a partir de ese
+    día el saldo parte del real, y un corte anterior sale hacia atrás desde él.
     """
     cuentas = listarCuentas(conn)
     acumulados = [
         {c["id"]: {"entradas": Decimal(0), "salidas": Decimal(0), "comisiones": Decimal(0)} for c in cuentas}
         for _ in fechas
     ]
-    rendidos = _rendimientosEn(conn, fechas, aEuros, haciaAtras)
+    rendidos, anteriores = _rendimientosEn(conn, fechas, aEuros)
     existentes = acumulados[0]
     inicios = _iniciosDe(cuentas)
 
-    def laCuenta(cuentaId, dia):
-        # La cuenta existe y el movimiento cuenta en ella en algún corte.
-        return cuentaId in existentes and _puedeContar(inicios.get(cuentaId), dia, haciaAtras)
-
-    def signoEn(cuentaId, dia, hoy):
+    def anotar(cuentaId, dia, campo, importe):
         if cuentaId not in existentes:
-            return 0
-        return _signoDelMovimiento(inicios.get(cuentaId), dia, hoy, haciaAtras)
+            return
+        if esAnteriorAlInicio(inicios, cuentaId, dia):
+            conSigno = importe if campo == "entradas" else -importe
+            anteriores[cuentaId] = anteriores.get(cuentaId, Decimal(0)) + conSigno
+        for hoy, acumulado in zip(fechas, acumulados, strict=True):
+            if _haOcurrido(dia, hoy):
+                acumulado[cuentaId][campo] += importe
 
     for fila in conn.execute(
         f"SELECT fecha, origen, destino, {importeSql('cantidad')} AS cantidad, {importeSql('comision')} AS comision "
@@ -1060,30 +1008,17 @@ def _saldosEn(conn, fechas, aEuros=None, haciaAtras=False):
         year, month = _yearMonth(fila["fecha"])
         dia = _diaEfectivo(year, month, fila["fecha"]) if year else None
         importe = _decimal(fila["cantidad"])
-        comision = _decimal(fila["comision"])
-        for hoy, acumulado in zip(fechas, acumulados, strict=True):
-            signo = signoEn(fila["destino"], dia, hoy)
-            if signo:
-                acumulado[fila["destino"]]["entradas"] += signo * importe
-            signo = signoEn(fila["origen"], dia, hoy)
-            if signo:
-                acumulado[fila["origen"]]["salidas"] += signo * importe
-                # La comisión se cuenta aparte: no es dinero que llegue a otra cuenta.
-                acumulado[fila["origen"]]["comisiones"] += signo * comision
+        anotar(fila["destino"], dia, "entradas", importe)
+        anotar(fila["origen"], dia, "salidas", importe)
+        # La comisión se cuenta aparte: no es dinero que llegue a otra cuenta.
+        anotar(fila["origen"], dia, "comisiones", _decimal(fila["comision"]))
 
     for tabla, campo in (("ingresos_rows", "entradas"), ("gastos_rows", "salidas")):
         for fila in conn.execute(
             f"SELECT year, month, fecha, {importeSql('cantidad')} AS cantidad, cuenta FROM {tabla}"
         ).fetchall():
-            cuentaId = _cuentaDeFila(fila["cuenta"])
             dia = _diaEfectivo(fila["year"], fila["month"], fila["fecha"])
-            if not laCuenta(cuentaId, dia):
-                continue
-            importe = _decimal(fila["cantidad"])
-            for hoy, acumulado in zip(fechas, acumulados, strict=True):
-                signo = signoEn(cuentaId, dia, hoy)
-                if signo:
-                    acumulado[cuentaId][campo] += signo * importe
+            anotar(_cuentaDeFila(fila["cuenta"]), dia, campo, _decimal(fila["cantidad"]))
 
     # Mensualidades e ingresos recurrentes: importes por mes, de la cuenta con la
     # que se pagan o en la que se cobran (vacía, o una que ya no existe, = bancaria).
@@ -1101,28 +1036,22 @@ def _saldosEn(conn, fechas, aEuros=None, haciaAtras=False):
                 if destino not in existentes:
                     destino = ID_BANCO
                 dia = _diaEfectivo(fila["year"], mes, "", _diaCobroDelMes(fila, mes))
-                if not laCuenta(destino, dia):
-                    continue
-                importe = None
-                for hoy, acumulado in zip(fechas, acumulados, strict=True):
-                    signo = signoEn(destino, dia, hoy)
-                    if signo:
-                        if importe is None:
-                            importe = _decimal(fila[mes])
-                        acumulado[destino][campo] += signo * importe
+                anotar(destino, dia, campo, _decimal(fila[mes]))
 
     return [
         {
-            cuenta["id"]: _saldoDeCuenta(cuenta, acumulado[cuenta["id"]], rendido.get(cuenta["id"], {}))
+            cuenta["id"]: _saldoDeCuenta(
+                _decimal(cuenta["saldo_inicial"]) - anteriores.get(cuenta["id"], Decimal(0)),
+                acumulado[cuenta["id"]], rendido.get(cuenta["id"], {}),
+            )
             for cuenta in cuentas
         }
         for acumulado, rendido in zip(acumulados, rendidos, strict=True)
     ]
 
 
-def _saldoDeCuenta(cuenta, datos, extra):
-    """Desglose de una cuenta a partir de lo acumulado y de lo que ha rendido."""
-    inicial = _decimal(cuenta["saldo_inicial"])
+def _saldoDeCuenta(inicial, datos, extra):
+    """Desglose de una cuenta a partir de su partida, lo acumulado y lo que ha rendido."""
     intereses = extra.get("intereses", Decimal(0))
     dividendos = extra.get("dividendos", Decimal(0))
     return {
@@ -1146,7 +1075,7 @@ def saldosDelMes(year, month, conn=None, aEuros=None):
 
     Es para Métricas, que enseña cualquier mes con todos sus movimientos: un
     mes anterior al reinicio de una cuenta no puede arrancar en el saldo del
-    reinicio. Por eso se calcula hacia atrás desde él (`haciaAtras`): ese
+    reinicio. Por eso se calcula hacia atrás desde él (ver `_saldosEn`): ese
     saldo menos lo ocurrido entre el corte y la fecha de inicio.
     """
     conn = conn or getDb()
@@ -1154,9 +1083,7 @@ def saldosDelMes(year, month, conn=None, aEuros=None):
     primerDia = datetime.date(int(year), indice + 1, 1)
     finDeMes = (primerDia + datetime.timedelta(days=32)).replace(day=1) - datetime.timedelta(days=1)
     aEuros = aEuros or _cambioAEuros()
-    antes, despues = _saldosEn(
-        conn, [primerDia - datetime.timedelta(days=1), finDeMes], aEuros, haciaAtras=True
-    )
+    antes, despues = _saldosEn(conn, [primerDia - datetime.timedelta(days=1), finDeMes], aEuros)
     return {
         cuentaId: {
             "inicial": datos["saldo"],

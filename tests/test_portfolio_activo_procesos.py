@@ -25,7 +25,7 @@ def entorno(tmp_path, monkeypatch):
     monkeypatch.setattr(pm, "_PORTFOLIOS_DIR", directorio)
     monkeypatch.setattr(pm, "_LEGACY_DB", tmp_path / "portfolio.db")
     monkeypatch.setattr(pm, "_META_FILE", meta)
-    monkeypatch.setattr("admin.backup_manager.runStartupBackup", lambda *a, **k: None)
+    monkeypatch.setattr("admin.backup_manager.prepararArranque", lambda *a, **k: None)
 
     pm.initPortfolios()
     otra = pm.createPortfolio("Otra")

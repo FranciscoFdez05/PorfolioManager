@@ -66,6 +66,11 @@ _TOLERANCIA_OPERACION = 3 * _DIA
 _TOLERANCIA_COSTE_EUROS = Decimal("0.05")
 _TOLERANCIA_COSTE_OTRA_DIVISA = Decimal("0.20")
 
+# Con velas de TradingView, la distancia entre dos no es falta de datos sino mercado
+# cerrado (noches, fines de semana, festivos): la línea las une. Cubre los cierres
+# más largos, como el del año nuevo chino.
+_HUECO_VELAS = 15 * _DIA
+
 _CERO = Decimal("0")
 
 
@@ -304,6 +309,59 @@ def _ventasRegistradas(conn, assetId: str, moneda: str) -> list[dict | None]:
         )
         for fila in filas
     ]
+
+
+def _dividendosCobrados(conn, nombreActivo: str, ahora: float) -> list[dict]:
+    """Cobros de dividendos del activo, sacados de la ventana «Dividendos».
+
+    Se enlazan por el nombre del activo, que es lo que guarda el dividendo. Los que
+    no tienen día (mm-aaaa) no se pueden colocar, y los de fecha futura todavía no
+    se han cobrado: ninguno de los dos sale.
+
+    Args:
+        conn: Conexión a la base del portfolio.
+        nombreActivo: Nombre del activo.
+        ahora: Instante de referencia.
+
+    Returns:
+        Una operación por cobro, con `tipo` «dividendo» y sin `precio`: su marca va
+        sobre la línea. `importe` e `impuestos` van en `divisa`, y `porAccion` en
+        `divisaPorAccion`; cada uno es None si no está apuntado.
+    """
+    nombre = str(nombreActivo or "").strip()
+    if not nombre:
+        return []
+    filas = conn.execute(
+        f"SELECT fecha, acciones, dividendo_accion, moneda_dividendo, {importeSql('impuestos')} AS impuestos, "
+        f"{importeSql('total')} AS total, moneda_total, reinvertido "
+        "FROM dividendos WHERE trim(instrumento) = ? ORDER BY id",
+        (nombre,),
+    ).fetchall()
+
+    def positivo(texto) -> float | None:
+        valor = _importe(texto)
+        return float(valor) if valor > 0 else None
+
+    hoy = date.fromtimestamp(ahora)
+    cobros = []
+    for fila in filas:
+        dia = _fechaLegible(fila["fecha"])
+        if dia is None or dia > hoy:
+            continue
+        cobros.append({
+            "tipo": "dividendo",
+            "fecha": dia.strftime("%d-%m-%Y"),
+            "ts": int(datetime.combine(dia, time(12)).timestamp()),
+            "cantidad": positivo(fila["acciones"]),
+            "precio": None,
+            "divisa": str(fila["moneda_total"] or "EUR").strip().upper(),
+            "importe": positivo(fila["total"]),
+            "impuestos": positivo(fila["impuestos"]),
+            "porAccion": positivo(fila["dividendo_accion"]),
+            "divisaPorAccion": str(fila["moneda_dividendo"] or "USD").strip().upper(),
+            "reinvertido": bool(fila["reinvertido"]),
+        })
+    return cobros
 
 
 def _precioEnEuros(operacion: dict, tipo) -> float | None:
@@ -691,7 +749,8 @@ def datosDelGrafico(
         "operacionesSinPunto"}`. Los importes
         de `puntos` van en euros, y el precio de cada operación en la divisa en
         que se hizo. Cada operación lleva además `precioEur`, la altura de su
-        marca en la vista de precio, o None si no se puede convertir. `conVelas`
+        marca en la vista de precio, o None si no se puede convertir. Los cobros de
+        dividendos van también en `operaciones` (ver `_dividendosCobrados`). `conVelas`
         dice si la línea sale de las velas de TradingView. `inicioRango` es el
         inicio del rango pedido (0 en «TODO»): con `conPrevios` puede haber
         puntos anteriores.
@@ -707,7 +766,7 @@ def datosDelGrafico(
         raise RangoInvalido(f"Temporalidad no admitida: {temporalidad or 'vacía'}")
 
     conn = getDb()
-    activo = conn.execute("SELECT type, currency FROM activos WHERE id = ?", (assetId,)).fetchone()
+    activo = conn.execute("SELECT name, type, currency FROM activos WHERE id = ?", (assetId,)).fetchone()
     if activo is None:
         raise ActivoNoEncontrado(assetId)
 
@@ -741,6 +800,7 @@ def datosDelGrafico(
         _operacionesDeFicha(datos["filas"], esCripto, moneda)
         + _operacionesCompletadas(conn, assetId, moneda)
         + _ventasRegistradas(conn, assetId, moneda)
+        + _dividendosCobrados(conn, activo["name"], ahora)
     )
     enRango = sorted(
         (
@@ -774,7 +834,7 @@ def datosDelGrafico(
         # Solo si de verdad salen de esas velas: sin ellas la línea es la del rango.
         "temporalidad": temporalidad if velasRango else None,
         "moneda": "EUR",
-        "segundosHueco": ajustes["hueco"],
+        "segundosHueco": max(ajustes["hueco"], _HUECO_VELAS) if velasRango else ajustes["hueco"],
         "inicioHistorico": primerSnapshot,
         "inicioRango": desdeTs,
         "conVelas": bool(velasRango),

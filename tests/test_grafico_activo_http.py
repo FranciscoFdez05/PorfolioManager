@@ -12,7 +12,7 @@ import pytest
 
 from core.db import getDb
 from routes.activos import activosBp
-from stores import asset_store, grafico_activo, series_tradingview
+from stores import app_data, asset_store, grafico_activo, series_tradingview
 
 HOY = date(2026, 6, 30)
 AHORA = datetime.combine(HOY, time(18)).timestamp()
@@ -887,3 +887,65 @@ class TestRuta:
 
         assert respuesta.status_code == 200
         assert pedidos == []
+
+
+def dividendo(dia, instrumento="ACME", **extra):
+    app_data.writeDividendosFile({"rows": [*app_data.readDividendosFile()["rows"], {
+        "fecha": dia if isinstance(dia, str) else fecha(dia), "instrumento": instrumento, "acciones": "10",
+        "dividendoAccion": "0,28 $", "monedaDividendo": "USD", "impuestos": "0,50", "total": "2,30",
+        "monedaTotal": "EUR", **extra,
+    }]})
+
+
+def dividendosDe(datos):
+    return [op for op in datos["operaciones"] if op["tipo"] == "dividendo"]
+
+
+@pytest.mark.usefixtures("tempDb", "sinRed")
+class TestDividendos:
+    def testElCobroSaleSobreLaLineaConSusDatos(self):
+        crearActivo([compra(HOY - timedelta(days=60), 10, 10)])
+        dividendo(HOY - timedelta(days=20))
+        velas = VelasFalsas(velas=velasDiarias(HOY - timedelta(days=90), HOY))
+
+        datos = graficoConVelas(velas)
+
+        [cobro] = dividendosDe(datos)
+        assert (cobro["importe"], cobro["impuestos"], cobro["divisa"]) == (2.3, 0.5, "EUR")
+        assert (cobro["cantidad"], cobro["porAccion"], cobro["divisaPorAccion"]) == (10, 0.28, "USD")
+        assert cobro["precioEur"] is None
+        assert date.fromtimestamp(datos["puntos"][cobro["indice"]]["ts"]) == HOY - timedelta(days=20)
+
+    def testTambienSinVelas(self):
+        crearActivo([compra(HOY - timedelta(days=9), 10, 10)])
+        snapshot(marca(HOY - timedelta(days=2)), 110, 100)
+        dividendo(HOY - timedelta(days=2))
+
+        assert len(dividendosDe(grafico())) == 1
+
+    def testNoSalenLosDeOtroActivoNiLosFuturosNiLosSinDia(self):
+        crearActivo([compra(HOY - timedelta(days=60), 10, 10)])
+        dividendo(HOY - timedelta(days=5), "OTRO")
+        dividendo(HOY + timedelta(days=1))
+        dividendo("05-2026")
+        velas = VelasFalsas(velas=velasDiarias(HOY - timedelta(days=90), HOY))
+
+        datos = graficoConVelas(velas)
+
+        assert dividendosDe(datos) == []
+        assert datos["operacionesSinPunto"] == 0
+
+
+@pytest.mark.usefixtures("tempDb", "sinRed")
+class TestHuecosDeMercadoCerrado:
+    def testConVelasUnFinDeSemanaLargoNoCortaLaLinea(self):
+        crearActivo([compra(HOY - timedelta(days=60), 10, 10)])
+        velas = VelasFalsas(velas=velasDiarias(HOY - timedelta(days=20), HOY))
+
+        assert graficoConVelas(velas, "30D")["segundosHueco"] > 10 * 86400
+
+    def testSinVelasElHuecoEsElDelRango(self):
+        crearActivo([compra(HOY - timedelta(days=9), 10, 10)])
+        snapshot(marca(HOY - timedelta(days=2)), 110, 100)
+
+        assert grafico("30D")["segundosHueco"] == grafico_activo.RANGOS["30D"]["hueco"]

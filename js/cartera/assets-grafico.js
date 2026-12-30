@@ -31,8 +31,16 @@ const ASSET_GRAFICO_UNIDADES = [
 // Cómo se pinta el precio. Las velas necesitan apertura, máximo y mínimo, que solo
 // traen los datos de TradingView: con los snapshots propios se queda la línea.
 const ASSET_GRAFICO_TIPOS = [
-    { clave: "linea", etiqueta: "Línea" },
-    { clave: "velas", etiqueta: "Velas" }
+    {
+        clave: "linea",
+        etiqueta: "Línea",
+        icono: `<path d="M1.5 12.5 6 7l3.5 3 6-7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`
+    },
+    {
+        clave: "velas",
+        etiqueta: "Velas",
+        icono: `<path d="M4.5 1.5v13M12.5 1.5v13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="2.25" y="5" width="4.5" height="6.5" rx="0.8" fill="currentColor"/><rect x="10.25" y="3.5" width="4.5" height="6" rx="0.8" fill="currentColor"/>`
+    }
 ]
 // Con velas no se elige periodo sino lo que dura cada vela; el periodo (1D, 7D...)
 // queda para la línea. El servidor manda todas las de la temporalidad que da el
@@ -68,10 +76,11 @@ const assetGraficoModos = [
 // el menú es fijo y queda fuera de .assetGrafico, donde se definen las variables.
 const ASSET_GRAFICO_AYUDA = {
     compras: {
-        texto: "El precio (o el rendimiento de tu posición) a lo largo del tiempo, con un punto verde en cada compra y uno rojo en cada venta.",
+        texto: "El precio (o el rendimiento de tu posición) a lo largo del tiempo, con un punto verde en cada compra, uno rojo en cada venta y uno ámbar en cada dividendo cobrado.",
         svg: `<path class="ayudaLinea" d="M10 70 L40 55 L70 80 L100 50 L130 62 L160 30 L190 42"/>
             <circle cx="70" cy="80" r="5" fill="var(--graficoCompra,#16a34a)"/>
             <circle cx="130" cy="62" r="5" fill="var(--graficoCompra,#16a34a)"/>
+            <circle cx="100" cy="50" r="5" fill="var(--graficoDividendo,#f59e0b)"/>
             <circle cx="160" cy="30" r="5" fill="var(--graficoVenta,#dc2626)"/>`
     },
     indices: {
@@ -138,6 +147,14 @@ const ASSET_GRAFICO_MARGEN_INFERIOR_MARCAS_Y = 12
 const ASSET_GRAFICO_MARGEN_OCULTAR = 6
 // Píxeles que una marca puede salirse del área: radio al pasar el ratón más el borde.
 const ASSET_GRAFICO_MARGEN_MARCA = 10
+// Radio de una marca, y el de un dividendo que cae en el mismo punto que una compra o
+// una venta (los reinvertidos): asoma como un anillo por detrás en vez de quedar tapado.
+const ASSET_GRAFICO_RADIO_PUNTO = 6
+const ASSET_GRAFICO_RADIO_ANILLO = 9
+// Píxeles libres por encima del máximo y por debajo del mínimo: lo justo para escribir
+// sus cifras.
+const ASSET_GRAFICO_MARGEN_Y_ARRIBA = 24
+const ASSET_GRAFICO_MARGEN_Y_ABAJO = 28
 
 // Hasta qué tramo visible del eje X, en segundos, se escribe la hora o el día. El
 // formato depende de lo que se ve y no del rango: «Todo» puede abarcar solo un mes.
@@ -463,7 +480,7 @@ function assetGraficoUsaVelas(datos, vista, tipo) {
 }
 
 // Prepara lo que pinta Chart.js: la línea, con cortes en los huecos largos, y un
-// punto por cada día y tipo de operación. Varias compras del mismo día comparten
+// punto por cada día y tipo de operación (compra, venta o dividendo). Varias compras del mismo día comparten
 // punto: sus posiciones serían idénticas y una taparía a la otra.
 // Cada punto de la línea lleva su vela, si la tiene, por si se pinta con velas.
 // Con `encuadre`, la base del %, los extremos, el último valor y los límites del eje
@@ -494,7 +511,7 @@ function assetGraficoSeries(datos, vista, unidad, encuadre = { min: -Infinity, m
     })
     assetGraficoAnclarAVelas(linea)
 
-    const marcas = { compra: new Map(), venta: new Map() }
+    const marcas = { compra: new Map(), venta: new Map(), dividendo: new Map() }
     let sinValor = 0
     ;(datos.operaciones || []).forEach((operacion) => {
         const valor = valores[operacion.indice]
@@ -528,8 +545,10 @@ function assetGraficoSeries(datos, vista, unidad, encuadre = { min: -Infinity, m
         linea,
         compras: [...marcas.compra.values()],
         ventas: [...marcas.venta.values()],
+        dividendos: [...marcas.dividendo.values()],
         comprasVisibles: [...marcas.compra.values()].filter(enVista),
         ventasVisibles: [...marcas.venta.values()].filter(enVista),
+        dividendosVisibles: [...marcas.dividendo.values()].filter(enVista),
         extremos: assetGraficoExtremos(trazo),
         extremosVelas: assetGraficoExtremosVelas(trazo),
         limitesX,
@@ -554,6 +573,76 @@ function assetGraficoLimitesX(linea) {
     const inicio = assetGraficoPrimeroTrazable(linea.map((punto) => punto.y))
     if (inicio === -1) return null
     return { min: linea[inicio].x, max: assetGraficoUltimoValido(linea).x }
+}
+
+/**
+ * Eje horizontal sin el tiempo en que el mercado está cerrado, como en TradingView.
+ *
+ * Cada vela ocupa un hueco igual al de las demás, así que noches, fines de semana y
+ * festivos no separan nada. La posición es el número de vela; lo que cae entre dos
+ * (una operación a mediodía) se reparte en proporción, y fuera de ellas se sigue con
+ * la separación media. Sin velas el eje es el propio tiempo.
+ *
+ * @param {object[]} puntos Puntos del servidor, ordenados por `ts`.
+ * @returns {{aX: function(number): number, aTiempo: function(number): number}} Paso de
+ *     segundos a posición y al revés.
+ *
+ * @example
+ * // Velas de viernes, lunes y martes: quedan en 0, 1 y 2.
+ */
+function assetGraficoEjeContinuo(puntos) {
+    const velas = (puntos || []).filter((punto) => Number.isFinite(punto.apertura)).map((punto) => punto.ts)
+    const ultima = velas.length - 1
+    if (ultima < 1) return { aX: (ts) => ts, aTiempo: (x) => x }
+    const paso = (velas[ultima] - velas[0]) / ultima
+    const aX = (ts) => {
+        if (ts <= velas[0]) return (ts - velas[0]) / paso
+        if (ts >= velas[ultima]) return ultima + (ts - velas[ultima]) / paso
+        let desde = 0
+        let hasta = ultima
+        while (hasta - desde > 1) {
+            const medio = (desde + hasta) >> 1
+            if (velas[medio] <= ts) desde = medio
+            else hasta = medio
+        }
+        return desde + (ts - velas[desde]) / (velas[hasta] - velas[desde])
+    }
+    const aTiempo = (x) => {
+        if (x <= 0) return velas[0] + x * paso
+        if (x >= ultima) return velas[ultima] + (x - ultima) * paso
+        const indice = Math.floor(x)
+        return velas[indice] + (x - indice) * (velas[indice + 1] - velas[indice])
+    }
+    return { aX, aTiempo }
+}
+
+/**
+ * Pasa las series de `assetGraficoSeries` de segundos a posiciones del eje.
+ *
+ * @param {object} series Resultado de `assetGraficoSeries`, con las X en segundos.
+ * @param {{aX: function(number): number}} eje Resultado de `assetGraficoEjeContinuo`.
+ * @returns {object} Copia con las X del eje; línea y marcas guardan su instante en `ts`.
+ */
+function assetGraficoSeriesEnEje(series, eje) {
+    const mover = (punto) =>
+        punto && {
+            ...punto,
+            ts: punto.x,
+            x: eje.aX(punto.x),
+            ...(punto.xVela === undefined ? {} : { xVela: eje.aX(punto.xVela) })
+        }
+    const moverExtremos = (extremos) => extremos && { maximo: mover(extremos.maximo), minimo: mover(extremos.minimo) }
+    return {
+        ...series,
+        linea: series.linea.map(mover),
+        compras: series.compras.map(mover),
+        ventas: series.ventas.map(mover),
+        dividendos: series.dividendos.map(mover),
+        extremos: moverExtremos(series.extremos),
+        extremosVelas: moverExtremos(series.extremosVelas),
+        limitesX: series.limitesX && { min: eje.aX(series.limitesX.min), max: eje.aX(series.limitesX.max) },
+        ultimo: mover(series.ultimo)
+    }
 }
 
 /**
@@ -629,6 +718,19 @@ function assetGraficoFormatearEje(ts, segundosVisibles) {
     return fecha.toLocaleDateString(_nl(), { month: "short", year: "2-digit" })
 }
 
+// Contenido de un botón: el texto o, si la opción trae `icono`, su dibujo.
+function assetGraficoContenidoOpcion(opcion) {
+    if (!opcion.icono) return escapeHtml(opcion.etiqueta)
+    return `<svg class="assetGraficoIconoTipo" viewBox="0 0 17 16" width="17" height="16" aria-hidden="true">${opcion.icono}</svg>`
+}
+
+// Con icono, el nombre va en el tooltip y en aria-label.
+function assetGraficoAyudaOpcion(opcion) {
+    if (!opcion.icono) return ""
+    const nombre = escapeHtml(opcion.etiqueta)
+    return ` title="${nombre}" aria-label="${nombre}"`
+}
+
 // `modos` son los modos del gráfico en los que se ve el grupo, separados por espacios;
 // sin él, se ve siempre. `oculto` lo pinta escondido, para grupos que muestra otra
 // función.
@@ -636,7 +738,7 @@ function assetGraficoSelector(nombre, opciones, activa, modos = "", oculto = fal
     const botones = opciones
         .map(
             (opcion) =>
-                `<button type="button" class="mToggleBtn${opcion.clave === activa ? " active" : ""}" data-grafico-${nombre}="${opcion.clave}" aria-pressed="${opcion.clave === activa}">${escapeHtml(opcion.etiqueta)}</button>`
+                `<button type="button" class="mToggleBtn${opcion.clave === activa ? " active" : ""}" data-grafico-${nombre}="${opcion.clave}" aria-pressed="${opcion.clave === activa}"${assetGraficoAyudaOpcion(opcion)}>${assetGraficoContenidoOpcion(opcion)}</button>`
         )
         .join("")
     return `<div class="mToggleGroup${oculto ? " hidden" : ""}" role="group"${modos ? ` data-grafico-modos="${modos}"` : ""}>${botones}</div>`
@@ -915,6 +1017,7 @@ function assetGraficoEscribirLeyenda(series) {
     leyenda.innerHTML = `
         <span class="assetGraficoLeyendaItem"><span class="assetGraficoPunto assetGraficoPuntoCompra"></span>Compras (${cuenta(series.comprasVisibles ?? series.compras)})</span>
         <span class="assetGraficoLeyendaItem"><span class="assetGraficoPunto assetGraficoPuntoVenta"></span>Ventas (${cuenta(series.ventasVisibles ?? series.ventas)})</span>
+        <span class="assetGraficoLeyendaItem"><span class="assetGraficoPunto assetGraficoPuntoDividendo"></span>Dividendos (${cuenta(series.dividendosVisibles ?? series.dividendos ?? [])})</span>
     `
 }
 
@@ -947,15 +1050,20 @@ function assetGraficoTextoNota(datos, series, vista, moneda, usaVelas = false) {
     return partes.join(" ")
 }
 
+// Posición de los datasets de marcas: todos menos el primero, que es la línea.
+function assetGraficoDatasetsDeMarcas(chart) {
+    return chart.data.datasets.map((_dataset, indice) => indice).slice(1)
+}
+
 function assetGraficoRegistrarModo() {
     if (Chart.Interaction.modes[ASSET_GRAFICO_MODO]) return
 
-    // La línea sigue al punto más cercano, salvo que haya una compra o venta a tiro:
+    // La línea sigue al punto más cercano, salvo que haya una marca a tiro:
     // entonces esa manda, y la línea se coloca en su misma fecha.
     Chart.Interaction.modes[ASSET_GRAFICO_MODO] = (chart, evento, _opciones, finales) => {
         const { x } = Chart.helpers.getRelativePosition(evento, chart)
         const cercanas = []
-        ;[1, 2].forEach((datasetIndex) => {
+        assetGraficoDatasetsDeMarcas(chart).forEach((datasetIndex) => {
             const meta = chart.getDatasetMeta(datasetIndex)
             meta.data.forEach((element, index) => {
                 const distancia = Math.abs(element.getProps(["x"], finales).x - x)
@@ -1163,6 +1271,39 @@ function assetGraficoTotalCuenta() {
 }
 
 /**
+ * Líneas que describen el cobro de un dividendo.
+ *
+ * @param {object} cobro Operación de tipo «dividendo» del servidor.
+ * @param {string} tipoActivo Tipo del activo, para los decimales de las acciones.
+ * @returns {string[]} Lo cobrado y, si están apuntados, acciones, importe por acción
+ *     e impuestos.
+ *
+ * @example
+ * assetGraficoLineasDividendo({ importe: 3.44, divisa: "EUR", impuestos: 0.61 }, "acciones")
+ * // ["Dividendo: 3,44 €", "Impuestos: 0,61 €"]
+ */
+function assetGraficoLineasDividendo(cobro, tipoActivo) {
+    const hay = Number.isFinite
+    const total = hay(cobro.importe) ? `: ${formatMoneyWithDecimals(cobro.importe, cobro.divisa, 2)}` : ""
+    const lineas = [`Dividendo${cobro.reinvertido ? " reinvertido" : ""}${total}`]
+    // Con los decimales apuntados, entre 2 y 6: los dividendos por acción llevan a menudo 3 o 4.
+    const decimales = Math.min(6, Math.max(2, String(cobro.porAccion).split(".")[1]?.length ?? 0))
+    const porAccion = hay(cobro.porAccion)
+        ? formatMoneyWithDecimals(cobro.porAccion, cobro.divisaPorAccion, decimales)
+        : ""
+    if (hay(cobro.cantidad)) {
+        const acciones = formatAssetParticipationValue(cobro.cantidad, tipoActivo)
+        lineas.push(`Acciones: ${acciones}${porAccion ? ` a ${porAccion}` : ""}`)
+    } else if (porAccion) {
+        lineas.push(`Por acción: ${porAccion}`)
+    }
+    if (hay(cobro.impuestos)) {
+        lineas.push(`Impuestos: ${formatMoneyWithDecimals(cobro.impuestos, cobro.divisa, 2)}`)
+    }
+    return lineas
+}
+
+/**
  * Líneas que describen una compra o una venta en el tooltip y en su detalle fijado.
  *
  * El peso es el importe de la operación sobre el total de la cartera de hoy, sin
@@ -1178,6 +1319,7 @@ function assetGraficoTotalCuenta() {
  * // ["Compra: 2 a 10,00 €", "Invertido: 20,00 €", "Peso en la cartera: 2,00 %"]
  */
 function assetGraficoLineasOperacion(operacion, tipoActivo, totalCuenta) {
+    if (operacion.tipo === "dividendo") return assetGraficoLineasDividendo(operacion, tipoActivo)
     const venta = operacion.tipo === "venta"
     const cantidad = formatAssetParticipationValue(operacion.cantidad, tipoActivo)
     const tienePrecio = Number.isFinite(operacion.precio)
@@ -1229,7 +1371,8 @@ function assetGraficoEtiquetasTooltip(contexto, vista, unidad, usaVelas = false)
     return assetGraficoEtiquetasMarca(raw)
 }
 
-function assetGraficoDatasetMarcas(datos, etiqueta, color, fondo) {
+// `radios`: uno por marca, o uno solo para todas.
+function assetGraficoDatasetMarcas(datos, etiqueta, color, fondo, radios = ASSET_GRAFICO_RADIO_PUNTO) {
     return {
         type: "line",
         label: etiqueta,
@@ -1239,7 +1382,7 @@ function assetGraficoDatasetMarcas(datos, etiqueta, color, fondo) {
         // deja asomar lo que mide la marca y no más: las de antes del encuadre, que
         // están ahí para verlas al alejar, no deben pintarse encima de los ejes.
         clip: ASSET_GRAFICO_MARGEN_MARCA,
-        pointRadius: 6,
+        pointRadius: radios,
         pointHoverRadius: 8,
         pointBackgroundColor: color,
         pointBorderColor: fondo,
@@ -1250,16 +1393,16 @@ function assetGraficoDatasetMarcas(datos, etiqueta, color, fondo) {
 }
 
 /**
- * Marca de compra o venta bajo un punto del lienzo.
+ * Marca de compra, venta o dividendo bajo un punto del lienzo.
  *
- * @param {object} chart Gráfico de compras y ventas (datasets 1 y 2 son las marcas).
+ * @param {object} chart Gráfico de compras y ventas (el primer dataset es la línea y los demás, las marcas).
  * @param {number} x Posición en píxeles dentro del lienzo.
  * @param {number} y Posición en píxeles dentro del lienzo.
  * @returns {object|null} La marca más cercana a menos de ASSET_GRAFICO_RADIO_PULSAR.
  */
 function assetGraficoMarcaEn(chart, x, y) {
     let mejor = null
-    ;[1, 2].forEach((datasetIndex) => {
+    assetGraficoDatasetsDeMarcas(chart).forEach((datasetIndex) => {
         chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
             const distancia = Math.hypot(element.x - x, element.y - y)
             if (distancia > ASSET_GRAFICO_RADIO_PULSAR || (mejor && distancia >= mejor.distancia)) return
@@ -1456,7 +1599,7 @@ function assetGraficoPluginFijadas(formatearFecha) {
             if (!capa) return
             const vivas = new Set()
             const cajas = []
-            ;[1, 2].forEach((datasetIndex) => {
+            assetGraficoDatasetsDeMarcas(chart).forEach((datasetIndex) => {
                 const datos = chart.data.datasets[datasetIndex].data
                 chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
                     const clave = assetGraficoClaveMarca(datos[index])
@@ -1464,7 +1607,7 @@ function assetGraficoPluginFijadas(formatearFecha) {
                     vivas.add(clave)
                     let ficha = _assetGraficoFichas.get(clave)
                     if (!ficha) {
-                        ficha = assetGraficoCrearFicha(datos[index], formatearFecha(datos[index].x))
+                        ficha = assetGraficoCrearFicha(datos[index], formatearFecha(datos[index].ts))
                         capa.append(ficha)
                         _assetGraficoFichas.set(clave, ficha)
                     }
@@ -1487,6 +1630,40 @@ function assetGraficoPluginFijadas(formatearFecha) {
             )
         }
     }
+}
+
+// Radio de cada dividendo: mayor si comparte sitio con una compra o una venta, que se
+// pintan por encima.
+function assetGraficoRadiosDividendos(series) {
+    const sitio = (marca) => `${marca.indiceLinea}|${marca.y}`
+    const ocupados = new Set([...series.compras, ...series.ventas].map(sitio))
+    return series.dividendos.map((marca) =>
+        ocupados.has(sitio(marca)) ? ASSET_GRAFICO_RADIO_ANILLO : ASSET_GRAFICO_RADIO_PUNTO
+    )
+}
+
+/**
+ * Deja en el eje vertical solo el hueco que ocupan las cifras del máximo y el mínimo.
+ *
+ * Es el `afterDataLimits` del eje, que va con `bounds: "data"`: por defecto Chart.js
+ * alarga el eje hasta la siguiente cifra redonda y dejaba una franja vacía entre la
+ * cabecera y la línea. No toca el rango que fija el usuario al arrastrar.
+ *
+ * @param {object} escala Eje vertical de Chart.js, lineal o logarítmico.
+ */
+function assetGraficoMargenEjeY(escala) {
+    const { min, max, options, type } = escala
+    if (Number.isFinite(options?.min) || Number.isFinite(options?.max)) return
+    const alto = escala.maxHeight || escala.height || 0
+    const libre = alto - ASSET_GRAFICO_MARGEN_Y_ARRIBA - ASSET_GRAFICO_MARGEN_Y_ABAJO
+    if (!(max > min) || libre <= 0) return
+    const logaritmica = type === "logarithmic"
+    if (logaritmica && min <= 0) return
+    const ida = logaritmica ? Math.log : (valor) => valor
+    const vuelta = logaritmica ? Math.exp : (valor) => valor
+    const porPixel = (ida(max) - ida(min)) / libre
+    escala.min = vuelta(ida(min) - porPixel * ASSET_GRAFICO_MARGEN_Y_ABAJO)
+    escala.max = vuelta(ida(max) + porPixel * ASSET_GRAFICO_MARGEN_Y_ARRIBA)
 }
 
 /**
@@ -1602,7 +1779,8 @@ function assetGraficoDibujar() {
     )
     const encuadre = assetGraficoEncuadre(completos, _assetGraficoVentana)
     _assetGraficoVisibles = assetGraficoRecortarTs(completos, encuadre)
-    const series = assetGraficoSeries(completos, vista, unidad, encuadre)
+    const eje = assetGraficoEjeContinuo(completos.puntos)
+    const series = assetGraficoSeriesEnEje(assetGraficoSeries(completos, vista, unidad, encuadre), eje)
     assetGraficoEscribir("assetGraficoEtiqueta", assetGraficoEtiquetaVista(vista))
 
     if (!series.ultimo || series.trazables < 2) {
@@ -1658,6 +1836,14 @@ function assetGraficoDibujar() {
                     "Ventas",
                     color("--graficoVenta"),
                     fondo
+                ),
+                // El último: Chart.js pinta encima los primeros datasets.
+                assetGraficoDatasetMarcas(
+                    usaVelas ? series.dividendos.map(assetGraficoEnVela) : series.dividendos,
+                    "Dividendos",
+                    color("--graficoDividendo"),
+                    fondo,
+                    assetGraficoRadiosDividendos(series)
                 )
             ]
         },
@@ -1665,8 +1851,7 @@ function assetGraficoDibujar() {
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
-            // Por encima y por debajo queda sitio para escribir el máximo y el mínimo.
-            layout: { padding: { top: 24, bottom: 8, left: 8 } },
+            layout: { padding: { top: 4, bottom: 8, left: 8 } },
             interaction: { mode: ASSET_GRAFICO_MODO, intersect: false },
             onClick: (evento, _elementos, chart) => assetGraficoAlternarFijada(chart, evento),
             scales: {
@@ -1681,15 +1866,21 @@ function assetGraficoDibujar() {
                         color: colorTexto,
                         maxTicksLimit: 7,
                         maxRotation: 0,
+                        // Las posiciones son velas enteras; en segundos no cambia nada.
+                        precision: 0,
                         // Con el tramo que se ve ahora, que cambia al alejar o acercar.
                         callback(valor) {
-                            return assetGraficoFormatearEje(valor, this.max - this.min)
+                            return assetGraficoFormatearEje(
+                                eje.aTiempo(valor),
+                                eje.aTiempo(this.max) - eje.aTiempo(this.min)
+                            )
                         }
                     }
                 },
                 y: {
                     position: "right",
-                    grace: "12%",
+                    bounds: "data",
+                    afterDataLimits: assetGraficoMargenEjeY,
                     // El eje se calcula con los cierres: sin esto las mechas se saldrían.
                     ...(usaVelas && extremos
                         ? { suggestedMin: extremos.minimo.y, suggestedMax: extremos.maximo.y }
@@ -1720,7 +1911,7 @@ function assetGraficoDibujar() {
                     // El orden del array de la interacción pone primero la línea.
                     callbacks: {
                         title: (items) => {
-                            const ts = items[0]?.raw?.x
+                            const ts = items[0]?.raw?.ts
                             return ts ? assetGraficoFormatearFecha(ts, assetGraficoConHora(rango)) : ""
                         },
                         label: (contexto) => assetGraficoEtiquetasTooltip(contexto, vista, unidad, usaVelas)

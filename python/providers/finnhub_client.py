@@ -400,6 +400,11 @@ def fetchQuote(symbol, apiKey, timeout=None):
 # {(origen, destino): (instante, tipo)}: último tipo obtenido de cada par. Sirve
 # a la vez de caché con vigencia y de respaldo si el proveedor deja de contestar.
 _exchangeRateCache = {}
+# {(origen, destino): (instante, mensaje)}: último fallo de cada par. Un intento
+# fallido agota los reintentos de dos servicios (segundos); sin recordarlo, los
+# pagaba cada petición, y las simultáneas en fila detrás del cerrojo del par.
+_exchangeRateFallos = {}
+_PAUSA_TRAS_FALLO_SEGUNDOS = 60
 _exchangeRateLocks = {}
 _exchangeRateGuard = threading.Lock()
 
@@ -419,6 +424,7 @@ def clearExchangeRateCache():
     """Vacía la caché de tipos de cambio (para tests y para forzar una lectura nueva)."""
     with _exchangeRateGuard:
         _exchangeRateCache.clear()
+        _exchangeRateFallos.clear()
 
 
 def fetchExchangeRate(sourceCurrency, targetCurrency, timeout=None):
@@ -429,7 +435,12 @@ def fetchExchangeRate(sourceCurrency, targetCurrency, timeout=None):
     durante `proveedores.cambio_vigencia_segundos`; si el proveedor falla se
     devuelve el último conocido mientras no pase de
     `proveedores.cambio_obsoleto_max_segundos`, en vez de dejar sin cambio a
-    pantallas enteras por un fallo transitorio. Los errores no se cachean.
+    pantallas enteras por un fallo transitorio.
+
+    Tras un fallo, ese par no se vuelve a pedir durante
+    `_PAUSA_TRAS_FALLO_SEGUNDOS`: se contesta al momento con el último tipo
+    conocido o, si no lo hay, con el mismo error. Con la vigencia a 0 no hay
+    caché ni pausa.
 
     Args:
         sourceCurrency: Divisa de origen.
@@ -453,25 +464,46 @@ def fetchExchangeRate(sourceCurrency, targetCurrency, timeout=None):
             return recordado[1]
         return None
 
+    def respaldo(error):
+        recordado = _exchangeRateCache.get(pair)
+        if recordado is not None and time.monotonic() - recordado[0] < settings.proveedorCambioObsoletoMax():
+            return recordado[1], None
+        return None, error
+
+    def enPausa():
+        fallo = _exchangeRateFallos.get(pair)
+        if fallo is not None and time.monotonic() - fallo[0] < _PAUSA_TRAS_FALLO_SEGUNDOS:
+            return fallo[1]
+        return None
+
     rate = fresco()
     if rate is not None:
         return rate, None
+    error = enPausa()
+    if error:
+        return respaldo(error)
 
     with _exchangeRateLock(pair):
         rate = fresco()
         if rate is not None:
             return rate, None
+        # Quien esperaba el cerrojo aprovecha también el fallo del primero.
+        error = enPausa()
+        if error:
+            return respaldo(error)
 
         rate, error = _requestExchangeRate(sourceCurrency, targetCurrency, timeout=timeout)
         if not error and rate:
             _exchangeRateCache[pair] = (time.monotonic(), rate)
+            _exchangeRateFallos.pop(pair, None)
             return rate, None
 
-        recordado = _exchangeRateCache.get(pair)
-        if recordado is not None and time.monotonic() - recordado[0] < settings.proveedorCambioObsoletoMax():
+        error = error or "El servicio de cambio de divisa no devolvió una respuesta válida"
+        _exchangeRateFallos[pair] = (time.monotonic(), error)
+        rate, errorFinal = respaldo(error)
+        if errorFinal is None:
             log.warning("[cambio] %s/%s: %s; se usa el último tipo conocido", pair[0], pair[1], error)
-            return recordado[1], None
-        return rate, error
+        return rate, errorFinal
 
 
 def _requestExchangeRate(sourceCurrency, targetCurrency, timeout=None):

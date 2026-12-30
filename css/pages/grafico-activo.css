@@ -5,6 +5,7 @@
        canvas los lee de aquí para no tener los colores repetidos en el JS. */
     --graficoCompra: #16a34a;
     --graficoVenta: #dc2626;
+    --graficoDividendo: #f59e0b;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -81,6 +82,13 @@
        ahí el eje de fechas y la leyenda quedaban por debajo del borde de la ventana. */
     height: calc(var(--vh, 1vh) * 52);
     min-height: 340px;
+}
+
+/* Iconos de línea y velas: el SVG no recibe el ratón para que el tooltip y el clic
+   sean siempre del botón. */
+.assetGraficoIconoTipo {
+    display: block;
+    pointer-events: none;
 }
 
 .assetGraficoAmpliarBtn {
@@ -227,6 +235,10 @@
 
 .assetGraficoPuntoVenta {
     background: var(--graficoVenta);
+}
+
+.assetGraficoPuntoDividendo {
+    background: var(--graficoDividendo);
 }
 
 .assetGraficoNota {

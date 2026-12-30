@@ -656,8 +656,9 @@ def _escribirBackup(*, automatico: bool) -> str:
     _limpiarTemporalesHuerfanos()
     if not automatico:
         # Solo en la copia manual. `_checkpointActiveDb` pasa por getDb(),
-        # que en su primera llamada aplica el esquema: la copia automática del
-        # arranque se hace justo antes de migrar y tiene que quedar sin migrar.
+        # que en su primera llamada aplica el esquema: con una migración
+        # pendiente, la copia automática del arranque se hace justo antes y
+        # tiene que quedar sin migrar.
         # No pierde nada por saltárselo: `_copiaTemporal` usa la API de backup
         # de SQLite, que ya lleva lo confirmado en el WAL.
         _checkpointActiveDb()

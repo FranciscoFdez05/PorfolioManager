@@ -50,7 +50,7 @@ def entorno(tmp_path, monkeypatch):
     monkeypatch.setattr(pm, "_LEGACY_DB", legacy)
     monkeypatch.setattr(pm, "_META_FILE", meta)
     # El backup de arranque escribe fuera de tmp_path; aquí no aporta nada.
-    monkeypatch.setattr("admin.backup_manager.runStartupBackup", lambda *a, **k: None)
+    monkeypatch.setattr("admin.backup_manager.prepararArranque", lambda *a, **k: None)
 
     return {"dir": directorio, "legacy": legacy, "meta": meta}
 

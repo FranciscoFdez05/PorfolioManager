@@ -1677,8 +1677,8 @@ function _buildDateTodayButton(input) {
 //
 // Uso: abrirCalendarioFecha(input, botonQueLoAbre)
 //
-// Opcional: `input.calendarioMarcas = (iso) => ["compra", "venta"]` señala los días
-// con esas operaciones (un punto verde y/o rojo bajo el número).
+// Opcional: `input.calendarioMarcas = (iso) => ["compra", "venta", "dividendo"]` señala los días
+// con esas operaciones (un punto verde y/o rojo bajo el número, y uno ámbar arriba).
 
 const _CALENDARIO_DIAS_SEMANA = ["L", "M", "X", "J", "V", "S", "D"]
 const _CALENDARIO_MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
@@ -1815,7 +1815,7 @@ function _calendarioVistaDias(estado) {
         const dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i)
         const iso = _calendarioIso(dia)
         const operaciones = input.calendarioMarcas?.(iso) || []
-        const nombresOperacion = { compra: "compra", venta: "venta" }
+        const nombresOperacion = { compra: "compra", venta: "venta", dividendo: "dividendo" }
         const textoOperaciones = operaciones
             .map((tipo) => nombresOperacion[tipo])
             .filter(Boolean)
@@ -1823,7 +1823,11 @@ function _calendarioVistaDias(estado) {
         return _calendarioBotonHtml({
             clase: "calPopupDia",
             datos: `data-fecha="${iso}"`,
-            texto: dia.getDate(),
+            texto:
+                dia.getDate() +
+                (operaciones.includes("dividendo")
+                    ? '<span class="calPopupPuntoDividendo" aria-hidden="true"></span>'
+                    : ""),
             etiqueta:
                 dia.toLocaleDateString(uiLocale(), { dateStyle: "full" }) +
                 (textoOperaciones ? `, con ${textoOperaciones}` : ""),

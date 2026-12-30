@@ -164,6 +164,22 @@ describe("initVistaPatrimonioLogic", () => {
         expect(document.querySelector("#vpDonutGastos .vpLeyenda").textContent).toContain("Sin gastos")
     })
 
+    it("la leyenda dice cuántos apuntes junta cada porción en el periodo", async () => {
+        conApi(() => ({ activos: lado, pasivos: lado, neto: 0, avisos: [] }))
+        await initVistaPatrimonioLogic()
+        const veces = (id, etiqueta) =>
+            document.querySelector(`#${id} [data-etiqueta="${etiqueta}"] .vpLeyendaVeces`).textContent
+        expect(veces("vpDonutGastos", "Mensualidades")).toBe("×3")
+        expect(veces("vpDonutGastos", "Comida")).toBe("×1")
+        expect(veces("vpDonutIngresos", "Recurrentes")).toBe("×2")
+
+        const periodo = document.getElementById("vpPeriodo")
+        periodo.value = "junio"
+        periodo.dispatchEvent(new Event("change"))
+        expect(veces("vpDonutGastos", "Mensualidades")).toBe("×2")
+        expect(veces("vpDonutIngresos", "Recurrentes")).toBe("×1")
+    })
+
     it("las tarjetas siguen el periodo y la tabla lo elige", async () => {
         conApi(() => ({ activos: lado, pasivos: lado, neto: 0, avisos: [] }))
         await initVistaPatrimonioLogic()

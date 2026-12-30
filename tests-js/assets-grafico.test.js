@@ -20,6 +20,7 @@ function datos(puntos, operaciones = [], segundosHueco = 1000) {
 }
 
 beforeAll(() => {
+    cargarScript("js/core/dom.js")
     cargarScript("js/core/shared-utils.js")
     cargarScript("js/cartera/assets-grafico.js")
 })
@@ -897,5 +898,110 @@ describe("margen a la derecha de la última vela", () => {
 
     it("sin dato final conocido deja el eje como está", () => {
         expect(window.assetGraficoMaxConMargen({ min: 0, max: 1000 }, undefined)).toBe(1000)
+    })
+})
+
+describe("dividendos cobrados", () => {
+    const serie = [punto(100, 200, 100, 20), punto(200, 300, 150, 25)]
+    const cobro = (indice, extra = {}) => ({
+        tipo: "dividendo",
+        indice,
+        fecha: "01-01-2026",
+        cantidad: 10,
+        precio: null,
+        precioEur: null,
+        divisa: "EUR",
+        importe: 2.3,
+        impuestos: 0.5,
+        porAccion: 0.28,
+        divisaPorAccion: "USD",
+        ...extra
+    })
+
+    it("van sobre la línea y aparte de las compras y las ventas", () => {
+        const series = window.assetGraficoSeries(datos(serie, [cobro(1)]), "precio", "eur")
+        expect(series.dividendos).toHaveLength(1)
+        expect(series.dividendos[0]).toMatchObject({ x: 200, y: 25, indiceLinea: 1 })
+        expect(series.compras).toHaveLength(0)
+        expect(series.dividendosVisibles).toHaveLength(1)
+    })
+
+    it("el que coincide con una compra se pinta mayor para que asome", () => {
+        const series = window.assetGraficoSeries(datos(serie, [operacion("compra", 0), cobro(0), cobro(1)]), "precio", "eur")
+        const [conCompra, solo] = window.assetGraficoRadiosDividendos(series)
+        expect(conCompra).toBeGreaterThan(solo)
+    })
+
+    it("el detalle da lo cobrado, las acciones y los impuestos", () => {
+        const lineas = window.assetGraficoLineasOperacion(cobro(0), "acciones", 1000)
+        expect(lineas).toHaveLength(3)
+        expect(lineas[0]).toMatch(/^Dividendo: 2,30/)
+        expect(lineas[1]).toMatch(/^Acciones: 10.* a 0,28\D*$/)
+        expect(lineas[2]).toMatch(/^Impuestos: 0,50/)
+    })
+
+    it("sin importes apuntados no inventa ninguno", () => {
+        const vacio = cobro(0, { cantidad: null, importe: null, impuestos: null, porAccion: null, reinvertido: true })
+        expect(window.assetGraficoLineasOperacion(vacio, "acciones", 1000)).toEqual(["Dividendo reinvertido"])
+    })
+})
+
+describe("margen del eje vertical", () => {
+    it("deja el mismo hueco en píxeles en lineal y en logarítmica", () => {
+        const lineal = { type: "linear", min: 100, max: 200, maxHeight: 452, options: {} }
+        window.assetGraficoMargenEjeY(lineal)
+        expect(lineal.min).toBeCloseTo(93)
+        expect(lineal.max).toBeCloseTo(206)
+        const log = { type: "logarithmic", min: 100, max: 200, maxHeight: 452, options: {} }
+        window.assetGraficoMargenEjeY(log)
+        const total = Math.log(log.max / log.min)
+        expect((Math.log(log.max / 200) / total) * 452).toBeCloseTo(24)
+    })
+
+    it("respeta el rango que ha fijado el usuario", () => {
+        const escala = { type: "linear", min: 1, max: 2, maxHeight: 400, options: { min: 1, max: 2 } }
+        window.assetGraficoMargenEjeY(escala)
+        expect(escala).toMatchObject({ min: 1, max: 2 })
+    })
+})
+
+describe("eje sin mercado cerrado", () => {
+    const hora = 3600
+    // Viernes, lunes y martes: 72 h y 24 h entre velas.
+    const velas = [0, 72 * hora, 96 * hora].map((ts) => ({ ...punto(ts, 1, 1, 10), apertura: 10, maximo: 11, minimo: 9 }))
+
+    it("todas las velas quedan a la misma distancia y se puede volver al instante", () => {
+        const eje = window.assetGraficoEjeContinuo(velas)
+        expect(velas.map((vela) => eje.aX(vela.ts))).toEqual([0, 1, 2])
+        ;[-hora, 0, 40 * hora, 72 * hora, 96 * hora, 120 * hora].forEach((ts) =>
+            expect(eje.aTiempo(eje.aX(ts))).toBeCloseTo(ts)
+        )
+    })
+
+    it("sin velas el eje es el tiempo", () => {
+        const eje = window.assetGraficoEjeContinuo([punto(100, 1, 1, 1), punto(900, 1, 1, 1)])
+        expect([eje.aX(500), eje.aTiempo(500)]).toEqual([500, 500])
+    })
+
+    it("mueve línea, marcas y límites y conserva el instante de cada uno", () => {
+        const series = window.assetGraficoSeriesEnEje(
+            window.assetGraficoSeries(datos(velas, [operacion("compra", 1)], 1e9), "precio", "eur"),
+            window.assetGraficoEjeContinuo(velas)
+        )
+        expect(series.linea.map((p) => p.x)).toEqual([0, 1, 2])
+        expect(series.compras[0]).toMatchObject({ x: 1, ts: 72 * hora })
+        expect(series.limitesX).toEqual({ min: 0, max: 2 })
+    })
+})
+
+describe("botones de línea y velas", () => {
+    it("llevan icono y su nombre sale en el tooltip", () => {
+        const opcion = { clave: "velas", etiqueta: "Velas", icono: "<path/>" }
+        document.body.innerHTML = window.assetGraficoSelector("tipo", [opcion], "velas")
+        const boton = document.querySelector("[data-grafico-tipo]")
+        expect(boton.querySelector("svg")).not.toBeNull()
+        expect(boton.textContent).toBe("")
+        expect(boton.title).toBe("Velas")
+        expect(boton.getAttribute("aria-label")).toBe("Velas")
     })
 })

@@ -10,7 +10,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-	<a href="https://github.com/FranciscoFdez05/PorfolioManager/releases/latest"><img src="https://img.shields.io/badge/version-6.8.0-3DDC97" alt="Version 6.8.0" /></a>
+	<a href="https://github.com/FranciscoFdez05/PorfolioManager/releases/latest"><img src="https://img.shields.io/badge/version-6.9.0-3DDC97" alt="Version 6.9.0" /></a>
 	<a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/FranciscoFdez05/PorfolioManager/ci.yml?branch=main&label=CI&logo=github" alt="CI status" /></a>
 	<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0 license" /></a>
 </p>
@@ -35,7 +35,7 @@ Self-hosted web app to keep track of a personal investment portfolio, everyday f
 
 ## ✨ Features ✨
 
-- **Portfolio:** summary, a page per asset with average price, performance split into asset effect and currency effect, and investment plans.
+- **Portfolio:** summary, a page per asset with average price, performance split into asset effect and currency effect, a chart with your purchases, sales and dividends, and investment plans.
 - **Finances:** expenses, income, recurring income with extra payments, monthly payments, accounts, dividends, fixed income, bonds, mortgages, financed purchases and microloans.
 - **Spanish taxation:** sales with FIFO, the two-month rule and loss offsetting; mergers and share exchanges that keep each lot's cost and date; annual report in CSV and HTML.
 - **Metrics:** TWR, XIRR, drawdown, volatility and comparison against indices.

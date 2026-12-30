@@ -35,7 +35,10 @@ def test_sin_fecha_de_inicio_no_cambia_nada(conn):
     }
 
 
-def test_solo_cuenta_lo_posterior_al_inicio(conn):
+_FLUJOS = ("entradas", "salidas", "comisiones", "intereses", "dividendos")
+
+
+def test_el_saldo_solo_lo_cambia_lo_posterior_al_inicio(conn):
     from stores.cuentas_store import reiniciarCuentas
 
     # Banco tenía 500 al terminar el 01-03-2026. Después, hasta HOY (20-03),
@@ -45,10 +48,24 @@ def test_solo_cuenta_lo_posterior_al_inicio(conn):
     reiniciarCuentas("01-03-2026", {"banco": "500"})
 
     banco = _saldos(conn)["banco"]
-    assert banco["inicial"] == Decimal("500")
-    assert banco["entradas"] == Decimal("10")
-    assert banco["salidas"] == Decimal(0)
     assert banco["saldo"] == Decimal("510")
+
+
+@pytest.mark.parametrize("fecha", ["31-12-2025", "15-02-2026", "20-03-2026"])
+def test_reiniciar_solo_cambia_el_saldo(conn, fecha):
+    from stores.cuentas_historico import gastosPorCategoria
+    from stores.cuentas_store import reiniciarCuentas
+
+    antes = _saldos(conn)
+    gastos = gastosPorCategoria(datetime.date(2026, 1, 1), conn, HOY)
+    reiniciarCuentas(fecha, dict.fromkeys(antes, "777"))
+    despues = _saldos(conn)
+
+    for cuentaId, datos in despues.items():
+        assert {c: datos[c] for c in _FLUJOS} == {c: antes[cuentaId][c] for c in _FLUJOS}, cuentaId
+        neto = datos["entradas"] - datos["salidas"] - datos["comisiones"] + datos["intereses"] + datos["dividendos"]
+        assert datos["inicial"] + neto == datos["saldo"], cuentaId
+    assert gastosPorCategoria(datetime.date(2026, 1, 1), conn, HOY) == gastos
 
 
 def test_el_inicio_de_una_cuenta_no_toca_a_las_demas(conn):
@@ -62,17 +79,34 @@ def test_el_inicio_de_una_cuenta_no_toca_a_las_demas(conn):
         assert despues[cuentaId] == antes[cuentaId], cuentaId
 
 
-def test_intereses_y_dividendos_anteriores_no_cuentan(conn):
+def test_intereses_y_dividendos_anteriores_no_cambian_el_saldo(conn):
     from stores.cuentas_store import reiniciarCuentas
 
     reiniciarCuentas("28-02-2026", {"ahorro": "0", "broker": "0"})
-    resultado = _saldos(conn)
+    resultado = _saldos(conn, hoy=datetime.date(2026, 2, 28))
 
-    # Ahorro: solo el interés de «03-2026» (día 1 de marzo): 20 - 3,80.
-    assert resultado["ahorro"]["intereses"] == Decimal("16.20")
-    # Broker: el dividendo del 10-03 va a la cuenta de dividendos (broker);
-    # el del 05-01 ya no cuenta.
-    assert resultado["broker"]["dividendos"] == Decimal("8.25")
+    # El interés y el dividendo de antes salen en el desglose, pero ya están en el 0.
+    assert resultado["ahorro"]["intereses"] > 0
+    assert resultado["broker"]["dividendos"] > 0
+    assert resultado["ahorro"]["saldo"] == resultado["broker"]["saldo"] == 0
+
+
+@pytest.mark.parametrize(("fecha", "suma"), [("03-2026", "0"), ("15-03-2026", "0"), ("16-03-2026", "7")])
+def test_apuntar_despues_un_interes_o_dividendo_anterior_no_sube_el_saldo(conn, fecha, suma):
+    from stores.cuentas_store import reiniciarCuentas
+
+    reiniciarCuentas("15-03-2026", {"ahorro": "1000", "broker": "1000"})
+    antes = _saldos(conn)
+    conn.execute("INSERT INTO intereses_v2 (cuenta_id, fecha, acumulado) VALUES ('rem', ?, '7')", (fecha,))
+    conn.execute(
+        "INSERT INTO dividendos (fecha, instrumento, total, moneda_total, cuenta) VALUES (?, 'X', '7', 'EUR', 'broker')",
+        (fecha,),
+    )
+    despues = _saldos(conn)
+
+    for cuentaId, campo in (("ahorro", "intereses"), ("broker", "dividendos")):
+        assert despues[cuentaId][campo] == antes[cuentaId][campo] + 7
+        assert despues[cuentaId]["saldo"] == antes[cuentaId]["saldo"] + Decimal(suma)
 
 
 def _serie(conn, cuentaId, hoy=HOY):
@@ -260,16 +294,6 @@ def test_metricas_de_meses_anteriores_parten_del_saldo_real(conn):
     # que había entonces, desplazado solo por la diferencia con lo calculado.
     assert despues["inicial"] == antes["inicial"] + 100
     assert despues["rendimientos"] == antes["rendimientos"]
-
-
-def test_el_reinicio_no_cambia_la_ventana_cuentas(conn):
-    from stores.cuentas_store import reiniciarCuentas
-
-    # La ventana Cuentas sigue sin contar lo anterior al inicio.
-    reiniciarCuentas("15-02-2026", {"broker": "1000"})
-    broker = _saldos(conn, hoy=datetime.date(2026, 2, 15))["broker"]
-    assert broker["saldo"] == Decimal("1000")
-    assert broker["dividendos"] == Decimal(0)
 
 
 def test_la_migracion_42_anade_la_columna(tempDb):
