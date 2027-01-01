@@ -141,10 +141,9 @@ function ahorroSerie(anio) {
 }
 
 /**
- * Años del selector: exactamente los que existen en Gastos o en Ingresos (los
- * que se crean allí con «Añadir año»), del más reciente al más antiguo, sin
- * huecos inventados. Sin ninguno, el año en curso, para que la página no
- * quede vacía.
+ * Años del selector: el año en curso y los que existen en Gastos o en Ingresos
+ * (los que se crean allí con «Añadir año»), del más reciente al más antiguo,
+ * sin huecos inventados.
  * @returns {string[]}
  */
 function ahorroAniosDisponibles() {
@@ -153,7 +152,7 @@ function ahorroAniosDisponibles() {
             /^\d{4}$/.test(a)
         )
     )
-    if (!anios.size) anios.add(String(new Date().getFullYear()))
+    anios.add(String(new Date().getFullYear()))
     return [...anios].sort((a, b) => Number(b) - Number(a))
 }
 

@@ -22,6 +22,40 @@ decide cómo se deshace la actualización:
 
 ---
 
+## [7.0.0] — 2027-01-01
+
+El cambio de año se hace solo: el año nuevo sale en los selectores y hereda las
+mensualidades y los ingresos recurrentes. Vista patrimonio permite ver años anteriores.
+
+**Esquema de base de datos:** no lo toca (sigue en el **44**).
+
+**Al actualizar:** nada que hacer. La primera vez que abras la aplicación, si el año en
+curso todavía no tiene mensualidades o ingresos recurrentes propios, se copian los del
+último año que tengas. Si no quieres alguno, bórralo y no volverá a aparecer.
+
+### Cambiado
+
+- **El año en curso sale siempre en los selectores** de Gastos, Ingresos, Ventas, Ahorro,
+  Staking y Earn, aunque todavía no tenga nada apuntado. Antes, en enero había que crearlo
+  con «Añadir año» o apuntar algo en él.
+- **Borrar el año en curso en Gastos, Ingresos o Ventas lo deja vacío**, y sigue en el
+  selector para volver a usarlo.
+- **El informe en PDF de Vista patrimonio es el del año que estés viendo**, igual que el
+  CSV de los meses.
+
+### Añadido
+
+- **Las mensualidades y los ingresos recurrentes pasan solos al año nuevo.** Al abrir la
+  aplicación se copian los del año anterior más cercano y un aviso dice cuántos. Se hace
+  una sola vez por año en cada portfolio, no toca un año que ya tenga los suyos y conserva
+  los gastos que ya hubiera, por ejemplo los del Atajo de iOS. Las cuotas de las deudas no
+  se duplican: las sigue poniendo la aplicación.
+- **Selector de año en Vista patrimonio.** Cambia las tarjetas, los gráficos de gastos e
+  ingresos, la evolución, los popups y las descargas; un año pasado se ve entero. El
+  patrimonio y los próximos cobros y pagos son siempre los de hoy.
+
+---
+
 ## [6.9.0] — 2026-12-30
 
 Los dividendos salen en el gráfico de cada activo, el eje de fechas se salta el mercado

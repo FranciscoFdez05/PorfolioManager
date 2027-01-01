@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, jsonify
 
 from core.cache_foto import CachePorFoto
 from core.db import getDb
-from core.validation import jsonBody
+from core.validation import conAnioEnCurso, jsonBody
 from stores import revisiones
 from stores.gastos_store import (
     createDefaultGastosYear,
@@ -26,9 +26,9 @@ _cacheTodos = CachePorFoto(maxEntradas=1)
 
 @gastosBp.route("/api/gastos", methods=["GET"])
 def getGastosYears():
-    # Sin ningún año se ofrece el actual sin crearlo: la lectura no escribe, y
+    # El año en curso se ofrece siempre, sin crearlo: la lectura no escribe, y
     # el año se guarda la primera vez que el usuario guarda.
-    years = listGastosYears() or [str(date.today().year)]
+    years = conAnioEnCurso(listGastosYears())
 
     return jsonify({"years": years})
 
@@ -88,11 +88,11 @@ def getGastosTodos():
 def getGastosYear(year):
     data = readGastosYear(year)
 
-    if data is None and not listGastosYears() and normalizeYear(year) == str(date.today().year):
-        # El año actual de una cartera sin gastos: vacío, sin persistirlo.
+    if data is None and normalizeYear(year) == str(date.today().year):
+        # El año en curso todavía sin guardar: vacío, sin persistirlo.
         data = createDefaultGastosYear(year)
         data["gastosTipos"] = readGastosTypes()
-        data["revision"] = 0
+        data["revision"] = revisiones.actual("gastos", data["year"])
 
     if data is None:
         return jsonify({"ok": False, "error": "Año no encontrado"}), 404
@@ -130,14 +130,8 @@ def deleteGastosYear(year):
     if not normalizedYear:
         return jsonify({"ok": False, "error": "Año inválido"}), 400
 
-    if not borrarAnioGastos(normalizedYear):
+    # El año en curso se ofrece aunque no esté guardado: borrarlo vacío no es un error.
+    if not borrarAnioGastos(normalizedYear) and normalizedYear != str(date.today().year):
         return jsonify({"ok": False, "error": "Año no encontrado"}), 404
 
-    remainingYears = listGastosYears()
-
-    if not remainingYears:
-        actual = str(date.today().year)
-        writeGastosYear(actual, createDefaultGastosYear(actual))
-        remainingYears = [actual]
-
-    return jsonify({"ok": True, "years": remainingYears})
+    return jsonify({"ok": True, "years": conAnioEnCurso(listGastosYears())})

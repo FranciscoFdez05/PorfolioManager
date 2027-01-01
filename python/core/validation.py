@@ -10,6 +10,8 @@ Todas las funciones son puras y no dependen de Flask salvo `jsonBody`, para
 poder testearlas sin contexto de petición.
 """
 
+from datetime import date
+
 from core import dinero
 from core.errors import ValidationError
 
@@ -30,6 +32,15 @@ def normalizeYear(yearValue):
     if not text.isdigit() or len(text) != 4:
         return None
     return text
+
+
+def conAnioEnCurso(years) -> list[str]:
+    """Los años dados más el actual, de más antiguo a más reciente.
+
+    Al cambiar de año el nuevo tiene que salir solo en los selectores, sin
+    esperar a que alguien guarde algo en él.
+    """
+    return sorted({*years, str(date.today().year)})
 
 
 def jsonBody(required=True) -> dict:

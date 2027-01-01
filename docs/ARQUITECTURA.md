@@ -201,6 +201,7 @@ Dos nombres engañan: la página «Fundamentales» es `noticias-activos.js` y la
 | Un proveedor de cotizaciones | cliente en `providers/`; `_FETCHERS` en `stores/market_data.py`; `ALLOWED_MARKET_PROVIDERS` en `asset_utils.py`; `providers/estado.py`; `core/proveedores_pausados.py`; `fundamentales_proveedor.py` |
 | Una red de wallets | `REDES` en `core/cripto_direcciones.py` y un lector en `blockchain_clients.py` (`lectorPara`) |
 | Gastos o ingresos | `stores/gastos_store.py` o `ingresos_store.py`; `js/finanzas/gastos.js` o `ingresos.js` |
+| Lo que pasa al cambiar de año | `conAnioEnCurso` en `core/validation.py` (selectores) y `js/core/anio-nuevo.js` (hereda mensualidades y recurrentes) |
 | Saldos de las cuentas | `stores/cuentas_store.py`; su evolución, `cuentas_historico.py` |
 | Cuotas de deudas en Mensualidades | `stores/deudas_mensualidades.py` |
 | Unir conceptos parecidos | `js/core/conceptos.js` |

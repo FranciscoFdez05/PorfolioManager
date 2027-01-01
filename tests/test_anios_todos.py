@@ -1,5 +1,7 @@
 """`/api/gastos/todos` e `/api/ingresos/todos`: lo mismo que pedir año a año."""
 
+from datetime import date
+
 import pytest
 
 
@@ -39,8 +41,10 @@ def testCadaAnioCoincideConLaPeticionIndividual(cliente, recurso):
     todos = client.get(f"/api/{recurso}/todos").get_json()["years"]
     anios = client.get(f"/api/{recurso}").get_json()["years"]
 
-    assert sorted(todos) == sorted(anios) == ["2024", "2025", "2026"]
-    for year in anios:
+    assert sorted(todos) == ["2024", "2025", "2026"]
+    # La lista añade el año en curso aunque todavía no esté guardado.
+    assert set(anios) == {*todos, str(date.today().year)}
+    for year in todos:
         assert todos[year] == client.get(f"/api/{recurso}/{year}").get_json()
 
 

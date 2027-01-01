@@ -178,11 +178,12 @@ def testUnaTransferenciaMueveElSaldoDeLasDosCuentas(cliente):
 
 def testUnaTransferenciaNoEsUnGastoNiUnIngreso(cliente):
     client, cabeceras = cliente
+    actual = str(datetime.date.today().year)
     _transferir(client, cabeceras, "banco", "ahorro", "1000")
 
-    assert client.get("/api/gastos").get_json()["years"] == ["2026"]  # solo el año por defecto
-    assert client.get("/api/gastos/2026").get_json()["months"]["marzo"]["rows"] == []
-    assert client.get("/api/ingresos/2026").get_json()["months"]["marzo"]["rows"] == []
+    assert client.get("/api/gastos").get_json()["years"] == [actual]  # solo el año en curso
+    assert client.get(f"/api/gastos/{actual}").get_json()["months"]["marzo"]["rows"] == []
+    assert client.get(f"/api/ingresos/{actual}").get_json()["months"]["marzo"]["rows"] == []
 
 
 @pytest.mark.parametrize(

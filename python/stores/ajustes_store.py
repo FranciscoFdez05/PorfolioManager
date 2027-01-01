@@ -86,6 +86,9 @@ _PORTFOLIO_DEFAULTS = {
     "gastosHiddenTipos": [],
     "gastosHiddenMensualidades": [],
     "gastosMostrarPausadas": False,
+    # Último año al que se pasaron solas las mensualidades y los ingresos
+    # recurrentes (js/core/anio-nuevo.js): si el usuario los borra, no vuelven.
+    "anioHeredado": "",
     "metricasActivosHidden": [],
     "metricasDisplayType": "doughnut",
     "metricasDistMetric": "netoActualEur",

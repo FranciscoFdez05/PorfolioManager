@@ -447,6 +447,7 @@ async function loadGlobalSettings() {
             window._gastosHiddenTipos = data.gastosHiddenTipos ?? []
             window._gastosHiddenMensualidades = data.gastosHiddenMensualidades ?? []
             window._gastosMostrarPausadas = data.gastosMostrarPausadas ?? false
+            window._anioHeredado = data.anioHeredado ?? ""
             window._metricasActivosHidden = data.metricasActivosHidden ?? []
             window._metricasSectionsCollapsed = data.metricasSectionsCollapsed ?? []
             window._topMetricsConfig = data.topMetricsConfig ?? {}
@@ -1352,6 +1353,8 @@ async function loadPage(page, contentArea = document.getElementById("dynamicCont
                 window.flushPendingPageChanges = null
             }
         }
+
+        await prepararAnioEnCurso()
 
         // Sin "no-store": el servidor ya manda estos fragmentos con
         // Cache-Control: no-cache (ETag/Last-Modified), así que el navegador

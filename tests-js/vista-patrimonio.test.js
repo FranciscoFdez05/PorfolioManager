@@ -198,6 +198,74 @@ describe("initVistaPatrimonioLogic", () => {
         expect(document.getElementById("vpPeriodo").value).toBe("anio")
     })
 
+    describe("años anteriores", () => {
+        const GASTOS_2025 = {
+            months: { diciembre: { rows: [{ fecha: "02-12-2025", nombre: "Regalo", tipo: "Ocio", cantidad: "75,00" }] } }
+        }
+        const elegirAnio = (valor) => {
+            const select = document.getElementById("vpAnio")
+            select.value = valor
+            select.dispatchEvent(new Event("change"))
+        }
+        const titulo = () => document.getElementById("vpMesesTitulo").textContent
+
+        beforeEach(async () => {
+            vi.stubGlobal("Api", {
+                get: vi.fn(async (url) => {
+                    if (url === "/api/patrimonio") return { activos: lado, pasivos: lado, neto: 0, avisos: [] }
+                    if (url === "/api/gastos") return { years: ["2024", "2025", "2026", "2027"] }
+                    if (url === "/api/ingresos") return { years: ["2026"] }
+                    if (url === "/api/gastos/2025") return GASTOS_2025
+                    if (url === "/api/ingresos/2025") throw Object.assign(new Error("no existe"), { status: 404 })
+                    if (url.endsWith("/2024")) throw new Error("sin conexión")
+                    return url.includes("gastos") ? GASTOS : INGRESOS
+                })
+            })
+            await initVistaPatrimonioLogic()
+        })
+
+        it("ofrece el actual y los anteriores, sin los futuros", () => {
+            const opciones = [...document.getElementById("vpAnio").options].map((o) => o.value)
+            expect(opciones).toEqual(["2026", "2025", "2024"])
+            expect(document.getElementById("vpAnio").value).toBe("2026")
+        })
+
+        it("un año pasado sale entero y se puede volver al actual", async () => {
+            elegirAnio("2025")
+            await vi.waitFor(() => expect(titulo()).toContain("2025"))
+            expect(document.querySelectorAll("#vpMeses tr")).toHaveLength(12)
+            expect(document.getElementById("vpTarjetas").textContent).toContain("Gastos de 2025")
+            expect(document.querySelector("#vpDonutGastos .vpDonutValor").textContent).toBe(formatEuro(75))
+            expect(document.getElementById("vpPeriodo").options[0].textContent).toBe("Todo 2025")
+            elegirAnio("2026")
+            await vi.waitFor(() => expect(titulo()).toContain("2026"))
+            expect(document.querySelectorAll("#vpMeses tr")).toHaveLength(6)
+        })
+
+        it("conserva el mes elegido solo si el otro año lo tiene", async () => {
+            elegirAnio("2025")
+            await vi.waitFor(() => expect(titulo()).toContain("2025"))
+            document.getElementById("vpPeriodo").value = "diciembre"
+            elegirAnio("2026")
+            await vi.waitFor(() => expect(titulo()).toContain("2026"))
+            expect(document.getElementById("vpPeriodo").value).toBe(VP_ANIO)
+        })
+
+        it("si el año no carga, avisa y se queda en el que estaba", async () => {
+            elegirAnio("2024")
+            await vi.waitFor(() => expect(document.getElementById("vpError").textContent).toContain("sin conexión"))
+            expect(document.getElementById("vpAnio").value).toBe("2026")
+            expect(titulo()).toContain("2026")
+        })
+
+        it("si se cambia de idea mientras carga, manda la última elección", async () => {
+            elegirAnio("2025")
+            elegirAnio("2026")
+            await vi.advanceTimersByTimeAsync(10)
+            expect(titulo()).toContain("2026")
+        })
+    })
+
     it("si falla el neto sigue enseñando ingresos y gastos", async () => {
         conApi(() => Promise.reject(new Error("fallo")))
         await initVistaPatrimonioLogic()

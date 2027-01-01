@@ -4,7 +4,7 @@ from flask import Blueprint, current_app, jsonify
 
 from core.cache_foto import CachePorFoto
 from core.db import getDb
-from core.validation import jsonBody
+from core.validation import conAnioEnCurso, jsonBody
 from stores import revisiones
 from stores.ingresos_store import (
     createDefaultIngresosYear,
@@ -26,8 +26,8 @@ _cacheTodos = CachePorFoto(maxEntradas=1)
 
 @ingresosBp.route("/api/ingresos", methods=["GET"])
 def getIngresosYears():
-    # Sin ningún año se ofrece el actual sin crearlo: la lectura no escribe.
-    years = listIngresosYears() or [str(date.today().year)]
+    # El año en curso se ofrece siempre, sin crearlo: la lectura no escribe.
+    years = conAnioEnCurso(listIngresosYears())
 
     return jsonify({"years": years})
 
@@ -129,14 +129,8 @@ def deleteIngresosYear(year):
     if not normalizedYear:
         return jsonify({"ok": False, "error": "Año inválido"}), 400
 
-    if not borrarAnioIngresos(normalizedYear):
+    # El año en curso se ofrece aunque no esté guardado: borrarlo vacío no es un error.
+    if not borrarAnioIngresos(normalizedYear) and normalizedYear != str(date.today().year):
         return jsonify({"ok": False, "error": "Año no encontrado"}), 404
 
-    remainingYears = listIngresosYears()
-
-    if not remainingYears:
-        actual = str(date.today().year)
-        writeIngresosYear(actual, createDefaultIngresosYear(actual))
-        remainingYears = [actual]
-
-    return jsonify({"ok": True, "years": remainingYears})
+    return jsonify({"ok": True, "years": conAnioEnCurso(listIngresosYears())})

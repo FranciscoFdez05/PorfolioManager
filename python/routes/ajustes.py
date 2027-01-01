@@ -34,7 +34,7 @@ from core.errors import ValidationError, registrarFalloEscritura
 from core.escritura import escribirJsonAtomico, temporalPara
 from core.paths import AJUSTES_JSON as _AJUSTES_JSON, API_DIR as _API_DIR, JSON_DIR
 from core.secret_store import readSecretLines, writeSecretLines
-from core.validation import jsonBody
+from core.validation import jsonBody, normalizeYear
 from providers import estado as estadoProveedores
 from providers.api_stats import getTodayStats, olvidarApiResult
 from providers.blockchain_clients import ESTADO_BNB, ESTADO_ETHERSCAN
@@ -221,6 +221,7 @@ def getSettings():
         "gastosHiddenTipos":        pcfg.get("gastosHiddenTipos") or [],
         "gastosHiddenMensualidades": pcfg.get("gastosHiddenMensualidades") or [],
         "gastosMostrarPausadas":    bool(pcfg.get("gastosMostrarPausadas", False)),
+        "anioHeredado":             pcfg.get("anioHeredado") or "",
         "metricasActivosHidden":    pcfg.get("metricasActivosHidden") or [],
         "metricasDisplayType":      pcfg.get("metricasDisplayType") or "doughnut",
         "metricasDistMetric":       pcfg.get("metricasDistMetric") or "netoActualEur",
@@ -847,6 +848,7 @@ _NORMALIZADORES_PORTFOLIO = {
     "metricasActivosHidden": _listaDeTextos,
     "metricasSectionsCollapsed": _listaDeTextos,
     "gastosMostrarPausadas": _booleano,
+    "anioHeredado": lambda valor, _cfg: normalizeYear(valor) or _SIN_CAMBIO,
     "topMetricsConfig": _mapaBooleanos(),
     "modulosConfig": _mapaBooleanos(_MODULOS),
     "moduloPrincipal": _moduloPrincipal,

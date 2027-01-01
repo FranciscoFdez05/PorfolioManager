@@ -3,7 +3,7 @@ from datetime import date
 from flask import Blueprint, Response, g, jsonify
 
 from core import csp, fiscal_es, informe_renta, settings
-from core.validation import jsonBody
+from core.validation import conAnioEnCurso, jsonBody
 from stores import revisiones, ventas_fifo
 from stores.gastos_store import normalizeYear
 from stores.ventas_store import (
@@ -23,9 +23,9 @@ ventasBp = Blueprint("ventas", __name__)
 
 @ventasBp.route("/api/ventas", methods=["GET"])
 def getVentas():
-    # Sin ningún ejercicio se ofrece el actual sin crearlo: la lectura no
+    # El ejercicio en curso se ofrece siempre, sin crearlo: la lectura no
     # escribe, y el año se guarda la primera vez que el usuario guarda.
-    years = listVentasYears() or [str(date.today().year)]
+    years = conAnioEnCurso(listVentasYears())
     # Un solo cálculo para todo: el FIFO es global y recalcularlo por año
     # daría, además de lento, resultados distintos según el orden de lectura.
     calculo = ventas_fifo.calcularTodo()
@@ -61,9 +61,10 @@ def createVentasYear():
 def getVentasYear(year):
     data = readVentasYear(year)
 
-    if data is None and not listVentasYears() and normalizeYear(year) == str(date.today().year):
-        # El ejercicio actual de una cartera sin ventas: vacío, sin persistirlo.
-        data = {**createDefaultVentasYear(year), "resumen": None, "incidencias": [], "revision": 0}
+    if data is None and normalizeYear(year) == str(date.today().year):
+        # El ejercicio en curso todavía sin guardar: vacío, sin persistirlo.
+        data = {**createDefaultVentasYear(year), "resumen": None, "incidencias": [],
+                "revision": revisiones.actual("ventas", normalizeYear(year))}
 
     if data is None:
         return jsonify({"ok": False, "error": "Año no encontrado"}), 404
@@ -177,14 +178,8 @@ def deleteVentasYear(year):
     if not normalizedYear:
         return jsonify({"ok": False, "error": "Año inválido"}), 400
 
-    if not borrarAnioVentas(normalizedYear):
+    # El año en curso se ofrece aunque no esté guardado: borrarlo vacío no es un error.
+    if not borrarAnioVentas(normalizedYear) and normalizedYear != str(date.today().year):
         return jsonify({"ok": False, "error": "Año no encontrado"}), 404
 
-    remainingYears = listVentasYears()
-
-    if not remainingYears:
-        actual = str(date.today().year)
-        writeVentasYear(actual, createDefaultVentasYear(actual))
-        remainingYears = [actual]
-
-    return jsonify({"ok": True, "years": remainingYears})
+    return jsonify({"ok": True, "years": conAnioEnCurso(listVentasYears())})

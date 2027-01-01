@@ -79,7 +79,8 @@ function parseEarnYear(fecha) {
 }
 
 function getEarnYears(rows) {
-    const years = new Set()
+    // El año en curso siempre está disponible, aunque aún no tenga filas.
+    const years = new Set([String(new Date().getFullYear())])
     rows.forEach((r) => {
         const y = parseEarnYear(r.fecha)
         if (y) years.add(y)

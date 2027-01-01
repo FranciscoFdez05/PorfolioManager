@@ -461,10 +461,74 @@ function vpPrepararPeriodo(meses, year) {
     if (!select) return
     // Abre con el año: a principio de mes el mes en curso apenas tiene apuntes.
     const opciones = [...meses].reverse().map((m) => [m.key, `${m.label} ${year}`])
+    const anterior = select.value
     select.innerHTML = [[VP_ANIO, `Todo ${year}`], ...opciones]
         .map(([valor, texto]) => `<option value="${valor}">${escapeHtml(texto)}</option>`)
         .join("")
+    // Al cambiar de año se sigue en el mismo mes, si ese año lo tiene.
+    select.value = meses.some((m) => m.key === anterior) ? anterior : VP_ANIO
     select.onchange = vpPintarPeriodo
+}
+
+/** Años que se pueden ver, del más reciente al más antiguo: el actual y los anteriores con datos. */
+function vpAniosDisponibles(listas, actual) {
+    const anteriores = listas
+        .flat()
+        .map(Number)
+        .filter((year) => year < actual)
+    return [...new Set([actual, ...anteriores])].sort((a, b) => b - a)
+}
+
+function vpPrepararAnios(years, year) {
+    const select = document.getElementById("vpAnio")
+    if (!select) return
+    select.innerHTML = years.map((y) => `<option value="${y}">${y}</option>`).join("")
+    select.value = String(year)
+    select.onchange = vpCambiarAnio
+}
+
+/** Pone en `datos` los apuntes de un año: los pasados van enteros y el actual, hasta hoy. */
+function vpPonerAnio(datos, { year, gastos, ingresos }, hoy) {
+    const hastaMes = year < hoy.getFullYear() ? GASTOS_MONTHS.length - 1 : hoy.getMonth()
+    Object.assign(datos, {
+        year,
+        gastosTodo: gastos,
+        ingresos,
+        mesesTodo: vpResumenMeses(gastos, ingresos, hastaMes)
+    })
+    vpPrepararPeriodo(datos.mesesTodo, year)
+}
+
+function vpPintarErrores(errores) {
+    const errorEl = document.getElementById("vpError")
+    if (!errorEl) return
+    errorEl.textContent = errores.join(" · ")
+    errorEl.classList.toggle("hidden", !errores.length)
+}
+
+// El patrimonio y lo próximo son siempre de hoy: no cambian con el año.
+async function vpCambiarAnio(event) {
+    const select = event.target
+    const datos = vpDatos
+    const year = Number(select.value)
+    if (!datos || year === datos.year) return
+    // Mientras llegaba se pudo salir de la página o elegir otro año.
+    const caducado = () => vpDatos !== datos || Number(select.value) !== year
+    try {
+        const anio = await vpCargarAnio(year)
+        if (caducado()) return
+        vpCerrarPopup()
+        vpPonerAnio(datos, anio, new Date())
+        vpPintarErrores(datos.errores)
+        vpPintarCuentas()
+        vpPintarGraficos()
+    } catch (error) {
+        if (caducado()) return
+        vpPintarErrores([...datos.errores, `No se pudo cargar ${year}: ${error.message}`])
+        // Con el evento, para que el desplegable también cambie su texto.
+        select.value = String(datos.year)
+        select.dispatchEvent(new Event("change", { bubbles: true }))
+    }
 }
 
 function vpPintarEvolucion(meses, year) {
@@ -603,7 +667,7 @@ function vpActivarMenu() {
     document.addEventListener("click", cerrar)
     document.getElementById("vpCsvBtn").addEventListener("click", vpDescargarCsv)
     const informe = document.getElementById("vpInformeBtn")
-    informe.addEventListener("click", () => descargarInformeFinanzas("", informe))
+    informe.addEventListener("click", () => descargarInformeFinanzas(vpDatos?.year, informe))
 }
 
 function vpCargarAnio(year) {
@@ -632,14 +696,16 @@ async function initVistaPatrimonioLogic() {
     const years = ultimoDia.getFullYear() > year ? [year, year + 1] : [year]
 
     // Por separado: si falla el neto se siguen viendo los ingresos y gastos, y al revés.
-    const [patrimonio, anios, ajustes] = await Promise.allSettled([
+    const [patrimonio, anios, ajustes, ...listas] = await Promise.allSettled([
         Api.get("/api/patrimonio"),
         Promise.all(years.map(vpCargarAnio)),
-        Api.get("/api/settings")
+        Api.get("/api/settings"),
+        calFinLoadYears("gastos"),
+        calFinLoadYears("ingresos")
     ])
 
     const errores = []
-    const datos = { patrimonio: patrimonio.value, meses: null, year }
+    const datos = { patrimonio: patrimonio.value, meses: null, year, errores }
     if (patrimonio.status === "fulfilled") {
         patrimonioPintarAvisos(patrimonio.value.avisos)
     } else {
@@ -651,10 +717,9 @@ async function initVistaPatrimonioLogic() {
         const categorias = ajustes.value?.ahorroConfig?.categoriasInversion || []
         datos.esInversion = AhorroCalculos.detectorDeInversion(categorias)
         datos.hayInversion = categorias.length > 0
-        datos.gastosTodo = actual.gastos
-        datos.ingresos = actual.ingresos
-        datos.mesesTodo = vpResumenMeses(actual.gastos, actual.ingresos, hoy.getMonth())
-        vpPrepararPeriodo(datos.mesesTodo, year)
+        const disponibles = listas.map((lista) => lista.value || [])
+        vpPrepararAnios(vpAniosDisponibles(disponibles, year), year)
+        vpPonerAnio(datos, actual, hoy)
         vpPintarProximos(vpProximos(anios.value, hoy))
     } else {
         errores.push(`No se pudieron cargar los ingresos y gastos: ${anios.reason.message}`)
@@ -667,9 +732,5 @@ async function initVistaPatrimonioLogic() {
     const csv = document.getElementById("vpCsvBtn")
     if (csv) csv.disabled = !datos.meses
 
-    const errorEl = document.getElementById("vpError")
-    if (errorEl) {
-        errorEl.textContent = errores.join(" · ")
-        errorEl.classList.toggle("hidden", !errores.length)
-    }
+    vpPintarErrores(errores)
 }

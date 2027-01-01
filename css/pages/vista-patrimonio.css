@@ -173,6 +173,10 @@ html[data-theme="light"] .vpPopup {
     width: 180px;
 }
 
+.vpAnio {
+    width: 100px;
+}
+
 #vpActionsMenu .pageActionsItem:disabled {
     opacity: 0.5;
     cursor: default;

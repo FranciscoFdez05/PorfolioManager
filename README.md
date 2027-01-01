@@ -10,7 +10,7 @@
 <h1 align="center">PorfolioManager</h1>
 
 <p align="center">
-	<a href="https://github.com/FranciscoFdez05/PorfolioManager/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-6.9.0-3DDC97" alt="Versión 6.9.0" /></a>
+	<a href="https://github.com/FranciscoFdez05/PorfolioManager/releases/latest"><img src="https://img.shields.io/badge/versi%C3%B3n-7.0.0-3DDC97" alt="Versión 7.0.0" /></a>
 	<a href="https://github.com/FranciscoFdez05/PorfolioManager/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/FranciscoFdez05/PorfolioManager/ci.yml?branch=main&label=CI&logo=github" alt="Estado de la CI" /></a>
 	<a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-blue" alt="Licencia GPL-3.0" /></a>
 </p>
@@ -36,7 +36,7 @@ Aplicación web autoalojada para llevar una cartera de inversión personal, las 
 ## ✨ Características ✨
 
 - **Cartera:** resumen, ficha por activo con precio medio, rendimiento separado en efecto activo y efecto divisa, gráfico con tus compras, ventas y dividendos, y planes de inversión.
-- **Finanzas:** gastos, ingresos, ingresos recurrentes con pagas extra, mensualidades, cuentas, dividendos, renta fija, bonos, hipotecas, compras financiadas y microcréditos.
+- **Finanzas:** gastos, ingresos, ingresos recurrentes con pagas extra, mensualidades, cuentas, dividendos, renta fija, bonos, hipotecas, compras financiadas y microcréditos. Cada año nuevo hereda las mensualidades y los ingresos recurrentes del anterior.
 - **Fiscalidad española:** ventas con FIFO, regla de los dos meses y compensación de pérdidas; fusiones y canjes que conservan el coste y la fecha de cada lote; informe anual en CSV y HTML.
 - **Métricas:** TWR, XIRR, drawdown, volatilidad y comparación con índices.
 - **Resumen anual:** lo comprado y vendido cada año, su precio medio y rendimiento, el reparto por tipo, los mejores y peores activos y los días de mayor ganancia y pérdida, en € y en %.
